@@ -1,0 +1,417 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../content/catalog.dart';
+import '../theme/palettes.dart';
+import 'scope.dart';
+
+String categoryEmoji(CategoryIcon icon) {
+  switch (icon) {
+    case CategoryIcon.food:
+      return '🍕';
+    case CategoryIcon.movie:
+      return '🎬';
+    case CategoryIcon.football:
+      return '⚽';
+    case CategoryIcon.place:
+      return '📍';
+    case CategoryIcon.animal:
+      return '🐶';
+    case CategoryIcon.game:
+      return '🎮';
+    case CategoryIcon.star:
+      return '⭐';
+    case CategoryIcon.party:
+      return '🎉';
+    case CategoryIcon.job:
+      return '💼';
+    case CategoryIcon.home:
+      return '🏠';
+    case CategoryIcon.sport:
+      return '🏀';
+    case CategoryIcon.music:
+      return '🎵';
+    case CategoryIcon.vehicle:
+      return '🚀';
+    case CategoryIcon.school:
+      return '🎒';
+    case CategoryIcon.hero:
+      return '🦸';
+    case CategoryIcon.flag:
+      return '🌎';
+    case CategoryIcon.random:
+      return '🎲';
+  }
+}
+
+TextStyle kickerStyle(ImpostorPalette p, {Color? color}) => TextStyle(
+      fontSize: 10,
+      fontWeight: FontWeight.w800,
+      letterSpacing: 1.4,
+      color: color ?? p.soft,
+    );
+
+TextStyle titleStyle(ImpostorPalette p, {double size = 32, Color? color}) => TextStyle(
+      fontSize: size,
+      fontWeight: FontWeight.w900,
+      letterSpacing: size * -0.035,
+      height: 0.98,
+      color: color ?? p.foreground,
+    );
+
+class GlassPanel extends StatelessWidget {
+  const GlassPanel({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(14),
+    this.borderRadius = 24,
+    this.onTap,
+    this.semanticLabel,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double borderRadius;
+  final VoidCallback? onTap;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ImpostorScope.of(context).palette;
+    final radius = BorderRadius.circular(borderRadius);
+    Widget panel = ClipRRect(
+      borderRadius: radius,
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: p.glass,
+            borderRadius: radius,
+            border: Border.all(color: p.edge),
+          ),
+          child: child,
+        ),
+      ),
+    );
+    if (onTap != null) {
+      panel = Semantics(
+        button: true,
+        label: semanticLabel,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: panel,
+        ),
+      );
+    } else if (semanticLabel != null) {
+      panel = Semantics(label: semanticLabel, child: panel);
+    }
+    return panel;
+  }
+}
+
+/// Holographic card frame: a sweep-gradient border from the theme's aurora
+/// wrapped around a flat card face (S3).
+class HoloFrame extends StatelessWidget {
+  const HoloFrame({
+    super.key,
+    required this.child,
+    this.borderRadius = 24,
+    this.borderWidth = 3,
+    this.padding = EdgeInsets.zero,
+    this.faceColor,
+    this.onTap,
+    this.semanticLabel,
+  });
+
+  final Widget child;
+  final double borderRadius;
+  final double borderWidth;
+  final EdgeInsetsGeometry padding;
+  final Color? faceColor;
+  final VoidCallback? onTap;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ImpostorScope.of(context).palette;
+    final colors = [...p.aurora, p.aurora.first];
+    final outerRadius = BorderRadius.circular(borderRadius);
+    final innerRadius = BorderRadius.circular(math.max(0, borderRadius - borderWidth));
+    Widget card = Container(
+      padding: EdgeInsets.all(borderWidth),
+      decoration: BoxDecoration(
+        borderRadius: outerRadius,
+        gradient: SweepGradient(
+          colors: colors,
+          transform: const GradientRotation(0.65),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: p.background.withValues(alpha: p.isLight ? 0.18 : 0.42),
+            blurRadius: 18,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Container(
+        padding: padding,
+        decoration: BoxDecoration(
+          color: faceColor ?? p.card,
+          borderRadius: innerRadius,
+        ),
+        child: child,
+      ),
+    );
+    if (onTap != null) {
+      card = Semantics(
+        button: true,
+        label: semanticLabel,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: card,
+        ),
+      );
+    } else if (semanticLabel != null) {
+      card = Semantics(label: semanticLabel, child: card);
+    }
+    return card;
+  }
+}
+
+class PillButton extends StatelessWidget {
+  const PillButton({
+    super.key,
+    required this.label,
+    this.onPressed,
+    this.ghost = false,
+    this.expand = false,
+    this.height = 56,
+    this.semanticLabel,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool ghost;
+  final bool expand;
+  final double height;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ImpostorScope.of(context).palette;
+    final enabled = onPressed != null;
+    final background = ghost ? p.glass : p.accent;
+    final foreground = ghost ? p.foreground : p.onAccent;
+
+    final content = Container(
+      height: height,
+      width: expand ? double.infinity : null,
+      padding: const EdgeInsets.symmetric(horizontal: 22),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(99),
+        border: ghost ? Border.all(color: p.edge) : null,
+        boxShadow: ghost || !enabled
+            ? null
+            : [
+                BoxShadow(
+                  color: p.background.withValues(alpha: 0.35),
+                  blurRadius: 18,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+      ),
+      child: Row(
+        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Flexible(
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+                letterSpacing: -0.3,
+                color: foreground,
+              ),
+            ),
+          ),
+          if (!ghost) ...[
+            const SizedBox(width: 10),
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(color: foreground, shape: BoxShape.circle),
+              child: Icon(Icons.arrow_forward, size: 17, color: background),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: semanticLabel ?? label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? onPressed : null,
+        child: Opacity(opacity: enabled ? 1 : 0.42, child: content),
+      ),
+    );
+  }
+}
+
+class GlassIconButton extends StatelessWidget {
+  const GlassIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    this.onTap,
+  });
+
+  final Widget icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ImpostorScope.of(context).palette;
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: p.glass,
+              shape: BoxShape.circle,
+              border: Border.all(color: p.edge),
+            ),
+            child: Center(child: icon),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class ToggleSwitch extends StatelessWidget {
+  const ToggleSwitch({
+    super.key,
+    required this.value,
+    this.onChanged,
+    this.semanticLabel,
+  });
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ImpostorScope.of(context).palette;
+    final enabled = onChanged != null;
+    final track = value ? p.accent : p.foreground.withValues(alpha: 0.22);
+    final knob = value ? p.onAccent : p.card;
+    final control = SizedBox(
+      width: 52,
+      height: 44,
+      child: Center(
+        child: Container(
+          width: 48,
+          height: 28,
+          decoration: BoxDecoration(color: track, borderRadius: BorderRadius.circular(99)),
+          child: Align(
+            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(color: knob, shape: BoxShape.circle),
+            ),
+          ),
+        ),
+      ),
+    );
+    return Semantics(
+      button: true,
+      toggled: value,
+      enabled: enabled,
+      label: semanticLabel,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? () => onChanged!(!value) : null,
+        child: Opacity(opacity: enabled ? 1 : 0.45, child: control),
+      ),
+    );
+  }
+}
+
+class DashedRoundedBorderPainter extends CustomPainter {
+  DashedRoundedBorderPainter({
+    required this.color,
+    this.radius = 16,
+    this.strokeWidth = 2,
+    this.dash = 6,
+    this.gap = 4,
+  });
+
+  final Color color;
+  final double radius;
+  final double strokeWidth;
+  final double dash;
+  final double gap;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+    final path = Path()
+      ..addRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)));
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final next = math.min(distance + dash, metric.length);
+        canvas.drawPath(metric.extractPath(distance, next), paint);
+        distance = next + gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(DashedRoundedBorderPainter oldDelegate) =>
+      oldDelegate.color != color ||
+      oldDelegate.radius != radius ||
+      oldDelegate.dash != dash ||
+      oldDelegate.gap != gap;
+}
+
+class Kicker extends StatelessWidget {
+  const Kicker(this.text, {super.key, this.color});
+
+  final String text;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ImpostorScope.of(context).palette;
+    return Text(text, style: kickerStyle(p, color: color));
+  }
+}

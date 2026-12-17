@@ -1,0 +1,337 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../theme/palettes.dart';
+import '../ui/aurora_background.dart';
+import '../ui/scope.dart';
+import '../ui/widgets.dart';
+
+class ThemeScreen extends StatelessWidget {
+  const ThemeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = ImpostorScope.of(context);
+    final p = scope.palette;
+
+    return Scaffold(
+      backgroundColor: p.background,
+      body: AuroraBackground(
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        GlassIconButton(
+                          icon: Icon(Icons.arrow_back, size: 18, color: p.foreground),
+                          tooltip: 'Volver',
+                          onTap: () => Navigator.of(context).pop(),
+                        ),
+                        const SizedBox(width: 10),
+                        Text('Tema', style: titleStyle(p, size: 26)),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    _ThemePreview(palette: p),
+                    const SizedBox(height: 14),
+                    Text('TEMAS', style: kickerStyle(p)),
+                    const SizedBox(height: 8),
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: ImpostorPalette.all.length,
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        mainAxisExtent: 68,
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 8,
+                      ),
+                      itemBuilder: (context, index) {
+                        final tile = ImpostorPalette.all[index];
+                        return _ThemeTile(
+                          palette: tile,
+                          selected: tile.id == p.id,
+                          onTap: () => scope.setThemeId(tile.id),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => scope.setAnimations(!scope.animations),
+                      child: GlassPanel(
+                        borderRadius: 20,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Animaciones',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                      color: p.foreground,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Volteos, brillos y confeti',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: p.dim,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            ToggleSwitch(
+                              value: scope.animations,
+                              onChanged: scope.setAnimations,
+                              semanticLabel: 'Animaciones',
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ThemePreview extends StatelessWidget {
+  const _ThemePreview({required this.palette});
+
+  final ImpostorPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = palette;
+    return GlassPanel(
+      borderRadius: 26,
+      padding: const EdgeInsets.all(12),
+      semanticLabel: 'Vista previa del tema ${p.name}',
+      child: Row(
+        children: [
+          SizedBox(
+            width: 78,
+            height: 64,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Transform.rotate(
+                  angle: -0.22,
+                  child: Container(
+                    width: 38,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(11),
+                      gradient: LinearGradient(colors: [p.aurora[0], p.aurora[1]]),
+                    ),
+                  ),
+                ),
+                Transform.rotate(
+                  angle: -0.06,
+                  child: HoloFrame(
+                    borderRadius: 11,
+                    borderWidth: 2,
+                    child: SizedBox(
+                      width: 38,
+                      height: 52,
+                      child: Center(
+                        child: Text(
+                          '?',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                            color: p.cardInk,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Transform.rotate(
+                  angle: 0.18,
+                  child: HoloFrame(
+                    borderRadius: 11,
+                    borderWidth: 2,
+                    child: SizedBox(
+                      width: 38,
+                      height: 52,
+                      child: Center(
+                        child: Text('🎭', style: TextStyle(fontSize: 20, color: p.cardInk)),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  p.name,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.3,
+                    color: ImpostorScope.of(context).palette.foreground,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Así se ven las cartas y los botones.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: ImpostorScope.of(context).palette.soft,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: ImpostorScope.of(context).palette.accent,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    '¡A jugar!',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                      color: ImpostorScope.of(context).palette.onAccent,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ThemeTile extends StatelessWidget {
+  const _ThemeTile({required this.palette, required this.selected, required this.onTap});
+
+  final ImpostorPalette palette;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = palette;
+    final radius = BorderRadius.circular(20);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${p.name} · ${p.tagline}',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            border: Border.all(
+              color: selected ? p.foreground : p.foreground.withValues(alpha: 0.25),
+              width: selected ? 3 : 2,
+            ),
+            boxShadow: selected
+                ? [
+                    BoxShadow(
+                      color: p.foreground.withValues(alpha: 0.25),
+                      blurRadius: 0,
+                      spreadRadius: 4,
+                    ),
+                  ]
+                : null,
+          ),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [p.aurora[0], p.aurora[1], p.aurora[2]],
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned.fill(
+                  child: ColoredBox(color: p.background.withValues(alpha: 0.48)),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        p.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                          color: p.foreground,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        p.tagline,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: p.foreground.withValues(alpha: 0.9),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (selected)
+                  Positioned(
+                    right: 9,
+                    top: 9,
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: p.foreground,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.check, size: 14, color: p.background),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
