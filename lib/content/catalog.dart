@@ -2,12 +2,31 @@ import 'catalog_data.dart';
 
 /// Icon key drawn by the category tile; the UI maps each key to artwork.
 enum CategoryIcon {
-  food, movie, football, place, animal, game, star, party,
-  job, home, sport, music, vehicle, school, hero, flag, random,
+  food,
+  movie,
+  football,
+  place,
+  animal,
+  game,
+  star,
+  party,
+  job,
+  home,
+  sport,
+  music,
+  vehicle,
+  school,
+  hero,
+  flag,
+  random,
 }
 
 class WordEntry {
-  const WordEntry({required this.word, required this.hint, this.difficulty = 1});
+  const WordEntry({
+    required this.word,
+    required this.hint,
+    this.difficulty = 1,
+  });
 
   /// Parses the compact `word|hint|difficulty` form used in catalog_data.dart.
   factory WordEntry.parse(String raw) {
@@ -58,7 +77,13 @@ class Catalog {
 }
 
 const _accents = {
-  'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ü': 'u', 'ñ': 'n',
+  'á': 'a',
+  'é': 'e',
+  'í': 'i',
+  'ó': 'o',
+  'ú': 'u',
+  'ü': 'u',
+  'ñ': 'n',
 };
 
 /// Lower-case, accent-free, single-spaced form used for uniqueness and
@@ -76,7 +101,9 @@ List<String> validateCatalog(List<Category> categories) {
   for (final c in categories) {
     if (!ids.add(c.id)) problems.add('Duplicate category id "${c.id}"');
     if (c.words.length < minWordsPerCategory) {
-      problems.add('Category "${c.id}" has ${c.words.length} words, needs $minWordsPerCategory');
+      problems.add(
+        'Category "${c.id}" has ${c.words.length} words, needs $minWordsPerCategory',
+      );
     }
     for (final w in c.words) {
       final norm = normalizeWord(w.word);
@@ -88,7 +115,9 @@ List<String> validateCatalog(List<Category> categories) {
         problems.add('Hint reveals the word "${w.word}" in "${c.id}"');
       }
       if (w.difficulty < 1 || w.difficulty > 3) {
-        problems.add('Difficulty ${w.difficulty} out of range for "${w.word}" in "${c.id}"');
+        problems.add(
+          'Difficulty ${w.difficulty} out of range for "${w.word}" in "${c.id}"',
+        );
       }
     }
   }

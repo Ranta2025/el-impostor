@@ -24,13 +24,18 @@ void main() {
     expect(reloaded.recentWords, ['pizza', 'sushi']);
   });
 
-  test('recent words keep only the newest entries without duplicates', () async {
-    final prefs = await AppPrefs.load();
-    await prefs.rememberWords([for (var i = 0; i < AppPrefs.maxRecentWords + 10; i++) 'w$i']);
-    await prefs.rememberWords(['w15']);
-    expect(prefs.recentWords.length, AppPrefs.maxRecentWords);
-    expect(prefs.recentWords.last, 'w15');
-    expect(prefs.recentWords.where((w) => w == 'w15').length, 1);
-    expect(prefs.recentWords, isNot(contains('w0')));
-  });
+  test(
+    'recent words keep only the newest entries without duplicates',
+    () async {
+      final prefs = await AppPrefs.load();
+      await prefs.rememberWords([
+        for (var i = 0; i < AppPrefs.maxRecentWords + 10; i++) 'w$i',
+      ]);
+      await prefs.rememberWords(['w15']);
+      expect(prefs.recentWords.length, AppPrefs.maxRecentWords);
+      expect(prefs.recentWords.last, 'w15');
+      expect(prefs.recentWords.where((w) => w == 'w15').length, 1);
+      expect(prefs.recentWords, isNot(contains('w0')));
+    },
+  );
 }

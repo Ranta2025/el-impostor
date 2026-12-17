@@ -14,7 +14,8 @@ class AuroraBackground extends StatefulWidget {
   State<AuroraBackground> createState() => _AuroraBackgroundState();
 }
 
-class _AuroraBackgroundState extends State<AuroraBackground> with SingleTickerProviderStateMixin {
+class _AuroraBackgroundState extends State<AuroraBackground>
+    with SingleTickerProviderStateMixin {
   AnimationController? _controller;
 
   @override
@@ -22,7 +23,10 @@ class _AuroraBackgroundState extends State<AuroraBackground> with SingleTickerPr
     super.didChangeDependencies();
     final animations = ImpostorScope.of(context).animations;
     if (animations) {
-      _controller ??= AnimationController(vsync: this, duration: const Duration(seconds: 14));
+      _controller ??= AnimationController(
+        vsync: this,
+        duration: const Duration(seconds: 14),
+      );
       if (!_controller!.isAnimating) _controller!.repeat(reverse: true);
     } else {
       _controller?.stop();
@@ -55,7 +59,11 @@ class _AuroraBackgroundState extends State<AuroraBackground> with SingleTickerPr
 }
 
 class _AuroraStack extends StatelessWidget {
-  const _AuroraStack({required this.palette, required this.progress, required this.child});
+  const _AuroraStack({
+    required this.palette,
+    required this.progress,
+    required this.child,
+  });
 
   final ImpostorPalette palette;
   final double progress;
@@ -105,7 +113,10 @@ class _AuroraPainter extends CustomPainter {
       final radius = maxSide * extent;
       final effectiveAlpha = (alpha * lightScale).clamp(0.0, 1.0);
       final shader = RadialGradient(
-        colors: [color.withValues(alpha: effectiveAlpha), color.withValues(alpha: 0)],
+        colors: [
+          color.withValues(alpha: effectiveAlpha),
+          color.withValues(alpha: 0),
+        ],
       ).createShader(Rect.fromCircle(center: center, radius: radius));
       canvas.drawCircle(center, radius, Paint()..shader = shader);
     }

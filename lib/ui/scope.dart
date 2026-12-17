@@ -4,7 +4,10 @@ import '../game/game.dart';
 import '../game/prefs.dart';
 import '../theme/palettes.dart';
 
-typedef GameFactory = Game Function(GameSettings settings, List<String> recentWords);
+typedef GameFactory = Game Function(
+  GameSettings settings,
+  List<String> recentWords,
+);
 
 /// App-wide palette, animations toggle and preferences (S4, S9).
 class ImpostorScope extends InheritedWidget {

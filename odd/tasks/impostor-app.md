@@ -1,7 +1,7 @@
 # impostor-app — El Impostor mobile core
 
 Flutter Android app for the party word game "El Impostor" (one phone, pass-and-play, offline, free) implementing the chosen final design (Aurora de cartas + Los Sospechosos) with selectable themes.
-Status: T1–T7 done (50 tests, analyze clean); T8 pending.
+Status: T1–T9 done; T10–T14 pending (L8).
 
 ## Specs
 
@@ -23,6 +23,12 @@ Status: T1–T7 done (50 tests, analyze clean); T8 pending.
 - **S8 — Content.** Curated bundled catalog with categories including "Comida", "Cine y series", "Fútbol", "Lugares", "Animales", "Videojuegos", "Famosos" and "Previa del finde". Every word carries a related hint (never the word itself) and a difficulty level (1–3). A validator test enforces unique ids, unique words, non-empty hints, hint ≠ word, hint not containing the word, and minimum words per category.
 - **S9 — Local state.** Chosen theme, animations preference ("Animaciones"), recent used words and the current 5-round session live on the device only; theme, animations and recent-word memory survive an app restart. All interactive states show feedback; controls meet ~44 px touch targets and focus/contrast rules.
 
+- **S10 — Elimination win rule.** "para ganar los que no son importores tienen que encontrar a todos los impostores, y los impostores ganan cuando la cantidad de no impostores es 1"; decided (L8): parity. Each vote eliminates the accused player; while the game is undecided the same word continues with a new clue round among the remaining players. Citizens win when every impostor is eliminated; impostors win as soon as remaining impostors ≥ remaining citizens. When the last impostor is caught they get "ÚLTIMA CHANCE": guessing the word gives impostors the win. Every member of the winning team (eliminated ones included) scores +1.
+- **S11 — Peek reveal.** "cuando te toca y tienes que ver que eres creo que es mejor que quede mas fluido ... tu mismo levantas la tarea y debajo se ve la palabra"; decided (L8): drag the card up to peek at the role underneath; releasing drops the card back so the role is hidden again.
+- **S12 — Impostor draw.** "revisa los algoritmos para definir impostor que esten bien hecho para que no salgan siempre los mismos que sea aleatorio"; decided (L8): "el impostor si puede ir primero , y el orden en que hablan tambien es aleatorio asi que si la suerte te toco te jodes jaja, y que sea aleatorio completamente y aplica eso cuando va tres veces seguida ya no puede salir" — uniform random draw and speaking order, except a player who was impostor in the two previous rounds cannot be impostor in the next one.
+- **S13 — App icon and splash.** "crea ya un icono a la app y la pantalla de carga y esos detalles para ir cerrando".
+- **S14 — Updates.** "no veo algun lugar donde puedas ver si hay actualizacion"; decided (L8): public repo Ranta2025/el-impostor; settings show the installed version and "Buscar actualizaciones", which reads `releases/latest/download/update.json`, downloads the APK, checks its SHA-256 and opens the system installer.
+
 ## Tasks
 
 - T1 | S1,S2 | inline | scaffold Flutter Android project, analysis and test setup | c6bc49d ✅
@@ -32,8 +38,13 @@ Status: T1–T7 done (50 tests, analyze clean); T8 pending.
 - T5 | S7,S9 | inline | rules engine, round state machine, recent-word memory and persistence | 829f638 ✅
 - T6 | S3,S4,S9 | worker mxrvsg9b-1-eoq0 | home, categories and theme settings screens | 9f4fae8 ✅
 - T7 | S3,S6 | worker mxrvsg9b-1-eoq0 | handoff, hold-to-reveal, clue round, vote and result screens | fb1cb21 ✅
-- T8 | S3,S6,S9 | inline | Android release build + emulator run (widget tests already in T6/T7) | debug APK runs on emulator and phone; release build pending
+- T8 | S3,S6,S9 | inline | Android release build + emulator run (widget tests already in T6/T7) | 90539cd ✅ release signed with ~/keystores/el-impostor.jks, installed on phone
 - T9 | S3,S4,S6,S9 | inline | design polish from the emulator audit (L7) | 762f6b3, fbfcfa7 ✅ (50 tests, analyze clean, every screen checked on emulator)
+- T10 | S10,S12 | inline | engine: elimination with parity win, last-impostor escape guess, no third consecutive impostor turn | f848b59 ✅
+- T11 | S10 | inline | play flow: eliminate, reveal role of the eliminated player, continue clue rounds, final result | f848b59 ✅ (57 tests)
+- T12 | S11 | inline | peek-up card reveal replacing the hold button | pending
+- T13 | S13 | inline | launcher icon and splash screen | pending
+- T14 | S14 | inline | settings version + update check/install; create public repo | pending
 
 ## Log
 
@@ -44,3 +55,4 @@ Status: T1–T7 done (50 tests, analyze clean); T8 pending.
 - L5 (evidence): worker finished T6/T7; parent re-ran `flutter analyze` (No issues) and `flutter test` (50 passed). Omitted artboard-only extras: accent picker, sound switch, update banner, create-category tile, civilian tip box, per-voter tally. RDD assess: medium, review not due.
 - L6 (user): "cuando el sub agente termine cierra completo todo gentle shell y que habra de cero asi se debe solucionar todo" — restart requested after the gentle-pi 5.4.0 update broke the running session (stale chunk import).
 - L7 (user): "prueba de nuevo haz una auditoria completa tu con el emulador pero ya vi cosas a mejorar que se peuden hacer mas bien en temas de diseno"; audit table shown; user chose "Todas las de la tabla". Findings: dead vertical space on every screen; small straight player row and duplicated "Sumá al menos 3 jugadores"; tiny tile emoji; handoff card small and layout jumps when "Listo" appears, no exit/round header; vote = 3 small cards in a row; result podium small, crowns one player on ties, shows 0-point player; last-chance panel small, "No acertó" low contrast on light theme; theme swatches muddy; category tiles low contrast and tiny emoji; add-player sheet always proposes Bolo; speaker avatar could be larger. Emulator crash cause: Impeller/Vulkan (fixed for debug in 1edb526).
+- L8 (user): "vamos a arreglar una cosa, para ganar los que no son importores tienen que encontrar a todos los impostores, y los impostores ganan cuando la cantidad de no impostores es 1 , osea creo lo mas logico debateme que crees, y otra cosa vamos a haverlo mas cool, cuando te toca y tienes que ver que eres creo que es mejor que quede mas fluido ejemplo el boton de debajo que dice tocas una idea seria deslizarlo y la tarjeta va rotando y otro idea tu mismo levantas la tarea y debajo se ve la palabra , por ahora vi solo eso de problema, de todos modos revisa los algoritmos para definir impostor que esten bien hecho para que no salgan siempre los mismos que sea aleatorio y crea ya un icono a la app y la pantalla de carga y esos detalles para ir cerrando, y no veo algun lugar donde puedas ver si hay actualizacion". Decisions: "Paridad: impostores ≥ inocentes", "Levantar la carta y espiar debajo", draw = "el impostor si puede ir primero , y el orden en que hablan tambien es aleatorio asi que si la suerte te toco te jodes jaja, y que sea aleatorio completamente y aplica eso cuando va tres veces seguida ya no puede salir", "Sí, creá Ranta2025/el-impostor público". Review: draw was a uniform shuffle per round (game.dart startRound) and a single accusation ended the round even with several impostors.

@@ -47,13 +47,14 @@ String categoryEmoji(CategoryIcon icon) {
 }
 
 TextStyle kickerStyle(ImpostorPalette p, {Color? color}) => TextStyle(
-      fontSize: 10,
-      fontWeight: FontWeight.w800,
-      letterSpacing: 1.4,
-      color: color ?? p.soft,
-    );
+  fontSize: 10,
+  fontWeight: FontWeight.w800,
+  letterSpacing: 1.4,
+  color: color ?? p.soft,
+);
 
-TextStyle titleStyle(ImpostorPalette p, {double size = 32, Color? color}) => TextStyle(
+TextStyle titleStyle(ImpostorPalette p, {double size = 32, Color? color}) =>
+    TextStyle(
       fontSize: size,
       fontWeight: FontWeight.w900,
       letterSpacing: size * -0.035,
@@ -140,7 +141,9 @@ class HoloFrame extends StatelessWidget {
     final p = ImpostorScope.of(context).palette;
     final colors = [...p.aurora, p.aurora.first];
     final outerRadius = BorderRadius.circular(borderRadius);
-    final innerRadius = BorderRadius.circular(math.max(0, borderRadius - borderWidth));
+    final innerRadius = BorderRadius.circular(
+      math.max(0, borderRadius - borderWidth),
+    );
     Widget card = Container(
       padding: EdgeInsets.all(borderWidth),
       decoration: BoxDecoration(
@@ -249,7 +252,10 @@ class PillButton extends StatelessWidget {
             Container(
               width: 32,
               height: 32,
-              decoration: BoxDecoration(color: foreground, shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: foreground,
+                shape: BoxShape.circle,
+              ),
               child: Icon(Icons.arrow_forward, size: 17, color: background),
             ),
           ],
@@ -334,7 +340,10 @@ class ToggleSwitch extends StatelessWidget {
         child: Container(
           width: 48,
           height: 28,
-          decoration: BoxDecoration(color: track, borderRadius: BorderRadius.circular(99)),
+          decoration: BoxDecoration(
+            color: track,
+            borderRadius: BorderRadius.circular(99),
+          ),
           child: Align(
             alignment: value ? Alignment.centerRight : Alignment.centerLeft,
             child: Container(
@@ -384,7 +393,9 @@ class DashedRoundedBorderPainter extends CustomPainter {
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round;
     final path = Path()
-      ..addRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)));
+      ..addRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
+      );
     for (final metric in path.computeMetrics()) {
       var distance = 0.0;
       while (distance < metric.length) {

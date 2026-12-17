@@ -26,20 +26,38 @@ void main() {
 
     for (final p in ImpostorPalette.all) {
       test('${p.name} passes WCAG AA for its text pairs', () {
-        expect(contrastRatio(p.foreground, p.background), greaterThanOrEqualTo(4.5),
-            reason: 'body text on background');
-        expect(contrastRatio(p.onAccent, p.accent), greaterThanOrEqualTo(4.5),
-            reason: 'button label on accent');
-        expect(contrastRatio(p.cardInk, p.card), greaterThanOrEqualTo(4.5),
-            reason: 'card text on card face');
-        expect(contrastRatio(p.accent, p.background), greaterThanOrEqualTo(3.0),
-            reason: 'large accent titles on background');
+        expect(
+          contrastRatio(p.foreground, p.background),
+          greaterThanOrEqualTo(4.5),
+          reason: 'body text on background',
+        );
+        expect(
+          contrastRatio(p.onAccent, p.accent),
+          greaterThanOrEqualTo(4.5),
+          reason: 'button label on accent',
+        );
+        expect(
+          contrastRatio(p.cardInk, p.card),
+          greaterThanOrEqualTo(4.5),
+          reason: 'card text on card face',
+        );
+        expect(
+          contrastRatio(p.accent, p.background),
+          greaterThanOrEqualTo(3.0),
+          reason: 'large accent titles on background',
+        );
       });
     }
   });
 
   test('contrastRatio matches known WCAG values', () {
-    expect(contrastRatio(const Color(0xFF000000), const Color(0xFFFFFFFF)), closeTo(21, 0.01));
-    expect(contrastRatio(const Color(0xFF777777), const Color(0xFFFFFFFF)), closeTo(4.48, 0.02));
+    expect(
+      contrastRatio(const Color(0xFF000000), const Color(0xFFFFFFFF)),
+      closeTo(21, 0.01),
+    );
+    expect(
+      contrastRatio(const Color(0xFF777777), const Color(0xFFFFFFFF)),
+      closeTo(4.48, 0.02),
+    );
   });
 }

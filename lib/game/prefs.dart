@@ -11,7 +11,8 @@ class AppPrefs {
 
   final SharedPreferences _prefs;
 
-  static Future<AppPrefs> load() async => AppPrefs._(await SharedPreferences.getInstance());
+  static Future<AppPrefs> load() async =>
+      AppPrefs._(await SharedPreferences.getInstance());
 
   String get themeId => _prefs.getString(_theme) ?? 'aurora';
   bool get animations => _prefs.getBool(_animations) ?? true;
@@ -29,7 +30,9 @@ class AppPrefs {
         ..remove(w)
         ..add(w);
     }
-    final trimmed = list.length > maxRecentWords ? list.sublist(list.length - maxRecentWords) : list;
+    final trimmed = list.length > maxRecentWords
+        ? list.sublist(list.length - maxRecentWords)
+        : list;
     return _prefs.setStringList(_recent, trimmed);
   }
 }

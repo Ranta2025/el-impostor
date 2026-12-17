@@ -61,7 +61,8 @@ class _ImpostorAppState extends State<ImpostorApp> {
     unawaited(widget.prefs.setAnimations(on));
   }
 
-  Game _defaultCreateGame(GameSettings settings, List<String> recentWords) => Game(
+  Game _defaultCreateGame(GameSettings settings, List<String> recentWords) =>
+      Game(
         settings,
         random: widget.random ?? _fallbackRandom,
         recentWords: recentWords,

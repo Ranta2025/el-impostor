@@ -6,14 +6,18 @@ import 'palettes.dart';
 /// default Material surface along with the custom-painted UI (S4).
 ThemeData buildImpostorTheme(ImpostorPalette p) {
   final brightness = p.isLight ? Brightness.light : Brightness.dark;
-  final scheme = ColorScheme.fromSeed(seedColor: p.accent, brightness: brightness).copyWith(
-    primary: p.accent,
-    onPrimary: p.onAccent,
-    secondary: p.danger,
-    onSecondary: p.cardInk,
-    surface: p.card,
-    onSurface: p.cardInk,
-  );
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: p.accent,
+        brightness: brightness,
+      ).copyWith(
+        primary: p.accent,
+        onPrimary: p.onAccent,
+        secondary: p.danger,
+        onSecondary: p.cardInk,
+        surface: p.card,
+        onSurface: p.cardInk,
+      );
   return ThemeData(
     useMaterial3: true,
     brightness: brightness,

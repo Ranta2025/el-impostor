@@ -70,8 +70,14 @@ class SuspectPainter extends CustomPainter {
 
     if (suspect.hasFeet) {
       final feet = Paint()..color = _shade(c, .66);
-      canvas.drawOval(Rect.fromCenter(center: const Offset(37, 94), width: 18, height: 10), feet);
-      canvas.drawOval(Rect.fromCenter(center: const Offset(63, 94), width: 18, height: 10), feet);
+      canvas.drawOval(
+        Rect.fromCenter(center: const Offset(37, 94), width: 18, height: 10),
+        feet,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(center: const Offset(63, 94), width: 18, height: 10),
+        feet,
+      );
     }
 
     final body = Paint()
@@ -86,8 +92,10 @@ class SuspectPainter extends CustomPainter {
     canvas.save();
     canvas.translate(suspect.highlight.dx, suspect.highlight.dy);
     canvas.rotate(-28 * math.pi / 180);
-    canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 18, height: 9),
-        Paint()..color = const Color(0x80FFFFFF));
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset.zero, width: 18, height: 9),
+      Paint()..color = const Color(0x80FFFFFF),
+    );
     canvas.restore();
 
     _paintFace(canvas);
@@ -97,10 +105,12 @@ class SuspectPainter extends CustomPainter {
   static Path _bodyPath(Suspect s) {
     switch (s) {
       case Suspect.bolo:
-        return Path()..addOval(Rect.fromCircle(center: const Offset(50, 54), radius: 40));
-      case Suspect.cubi:
         return Path()
-          ..addRRect(RRect.fromLTRBR(12, 16, 88, 92, const Radius.circular(24)));
+          ..addOval(Rect.fromCircle(center: const Offset(50, 54), radius: 40));
+      case Suspect.cubi:
+        return Path()..addRRect(
+          RRect.fromLTRBR(12, 16, 88, 92, const Radius.circular(24)),
+        );
       case Suspect.gota:
         return Path()
           ..moveTo(50, 8)
@@ -125,8 +135,16 @@ class SuspectPainter extends CustomPainter {
         return p..close();
       case Suspect.michi:
         return Path()
-          ..addPolygon(const [Offset(20, 42), Offset(23, 8), Offset(46, 27)], true)
-          ..addPolygon(const [Offset(80, 42), Offset(54, 27), Offset(77, 8)], true)
+          ..addPolygon(const [
+            Offset(20, 42),
+            Offset(23, 8),
+            Offset(46, 27),
+          ], true)
+          ..addPolygon(const [
+            Offset(80, 42),
+            Offset(54, 27),
+            Offset(77, 8),
+          ], true)
           ..addOval(Rect.fromCircle(center: const Offset(50, 58), radius: 36));
     }
   }
@@ -148,24 +166,34 @@ class SuspectPainter extends CustomPainter {
     void eye(double x, double px, double py, [double? sx, double? sy]) {
       final w = sx ?? rx;
       final h = sy ?? rx + 1.5;
-      canvas.drawOval(Rect.fromCenter(center: Offset(x, y), width: w * 2, height: h * 2), white);
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(x, y), width: w * 2, height: h * 2),
+        white,
+      );
       canvas.drawCircle(Offset(x + px, y + py), math.min(w, h) * .6, ink);
       canvas.drawCircle(Offset(x + px + 2.2, y + py - 2.2), 1.7, white);
     }
 
     void blush() {
       final p = Paint()..color = _blush;
-      canvas.drawOval(Rect.fromCenter(center: Offset(l - 8, y + 13), width: 12, height: 6.8), p);
-      canvas.drawOval(Rect.fromCenter(center: Offset(r + 8, y + 13), width: 12, height: 6.8), p);
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(l - 8, y + 13), width: 12, height: 6.8),
+        p,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(r + 8, y + 13), width: 12, height: 6.8),
+        p,
+      );
     }
 
     void arc(double x, double dy) {
       final sy = y + (dy > 0 ? -1 : 2);
       canvas.drawPath(
-          Path()
-            ..moveTo(x - 7, sy)
-            ..quadraticBezierTo(x, sy + dy, x + 7, sy),
-          stroke(3.6));
+        Path()
+          ..moveTo(x - 7, sy)
+          ..quadraticBezierTo(x, sy + dy, x + 7, sy),
+        stroke(3.6),
+      );
     }
 
     switch (expression) {
@@ -174,7 +202,10 @@ class SuspectPainter extends CustomPainter {
         eye(r, 3.6, 1.5);
         final lid = Paint()..color = suspect.color;
         for (final x in [l, r]) {
-          canvas.drawRect(Rect.fromLTWH(x - rx - 1.5, y - rx - 4, 2 * rx + 3, rx + 4), lid);
+          canvas.drawRect(
+            Rect.fromLTWH(x - rx - 1.5, y - rx - 4, 2 * rx + 3, rx + 4),
+            lid,
+          );
           canvas.drawLine(Offset(x - rx, y), Offset(x + rx, y), stroke(3));
         }
         canvas.drawLine(Offset(45, y + 17), Offset(55, y + 15), stroke(3.2));
@@ -182,40 +213,58 @@ class SuspectPainter extends CustomPainter {
         final w = (r - l) + 2 * rx + 14;
         final x0 = l - rx - 7;
         canvas.drawPath(
-            Path()
-              ..moveTo(x0 + 2, y - 3)
-              ..relativeLineTo(-11, -6)
-              ..relativeLineTo(2, 11)
-              ..close(),
-            ink);
+          Path()
+            ..moveTo(x0 + 2, y - 3)
+            ..relativeLineTo(-11, -6)
+            ..relativeLineTo(2, 11)
+            ..close(),
+          ink,
+        );
         canvas.drawPath(
-            Path()
-              ..moveTo(x0 + w - 2, y - 3)
-              ..relativeLineTo(11, -6)
-              ..relativeLineTo(-2, 11)
-              ..close(),
-            ink);
+          Path()
+            ..moveTo(x0 + w - 2, y - 3)
+            ..relativeLineTo(11, -6)
+            ..relativeLineTo(-2, 11)
+            ..close(),
+          ink,
+        );
         canvas.drawRRect(
-            RRect.fromLTRBR(x0, y - rx - 2, x0 + w, y + rx + 2, Radius.circular(rx + 2)), ink);
+          RRect.fromLTRBR(
+            x0,
+            y - rx - 2,
+            x0 + w,
+            y + rx + 2,
+            Radius.circular(rx + 2),
+          ),
+          ink,
+        );
         eye(l, -2, 1, rx * .78, rx * .66);
         eye(r, -2, 1, rx * .78, rx * .66);
         canvas.drawPath(
-            Path()
-              ..moveTo(44, y + 17)
-              ..quadraticBezierTo(51, y + 21, 56, y + 15),
-            stroke(3.2));
+          Path()
+            ..moveTo(44, y + 17)
+            ..quadraticBezierTo(51, y + 21, 56, y + 15),
+          stroke(3.2),
+        );
       case Expression.happy:
         arc(l, -9);
         arc(r, -9);
         blush();
         canvas.drawPath(
-            Path()
-              ..moveTo(43, y + 11)
-              ..quadraticBezierTo(50, y + 22, 57, y + 11)
-              ..close(),
-            ink);
-        canvas.drawOval(Rect.fromCenter(center: Offset(50, y + 16.5), width: 6.8, height: 3.6),
-            Paint()..color = const Color(0xFFFF6F9C));
+          Path()
+            ..moveTo(43, y + 11)
+            ..quadraticBezierTo(50, y + 22, 57, y + 11)
+            ..close(),
+          ink,
+        );
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(50, y + 16.5),
+            width: 6.8,
+            height: 3.6,
+          ),
+          Paint()..color = const Color(0xFFFF6F9C),
+        );
       case Expression.closed:
         arc(l, 7);
         arc(r, 7);
@@ -226,10 +275,11 @@ class SuspectPainter extends CustomPainter {
         eye(r, 1, 1.5);
         blush();
         canvas.drawPath(
-            Path()
-              ..moveTo(45, y + 15)
-              ..quadraticBezierTo(50, y + 20, 55, y + 15),
-            stroke(3.2));
+          Path()
+            ..moveTo(45, y + 15)
+            ..quadraticBezierTo(50, y + 20, 55, y + 15),
+          stroke(3.2),
+        );
     }
   }
 
