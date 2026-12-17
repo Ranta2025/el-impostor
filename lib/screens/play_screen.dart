@@ -197,14 +197,21 @@ class _PlayScreenState extends State<PlayScreen> {
         title: Text('¿Salir de la partida?', style: titleStyle(p, size: 20)),
         content: Text(
           'Se pierde la ronda actual.',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: p.soft),
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: p.soft,
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(
               'Cancelar',
-              style: TextStyle(fontWeight: FontWeight.w800, color: p.foreground),
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                color: p.foreground,
+              ),
             ),
           ),
           TextButton(
@@ -228,12 +235,14 @@ class _PlayScreenState extends State<PlayScreen> {
       builder: (sheetContext) {
         final p = ImpostorScope.of(sheetContext).palette;
         final players = _game.settings.players;
-        final entries = [
-          for (var i = 0; i < players.length; i++) (index: i, score: _game.scores[i]!),
-        ]..sort((a, b) {
-            final byScore = b.score.compareTo(a.score);
-            return byScore != 0 ? byScore : a.index.compareTo(b.index);
-          });
+        final entries =
+            [
+              for (var i = 0; i < players.length; i++)
+                (index: i, score: _game.scores[i]!),
+            ]..sort((a, b) {
+              final byScore = b.score.compareTo(a.score);
+              return byScore != 0 ? byScore : a.index.compareTo(b.index);
+            });
         return Container(
           decoration: BoxDecoration(
             color: p.background,
@@ -274,7 +283,7 @@ class _PlayScreenState extends State<PlayScreen> {
                                 SizedBox(
                                   width: 24,
                                   child: Text(
-                                    '${rank + 1}',
+                                    '${1 + entries.where((e) => e.score > entries[rank].score).length}',
                                     style: TextStyle(
                                       fontWeight: FontWeight.w900,
                                       color: p.soft,
@@ -385,24 +394,44 @@ class _PlayScreenState extends State<PlayScreen> {
     final nextName = isLast ? null : players[_handoffIndex + 1].name;
     const holdLabel = 'Mantené para dar vuelta';
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Row(
+            children: [
+              GlassIconButton(
+                icon: Icon(Icons.close, size: 18, color: p.foreground),
+                tooltip: 'Salir de la partida',
+                onTap: () => Navigator.of(context).maybePop(),
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: _roundChip(p)),
+              Text(
+                '${_handoffIndex + 1}/${players.length}',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w900,
+                  color: p.soft,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           Row(
             children: [
               for (var i = 0; i < players.length; i++)
                 Expanded(
                   child: Container(
                     height: 6,
-                    margin: EdgeInsets.only(right: i == players.length - 1 ? 0 : 5),
+                    margin: EdgeInsets.only(
+                      right: i == players.length - 1 ? 0 : 5,
+                    ),
                     decoration: BoxDecoration(
-                      color: i < _handoffIndex
+                      color: i <= _handoffIndex
                           ? p.accent
-                          : i == _handoffIndex
-                              ? p.card
-                              : p.foreground.withValues(alpha: 0.25),
+                          : p.foreground.withValues(alpha: 0.22),
                       borderRadius: BorderRadius.circular(9),
                     ),
                   ),
@@ -413,9 +442,9 @@ class _PlayScreenState extends State<PlayScreen> {
           Text(
             'ESTA CARTA ES PARA',
             textAlign: TextAlign.center,
-            style: kickerStyle(p),
+            style: kickerStyle(p).copyWith(fontSize: 12),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           SizedBox(
             width: double.infinity,
             child: FittedBox(
@@ -423,8 +452,8 @@ class _PlayScreenState extends State<PlayScreen> {
               child: Text(
                 player.name,
                 style: TextStyle(
-                  fontSize: 54,
-                  height: 0.92,
+                  fontSize: 58,
+                  height: 0.95,
                   fontWeight: FontWeight.w900,
                   letterSpacing: -2.4,
                   color: p.accent,
@@ -432,17 +461,29 @@ class _PlayScreenState extends State<PlayScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 10),
-          Center(
-            child: SizedBox(
-              width: 208,
-              height: 260,
-              child: _pressing
-                  ? _RevealedCard(card: card, player: player, category: _round.category)
-                  : _FaceDownCard(player: player),
+          const SizedBox(height: 12),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final height = box.maxHeight;
+                final width = math.min(box.maxWidth * 0.86, height * 0.74);
+                return Center(
+                  child: SizedBox(
+                    width: width,
+                    height: math.min(height, width / 0.74),
+                    child: _pressing
+                        ? _RevealedCard(
+                            card: card,
+                            player: player,
+                            category: _round.category,
+                          )
+                        : _FaceDownCard(player: player),
+                  ),
+                );
+              },
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 14),
           Listener(
             behavior: HitTestBehavior.opaque,
             onPointerDown: (_) => _beginPress(),
@@ -455,7 +496,7 @@ class _PlayScreenState extends State<PlayScreen> {
                 height: 64,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
-                  color: p.glass,
+                  color: _pressing ? p.card : p.glass,
                   borderRadius: BorderRadius.circular(99),
                   border: Border.all(
                     color: _pressing ? p.accent : p.edge,
@@ -467,18 +508,21 @@ class _PlayScreenState extends State<PlayScreen> {
                     Container(
                       width: 46,
                       height: 46,
-                      decoration: BoxDecoration(color: p.card, shape: BoxShape.circle),
-                      child: Icon(Icons.touch_app, size: 24, color: p.cardInk),
+                      decoration: BoxDecoration(
+                        color: p.accent,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.touch_app, size: 24, color: p.onAccent),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         holdLabel,
                         style: TextStyle(
-                          fontSize: 15,
+                          fontSize: 16,
                           fontWeight: FontWeight.w900,
                           letterSpacing: -0.2,
-                          color: p.foreground,
+                          color: _pressing ? p.cardInk : p.foreground,
                         ),
                       ),
                     ),
@@ -491,16 +535,25 @@ class _PlayScreenState extends State<PlayScreen> {
           Text(
             'Los demás, ¡ojos afuera! Al soltar, vuelve boca abajo.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: p.dim),
-          ),
-          if (_revealedOnce) ...[
-            const SizedBox(height: 10),
-            PillButton(
-              label: isLast ? 'Empezar ronda de pistas' : 'Listo, pasar a $nextName',
-              expand: true,
-              onPressed: isLast ? _enterClue : _advanceHandoff,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: p.soft,
             ),
-          ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 56,
+            child: _revealedOnce
+                ? PillButton(
+                    label: isLast
+                        ? 'Empezar ronda de pistas'
+                        : 'Listo, pasar a $nextName',
+                    expand: true,
+                    onPressed: isLast ? _enterClue : _advanceHandoff,
+                  )
+                : null,
+          ),
         ],
       ),
     );
@@ -512,76 +565,89 @@ class _PlayScreenState extends State<PlayScreen> {
     final speaker = players[order[_speakerIndex]];
     final isLast = _speakerIndex == order.length - 1;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _roundChip(p),
-          const SizedBox(height: 10),
-          GlassPanel(
-            borderRadius: 28,
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                SuspectAvatar(
-                  suspect: speaker.suspect,
-                  expression: Expression.normal,
-                  size: 72,
+    return Column(
+      children: [
+        Expanded(
+          child: _FillScroll(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
+            children: [
+              _roundChip(p),
+              const SizedBox(height: 10),
+              GlassPanel(
+                borderRadius: 28,
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    SuspectAvatar(
+                      suspect: speaker.suspect,
+                      expression: Expression.normal,
+                      size: 92,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('AHORA HABLA', style: kickerStyle(p)),
+                          const SizedBox(height: 3),
+                          Text(
+                            speaker.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: titleStyle(p, size: 34),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Una palabra o una frase corta',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: p.soft,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('AHORA HABLA', style: kickerStyle(p)),
-                      const SizedBox(height: 3),
-                      Text(
-                        speaker.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: titleStyle(p, size: 28),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Una palabra o una frase corta',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.soft),
-                      ),
-                    ],
+              ),
+              const Spacer(),
+              const SizedBox(height: 14),
+              _CountdownRing(secondsLeft: _secondsLeft),
+              const SizedBox(height: 14),
+              const Spacer(),
+              for (var i = 0; i < order.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: _QueueItem(
+                    number: i + 1,
+                    player: players[order[i]],
+                    isCurrent: i == _speakerIndex,
+                    isDone: i < _speakerIndex,
                   ),
                 ),
-              ],
-            ),
+            ],
           ),
-          const SizedBox(height: 14),
-          _CountdownRing(secondsLeft: _secondsLeft),
-          const SizedBox(height: 14),
-          for (var i = 0; i < order.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: _QueueItem(
-                number: i + 1,
-                player: players[order[i]],
-                isCurrent: i == _speakerIndex,
-                isDone: i < _speakerIndex,
-              ),
-            ),
-          const SizedBox(height: 8),
-          PillButton(
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+          child: PillButton(
             label: isLast
                 ? 'Ir a votar'
                 : 'Siguiente: ${players[order[_speakerIndex + 1]].name}',
             expand: true,
             onPressed: isLast ? _enterVote : _nextSpeaker,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
   Widget _buildVote(BuildContext context, ImpostorPalette p) {
     final players = _game.settings.players;
     final selected = _selectedAccused;
+    final twoColumns = players.length <= 4;
+    final avatarSize = twoColumns ? 96.0 : 66.0;
 
     return Column(
       children: [
@@ -593,11 +659,15 @@ class _PlayScreenState extends State<PlayScreen> {
               children: [
                 _roundChip(p),
                 const SizedBox(height: 12),
-                Text('¿Quién es el impostor?', style: titleStyle(p, size: 32)),
+                Text('¿Quién es el impostor?', style: titleStyle(p, size: 36)),
                 const SizedBox(height: 6),
                 Text(
                   'Decidan en voz alta y marquen al más votado.',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.soft),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: p.soft,
+                  ),
                 ),
                 const SizedBox(height: 18),
                 GridView.builder(
@@ -605,11 +675,11 @@ class _PlayScreenState extends State<PlayScreen> {
                   physics: const NeverScrollableScrollPhysics(),
                   clipBehavior: Clip.none,
                   itemCount: players.length,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    mainAxisExtent: 136,
-                    crossAxisSpacing: 9,
-                    mainAxisSpacing: 12,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: twoColumns ? 2 : 3,
+                    mainAxisExtent: twoColumns ? 200 : 158,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 14,
                   ),
                   itemBuilder: (context, index) {
                     final isSelected = selected == index;
@@ -623,7 +693,8 @@ class _PlayScreenState extends State<PlayScreen> {
                             borderRadius: 20,
                             borderWidth: 2.5,
                             padding: const EdgeInsets.all(8),
-                            onTap: () => setState(() => _selectedAccused = index),
+                            onTap: () =>
+                                setState(() => _selectedAccused = index),
                             semanticLabel: 'Votar a ${players[index].name}',
                             child: Stack(
                               children: [
@@ -634,7 +705,7 @@ class _PlayScreenState extends State<PlayScreen> {
                                       SuspectAvatar(
                                         suspect: players[index].suspect,
                                         expression: Expression.suspicion,
-                                        size: 54,
+                                        size: avatarSize,
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
@@ -642,7 +713,7 @@ class _PlayScreenState extends State<PlayScreen> {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          fontSize: 12.5,
+                                          fontSize: 16,
                                           fontWeight: FontWeight.w900,
                                           color: p.cardInk,
                                         ),
@@ -656,12 +727,14 @@ class _PlayScreenState extends State<PlayScreen> {
                                           ),
                                           decoration: BoxDecoration(
                                             color: p.accent,
-                                            borderRadius: BorderRadius.circular(99),
+                                            borderRadius: BorderRadius.circular(
+                                              99,
+                                            ),
                                           ),
                                           child: Text(
                                             'ELEGIDO',
                                             style: TextStyle(
-                                              fontSize: 8.5,
+                                              fontSize: 10.5,
                                               fontWeight: FontWeight.w900,
                                               letterSpacing: 0.7,
                                               color: p.onAccent,
@@ -706,115 +779,103 @@ class _PlayScreenState extends State<PlayScreen> {
     final headline = result.citizensWin
         ? '¡LO ATRAPARON!'
         : result.escapeGuessed
-            ? '¡ADIVINÓ LA PALABRA!'
-            : '¡SE ESCAPÓ!';
+        ? '¡ADIVINÓ LA PALABRA!'
+        : '¡SE ESCAPÓ!';
     final impostors = _round.impostors.toList()..sort();
     final winners = {
       for (var i = 0; i < players.length; i++)
         if (result.citizensWin != _round.impostors.contains(i)) i,
     };
-    final badgeSize = impostors.length > 1 ? 72.0 : 86.0;
+    final badgeSize = impostors.length > 1 ? 96.0 : 132.0;
 
     final content = Column(
       children: [
         Expanded(
-          child: SingleChildScrollView(
+          child: _FillScroll(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _roundChip(p),
-                const SizedBox(height: 10),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 10,
-                  runSpacing: 8,
+            children: [
+              _roundChip(p),
+              const Spacer(),
+              const SizedBox(height: 10),
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  for (final impostor in impostors)
+                    _ImpostorBadge(player: players[impostor], size: badgeSize),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                headline,
+                textAlign: TextAlign.center,
+                style: titleStyle(p, size: 40, color: p.accent),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _impostorSentence(players, impostors),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: p.foreground,
+                ),
+              ),
+              if (!result.citizensWin && !result.escapeGuessed)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                    'Acusaron a ${accused.name}',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: p.soft,
+                    ),
+                  ),
+                ),
+              const Spacer(),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 14,
+                ),
+                decoration: BoxDecoration(
+                  color: p.foreground.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(color: p.edge),
+                ),
+                child: Row(
                   children: [
-                    for (final impostor in impostors)
-                      _ImpostorBadge(player: players[impostor], size: badgeSize),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: p.accent,
-                      borderRadius: BorderRadius.circular(99),
+                    Expanded(
+                      child: Text('LA PALABRA ERA', style: kickerStyle(p)),
                     ),
-                    child: Text(
-                      headline,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.2,
-                        color: p.onAccent,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  _impostorSentence(players, impostors),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: p.foreground,
-                  ),
-                ),
-                if (!result.citizensWin && !result.escapeGuessed)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 3),
-                    child: Text(
-                      'Acusaron a ${accused.name}',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: p.soft,
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: p.foreground.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(99),
-                    border: Border.all(color: p.edge),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text('LA PALABRA ERA', style: kickerStyle(p))),
-                      const SizedBox(width: 10),
-                      Flexible(
-                        flex: 2,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerRight,
-                          child: Text(
-                            _round.word.word,
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w900,
-                              color: p.accent,
-                            ),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      flex: 2,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          _round.word.word,
+                          style: TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w900,
+                            color: p.accent,
                           ),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                _Podium(
-                  players: players,
-                  scores: _game.scores,
-                  winners: winners,
-                ),
-              ],
-            ),
+              ),
+              const Spacer(),
+              const SizedBox(height: 14),
+              _Podium(players: players, scores: _game.scores, winners: winners),
+            ],
           ),
         ),
         Padding(
@@ -859,70 +920,84 @@ class _PlayScreenState extends State<PlayScreen> {
     final players = _game.settings.players;
     final accused = players[_accused!];
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _roundChip(p),
-          const SizedBox(height: 14),
-          Center(child: _ImpostorBadge(player: accused, size: 100)),
-          const SizedBox(height: 10),
-          Center(child: Text(accused.name, style: titleStyle(p, size: 28))),
-          const SizedBox(height: 16),
-          GlassPanel(
-            borderRadius: 24,
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('ÚLTIMA CHANCE', style: kickerStyle(p, color: p.accent)),
-                const SizedBox(height: 6),
-                Text(
-                  '${accused.name} dice en voz alta cuál cree que era la palabra. ¿Acertó?',
-                  style: TextStyle(
-                    fontSize: 14,
-                    height: 1.35,
-                    fontWeight: FontWeight.w800,
-                    color: p.foreground,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _ChoiceButton(
-                        label: 'Sí, acertó',
-                        primary: true,
-                        onTap: () => _resolve(_accused!, true),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _ChoiceButton(
-                        label: 'No acertó',
-                        primary: false,
-                        onTap: () => _resolve(_accused!, false),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+    return _FillScroll(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+      children: [
+        _roundChip(p),
+        const Spacer(),
+        const SizedBox(height: 16),
+        Center(child: _ImpostorBadge(player: accused, size: 150)),
+        const SizedBox(height: 14),
+        Center(child: Text(accused.name, style: titleStyle(p, size: 42))),
+        const SizedBox(height: 6),
+        Text(
+          '¡Era el impostor! Pero todavía puede salvarse…',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            color: p.soft,
           ),
-        ],
-      ),
+        ),
+        const Spacer(),
+        const SizedBox(height: 16),
+        GlassPanel(
+          borderRadius: 28,
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'ÚLTIMA CHANCE',
+                style: kickerStyle(p, color: p.accent).copyWith(fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '${accused.name} dice en voz alta cuál cree que era la palabra. ¿Acertó?',
+                style: TextStyle(
+                  fontSize: 18,
+                  height: 1.3,
+                  fontWeight: FontWeight.w800,
+                  color: p.foreground,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: _ChoiceButton(
+                      label: 'Sí, acertó',
+                      primary: false,
+                      onTap: () => _resolve(_accused!, true),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _ChoiceButton(
+                      label: 'No acertó',
+                      primary: true,
+                      onTap: () => _resolve(_accused!, false),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
   Widget _buildFinalPodium(BuildContext context, ImpostorPalette p) {
     final players = _game.settings.players;
-    final entries = [
-      for (var i = 0; i < players.length; i++) (index: i, score: _game.scores[i]!),
-    ]..sort((a, b) {
-        final byScore = b.score.compareTo(a.score);
-        return byScore != 0 ? byScore : a.index.compareTo(b.index);
-      });
+    final entries =
+        [
+          for (var i = 0; i < players.length; i++)
+            (index: i, score: _game.scores[i]!),
+        ]..sort((a, b) {
+          final byScore = b.score.compareTo(a.score);
+          return byScore != 0 ? byScore : a.index.compareTo(b.index);
+        });
     final topScore = entries.first.score;
     final winnerNames = [
       for (final e in entries)
@@ -943,7 +1018,11 @@ class _PlayScreenState extends State<PlayScreen> {
                 Row(
                   children: [
                     GlassIconButton(
-                      icon: Icon(Icons.arrow_back, size: 18, color: p.foreground),
+                      icon: Icon(
+                        Icons.arrow_back,
+                        size: 18,
+                        color: p.foreground,
+                      ),
                       tooltip: 'Volver',
                       onTap: () => Navigator.of(context).pop(),
                     ),
@@ -961,10 +1040,18 @@ class _PlayScreenState extends State<PlayScreen> {
                 Text(
                   winnerSentence,
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: p.soft),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: p.soft,
+                  ),
                 ),
                 const SizedBox(height: 18),
-                _Podium(players: players, scores: _game.scores, winners: const {}),
+                _Podium(
+                  players: players,
+                  scores: _game.scores,
+                  winners: const {},
+                ),
                 const SizedBox(height: 18),
                 for (var rank = 0; rank < entries.length; rank++)
                   Padding(
@@ -974,7 +1061,7 @@ class _PlayScreenState extends State<PlayScreen> {
                         SizedBox(
                           width: 24,
                           child: Text(
-                            '${rank + 1}',
+                            '${1 + entries.where((e) => e.score > entries[rank].score).length}',
                             style: TextStyle(
                               fontWeight: FontWeight.w900,
                               color: p.soft,
@@ -1020,7 +1107,11 @@ class _PlayScreenState extends State<PlayScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              PillButton(label: 'Jugar de nuevo', expand: true, onPressed: _playAgain),
+              PillButton(
+                label: 'Jugar de nuevo',
+                expand: true,
+                onPressed: _playAgain,
+              ),
               const SizedBox(height: 10),
               PillButton(
                 label: 'Volver al inicio',
@@ -1087,8 +1178,8 @@ class _FaceDownCard extends StatelessWidget {
           ),
           child: Center(
             child: Container(
-              width: 88,
-              height: 88,
+              width: 120,
+              height: 120,
               decoration: BoxDecoration(
                 color: p.card,
                 shape: BoxShape.circle,
@@ -1104,7 +1195,7 @@ class _FaceDownCard extends StatelessWidget {
                 child: SuspectAvatar(
                   suspect: player.suspect,
                   expression: Expression.closed,
-                  size: 68,
+                  size: 94,
                 ),
               ),
             ),
@@ -1134,56 +1225,65 @@ class _RevealedCard extends StatelessWidget {
         borderRadius: 24,
         borderWidth: 3,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(categoryEmoji(category.icon), style: const TextStyle(fontSize: 28)),
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: p.cardInk,
-                borderRadius: BorderRadius.circular(99),
+        child: _FitCardContent(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                categoryEmoji(category.icon),
+                style: const TextStyle(fontSize: 44),
               ),
-              child: Text(
-                card.categoryName.toUpperCase(),
-                style: TextStyle(
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.4,
-                  color: p.card,
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
                 ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
+                decoration: BoxDecoration(
+                  color: p.cardInk,
+                  borderRadius: BorderRadius.circular(99),
+                ),
                 child: Text(
-                  card.text ?? '',
+                  card.categoryName.toUpperCase(),
                   style: TextStyle(
-                    fontSize: 42,
-                    height: 0.95,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -2,
-                    color: p.cardInk,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.4,
+                    color: p.card,
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Describila con una palabra, sin decirla. ¡Que el impostor no la adivine!',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 11,
-                height: 1.25,
-                fontWeight: FontWeight.w700,
-                color: p.cardInk.withValues(alpha: 0.78),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    card.text ?? '',
+                    style: TextStyle(
+                      fontSize: 56,
+                      height: 0.95,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -2,
+                      color: p.cardInk,
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 6),
+              Text(
+                'Describila con una palabra, sin decirla. ¡Que el impostor no la adivine!',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.3,
+                  fontWeight: FontWeight.w700,
+                  color: p.cardInk.withValues(alpha: 0.78),
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -1193,82 +1293,88 @@ class _RevealedCard extends StatelessWidget {
       borderWidth: 3,
       faceColor: p.cardInk,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          SuspectAvatar(
-            suspect: player.suspect,
-            expression: Expression.impostor,
-            size: 64,
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'Sos el',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-              color: p.card.withValues(alpha: 0.86),
+      child: _FitCardContent(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SuspectAvatar(
+              suspect: player.suspect,
+              expression: Expression.impostor,
+              size: 96,
             ),
-          ),
-          Text(
-            'IMPOSTOR',
-            style: TextStyle(
-              fontSize: 27,
-              height: 1,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -1,
-              color: p.accent,
+            const SizedBox(height: 2),
+            Text(
+              'Sos el',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: p.card.withValues(alpha: 0.86),
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          if (card.text != null)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              decoration: BoxDecoration(
+            Text(
+              'IMPOSTOR',
+              style: TextStyle(
+                fontSize: 38,
+                height: 1,
+                fontWeight: FontWeight.w900,
+                letterSpacing: -1,
                 color: p.accent,
-                borderRadius: BorderRadius.circular(14),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'TU PISTA · ${card.categoryName.toUpperCase()}',
-                    style: TextStyle(
-                      fontSize: 8.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1,
-                      color: p.onAccent,
+            ),
+            const SizedBox(height: 8),
+            if (card.text != null)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: p.accent,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'TU PISTA · ${card.categoryName.toUpperCase()}',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1,
+                        color: p.onAccent,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    card.text!,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w900,
-                      color: p.onAccent,
+                    const SizedBox(height: 2),
+                    Text(
+                      card.text!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w900,
+                        color: p.onAccent,
+                      ),
                     ),
+                  ],
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                child: Text(
+                  'Sin pista: escuchá y mezclate.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: p.card.withValues(alpha: 0.86),
                   ),
-                ],
-              ),
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-              child: Text(
-                'Sin pista: escuchá y mezclate.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: p.card.withValues(alpha: 0.86),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1287,8 +1393,8 @@ class _CountdownRing extends StatelessWidget {
       child: Semantics(
         label: 'Quedan $secondsLeft segundos',
         child: SizedBox(
-          width: 144,
-          height: 144,
+          width: 176,
+          height: 176,
           child: CustomPaint(
             painter: _RingPainter(
               fraction: secondsLeft.clamp(0, 30) / 30,
@@ -1303,14 +1409,18 @@ class _CountdownRing extends StatelessWidget {
                   Text(
                     label,
                     style: TextStyle(
-                      fontSize: 30,
+                      fontSize: 40,
                       fontWeight: FontWeight.w900,
                       color: p.foreground,
                     ),
                   ),
                   Text(
                     'de 30 s',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: p.soft),
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: p.soft,
+                    ),
                   ),
                 ],
               ),
@@ -1391,7 +1501,11 @@ class _QueueItem extends StatelessWidget {
             ),
           ),
         ),
-        SuspectAvatar(suspect: player.suspect, expression: Expression.normal, size: 30),
+        SuspectAvatar(
+          suspect: player.suspect,
+          expression: Expression.normal,
+          size: 30,
+        ),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
@@ -1508,19 +1622,19 @@ class _ChoiceButton extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
-          height: 48,
+          height: 60,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: primary ? p.card : p.foreground.withValues(alpha: 0.16),
+            color: primary ? p.accent : p.card,
             borderRadius: BorderRadius.circular(99),
-            border: primary ? null : Border.all(color: p.edge),
+            border: Border.all(color: primary ? p.accent : p.edge, width: 2),
           ),
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 16,
               fontWeight: FontWeight.w900,
-              color: primary ? p.cardInk : p.foreground,
+              color: primary ? p.onAccent : p.cardInk,
             ),
           ),
         ),
@@ -1530,7 +1644,11 @@ class _ChoiceButton extends StatelessWidget {
 }
 
 class _Podium extends StatelessWidget {
-  const _Podium({required this.players, required this.scores, required this.winners});
+  const _Podium({
+    required this.players,
+    required this.scores,
+    required this.winners,
+  });
 
   final List<Player> players;
   final Map<int, int> scores;
@@ -1539,29 +1657,31 @@ class _Podium extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
-    final entries = [
-      for (var i = 0; i < players.length; i++) (index: i, score: scores[i] ?? 0),
-    ]..sort((a, b) {
-        final byScore = b.score.compareTo(a.score);
-        return byScore != 0 ? byScore : a.index.compareTo(b.index);
-      });
-    final top = entries.take(3).toList();
-    final byRank = <int, ({int index, int score})>{
-      for (var i = 0; i < top.length; i++) i + 1: top[i],
-    };
-    const displayRanks = [2, 1, 3];
+    final entries =
+        [
+          for (var i = 0; i < players.length; i++)
+            (index: i, score: scores[i] ?? 0),
+        ]..sort((a, b) {
+          final byScore = b.score.compareTo(a.score);
+          return byScore != 0 ? byScore : a.index.compareTo(b.index);
+        });
+    // Only players who scored go on the podium; tied scores share a rank
+    // (competition ranking), so every leader gets the crown.
+    final top = entries.where((e) => e.score > 0).take(3).toList();
+    int rankOf(int score) => 1 + entries.where((e) => e.score > score).length;
+    const displayOrder = [1, 0, 2];
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        for (final rank in displayRanks)
-          if (byRank.containsKey(rank))
+        for (final slot in displayOrder)
+          if (slot < top.length)
             Expanded(
               child: _PodiumTile(
-                rank: rank,
-                player: players[byRank[rank]!.index],
-                score: byRank[rank]!.score,
-                wonRound: winners.contains(byRank[rank]!.index),
+                rank: rankOf(top[slot].score),
+                player: players[top[slot].index],
+                score: top[slot].score,
+                wonRound: winners.contains(top[slot].index),
                 palette: p,
               ),
             ),
@@ -1588,17 +1708,17 @@ class _PodiumTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = palette;
-    final stepHeight = rank == 1 ? 62.0 : (rank == 2 ? 48.0 : 38.0);
-    final avatarSize = rank == 1 ? 44.0 : 36.0;
+    final stepHeight = rank == 1 ? 92.0 : (rank == 2 ? 70.0 : 54.0);
+    final avatarSize = rank == 1 ? 68.0 : 54.0;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 3),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (rank == 1)
-            const Text('👑', style: TextStyle(fontSize: 16))
+            const Text('👑', style: TextStyle(fontSize: 24))
           else
-            const SizedBox(height: 18),
+            const SizedBox(height: 30),
           SuspectAvatar(
             suspect: player.suspect,
             expression: Expression.happy,
@@ -1610,18 +1730,18 @@ class _PodiumTile extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 15,
               fontWeight: FontWeight.w900,
               color: p.foreground,
             ),
           ),
           SizedBox(
-            height: 13,
+            height: 18,
             child: wonRound
                 ? Text(
                     '+1',
                     style: TextStyle(
-                      fontSize: 9.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w900,
                       color: p.accent,
                     ),
@@ -1643,7 +1763,7 @@ class _PodiumTile extends StatelessWidget {
               child: Text(
                 '$score',
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: 26,
                   fontWeight: FontWeight.w900,
                   color: rank == 1 ? p.cardInk : p.foreground,
                 ),
@@ -1729,4 +1849,52 @@ class _ConfettiPainter extends CustomPainter {
   @override
   bool shouldRepaint(_ConfettiPainter oldDelegate) =>
       oldDelegate.progress != progress || oldDelegate.palette.id != palette.id;
+}
+
+/// Scrollable column that stretches to at least the viewport height, so
+/// Spacers can spread the content on tall phones and it still scrolls on
+/// short ones.
+class _FillScroll extends StatelessWidget {
+  const _FillScroll({required this.children, required this.padding});
+
+  final List<Widget> children;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, viewport) => SingleChildScrollView(
+        padding: padding,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: viewport.maxHeight - padding.vertical,
+          ),
+          child: IntrinsicHeight(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Lays the card content out at a fixed design width and scales it to fill
+/// the card, larger on big phones and smaller on short screens.
+class _FitCardContent extends StatelessWidget {
+  const _FitCardContent({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: FittedBox(
+        fit: BoxFit.contain,
+        child: SizedBox(width: 250, child: child),
+      ),
+    );
+  }
 }

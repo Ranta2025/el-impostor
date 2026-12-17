@@ -108,6 +108,16 @@ void main() {
     for (var i = 0; i < players.length; i++) {
       expect(game.scores[i], i == impostor ? 0 : 1, reason: players[i].name);
     }
+    // Podium: the two citizens tie at 1 point and share the crown; the
+    // impostor with 0 points stays off the podium.
+    expect(find.text('👑'), findsNWidgets(2));
+    for (var i = 0; i < players.length; i++) {
+      expect(
+        find.text(players[i].name),
+        i == impostor ? findsNothing : findsOneWidget,
+        reason: players[i].name,
+      );
+    }
     final reloaded = await AppPrefs.load();
     expect(reloaded.recentWords, contains(normalizeWord(round.word.word)));
   });
