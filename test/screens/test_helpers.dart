@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:impostor_app/app.dart';
 import 'package:impostor_app/game/game.dart';
 import 'package:impostor_app/game/prefs.dart';
+import 'package:impostor_app/update/updater.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -16,8 +17,15 @@ Future<void> pumpImpostorApp(
   WidgetTester tester,
   AppPrefs prefs, {
   GameFactory? createGame,
+  Updater? updater,
 }) async {
-  await tester.pumpWidget(ImpostorApp(prefs: prefs, createGame: createGame));
+  await tester.pumpWidget(
+    ImpostorApp(
+      prefs: prefs,
+      createGame: createGame,
+      updater: updater ?? FakeUpdater(),
+    ),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -110,4 +118,37 @@ Future<void> voteOut(WidgetTester tester, Game game, int player) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('Revelar a $name'));
   await tester.pumpAndSettle();
+}
+
+/// Stand-in for the GitHub updater so widget tests never touch the network.
+class FakeUpdater implements Updater {
+  FakeUpdater({this.latest, this.error, this.installStarts = true});
+
+  UpdateInfo? latest;
+  UpdateException? error;
+  bool installStarts;
+  final installed = <UpdateInfo>[];
+
+  @override
+  Future<AppVersion> currentVersion() async =>
+      const AppVersion(name: '0.1.0', code: 1);
+
+  @override
+  Future<UpdateInfo> fetchLatest() async {
+    if (error != null) throw error!;
+    return latest ??
+        UpdateInfo.parse(
+          '{"versionName":"0.1.0","versionCode":1,"apkUrl":"https://github.com/Ranta2025/el-impostor/releases/download/v0.1.0/el-impostor.apk","sha256":"${'a' * 64}"}',
+        );
+  }
+
+  @override
+  Future<bool> downloadAndInstall(
+    UpdateInfo info, {
+    void Function(double)? onProgress,
+  }) async {
+    onProgress?.call(1);
+    installed.add(info);
+    return installStarts;
+  }
 }

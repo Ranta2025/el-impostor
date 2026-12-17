@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:impostor_app/app.dart';
 import 'package:impostor_app/game/prefs.dart';
 import 'package:impostor_app/theme/palettes.dart';
+import 'package:impostor_app/update/updater.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'test_helpers.dart';
@@ -64,5 +65,88 @@ void main() {
       isFalse,
     );
     expect((await AppPrefs.load()).animations, isFalse);
+  });
+
+  group('actualizaciones (S14)', () {
+    Future<void> openSettings(WidgetTester tester, FakeUpdater updater) async {
+      await pumpImpostorApp(tester, await testPrefs(), updater: updater);
+      await tester.tap(find.byTooltip('Ajustes y tema'));
+      await tester.pumpAndSettle();
+      final button = find.text('Buscar actualizaciones');
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('muestra la versión instalada y avisa cuando está al día', (
+      tester,
+    ) async {
+      await openSettings(tester, FakeUpdater());
+      expect(find.text('ACTUALIZACIONES'), findsOneWidget);
+      expect(find.text('Versión 0.1.0'), findsOneWidget);
+      await tester.tap(find.text('Buscar actualizaciones'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ya tenés la última versión.'), findsOneWidget);
+    });
+
+    testWidgets('ofrece la versión nueva y la instala', (tester) async {
+      final updater = FakeUpdater(
+        latest: UpdateInfo.parse(
+          '{"versionName":"0.2.0","versionCode":2,"apkUrl":"https://github.com/Ranta2025/el-impostor/releases/download/v0.2.0/el-impostor.apk","sha256":"${'b' * 64}","notes":"Más categorías"}',
+        ),
+      );
+      await openSettings(tester, updater);
+      await tester.tap(find.text('Buscar actualizaciones'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hay una versión nueva: 0.2.0'), findsOneWidget);
+      expect(find.text('Más categorías'), findsOneWidget);
+      await tester.ensureVisible(find.text('Descargar e instalar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Descargar e instalar'));
+      await tester.pumpAndSettle();
+      expect(updater.installed.single.versionName, '0.2.0');
+      expect(find.text('Abriendo el instalador…'), findsOneWidget);
+    });
+
+    testWidgets('explica el permiso de instalar apps la primera vez', (
+      tester,
+    ) async {
+      final updater = FakeUpdater(
+        installStarts: false,
+        latest: UpdateInfo.parse(
+          '{"versionName":"0.2.0","versionCode":2,"apkUrl":"https://github.com/Ranta2025/el-impostor/releases/download/v0.2.0/el-impostor.apk","sha256":"${'b' * 64}"}',
+        ),
+      );
+      await openSettings(tester, updater);
+      await tester.tap(find.text('Buscar actualizaciones'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Descargar e instalar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Descargar e instalar'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Permití "Instalar apps desconocidas" para El Impostor y tocá de nuevo Descargar e instalar.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('muestra el error sin romper la pantalla', (tester) async {
+      await openSettings(
+        tester,
+        FakeUpdater(
+          error: const UpdateException(
+            'No se pudo buscar. Revisá tu conexión.',
+          ),
+        ),
+      );
+      await tester.tap(find.text('Buscar actualizaciones'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('No se pudo buscar. Revisá tu conexión.'),
+        findsOneWidget,
+      );
+      expect(find.text('Buscar actualizaciones'), findsOneWidget);
+    });
   });
 }

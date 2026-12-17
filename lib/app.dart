@@ -9,6 +9,7 @@ import 'screens/home_screen.dart';
 import 'theme/app_theme.dart';
 import 'theme/palettes.dart';
 import 'ui/scope.dart';
+import 'update/updater.dart';
 
 export 'ui/scope.dart' show GameFactory, ImpostorScope;
 
@@ -18,11 +19,13 @@ class ImpostorApp extends StatefulWidget {
     required this.prefs,
     this.random,
     this.createGame,
+    this.updater,
   });
 
   final AppPrefs prefs;
   final Random? random;
   final GameFactory? createGame;
+  final Updater? updater;
 
   @override
   State<ImpostorApp> createState() => _ImpostorAppState();
@@ -32,6 +35,7 @@ class _ImpostorAppState extends State<ImpostorApp> {
   late ImpostorPalette _palette;
   late bool _animations;
   late final Random _fallbackRandom;
+  late final Updater _updater = widget.updater ?? PlatformUpdater();
 
   @override
   void initState() {
@@ -76,6 +80,7 @@ class _ImpostorAppState extends State<ImpostorApp> {
       prefs: widget.prefs,
       setThemeId: _setThemeId,
       setAnimations: _setAnimations,
+      updater: _updater,
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: buildImpostorTheme(_palette),
