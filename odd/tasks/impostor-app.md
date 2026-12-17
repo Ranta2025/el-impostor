@@ -31,6 +31,8 @@ Status: T1–T9 done; T10–T14 pending (L8).
 
 - **S15 — Remember players.** "tambien que tenga memoria en tema de personas ya agregadas cuando abra de nuevo el juego sigan las mismas ahi" — the home player list (names, characters, order) is saved on the device and restored on the next launch; adds, edits and removals are saved immediately; a corrupt saved value loads as an empty list.
 
+- **S16 — Last chance for every caught impostor.** "cuando hay varios impostores si encuentras a los primeros no les sale la opcion de decir la palabra a ver si saben cual es" — every impostor voted out gets "ÚLTIMA CHANCE"; a correct guess wins the round for all impostors; a miss eliminates them and the round continues while impostors remain.
+
 ## Tasks
 
 - T1 | S1,S2 | inline | scaffold Flutter Android project, analysis and test setup | c6bc49d ✅
@@ -48,6 +50,8 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T13 | S13 | inline | launcher icon and splash screen | ba98ca5 (device check pending)
 - T14 | S14 | inline | settings version + update check/install; create public repo | 405dbc0 ✅ repo public at github.com/Ranta2025/el-impostor; first release pending user decision
 - T15 | S15 | inline | persist the home player list | e187d81 ✅ (60 tests)
+- T16 | S16 | inline | last chance for every caught impostor | pending
+- T17 | S14 | inline | publish 0.1.1+2 so the phone can test the in-app download | pending
 
 ## Log
 
@@ -61,3 +65,4 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - L8 (user): "vamos a arreglar una cosa, para ganar los que no son importores tienen que encontrar a todos los impostores, y los impostores ganan cuando la cantidad de no impostores es 1 , osea creo lo mas logico debateme que crees, y otra cosa vamos a haverlo mas cool, cuando te toca y tienes que ver que eres creo que es mejor que quede mas fluido ejemplo el boton de debajo que dice tocas una idea seria deslizarlo y la tarjeta va rotando y otro idea tu mismo levantas la tarea y debajo se ve la palabra , por ahora vi solo eso de problema, de todos modos revisa los algoritmos para definir impostor que esten bien hecho para que no salgan siempre los mismos que sea aleatorio y crea ya un icono a la app y la pantalla de carga y esos detalles para ir cerrando, y no veo algun lugar donde puedas ver si hay actualizacion". Decisions: "Paridad: impostores ≥ inocentes", "Levantar la carta y espiar debajo", draw = "el impostor si puede ir primero , y el orden en que hablan tambien es aleatorio asi que si la suerte te toco te jodes jaja, y que sea aleatorio completamente y aplica eso cuando va tres veces seguida ya no puede salir", "Sí, creá Ranta2025/el-impostor público". Review: draw was a uniform shuffle per round (game.dart startRound) and a single accusation ended the round even with several impostors.
 - L9 (user): "tambien que tenga memoria en tema de personas ya agregadas cuando abra de nuevo el juego sigan las mismas ahi"
 - L10 (user): "no entendi lo que me preguntaste" → first release waits: "Después de que la pruebe en mi teléfono". "y que la app se llame Impostor no impostor_app" → launcher label "Impostor".
+- L11 (user): "una cosa cuando hay varios impostores si encuentras a los primeros no les sale la opcion de decir la palabra a ver si saben cual es, por lo demas lo vi bien , cuando arregles eso sube la acrualizacion de la nueva version para probar la descarga"; "en l0 que arreglas eso dale una ultima pasada en busca de errores aunque yo vi todo bien".

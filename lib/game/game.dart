@@ -97,7 +97,7 @@ class Round {
   /// Players voted out this round, in voting order (S10).
   final List<int> eliminated = [];
 
-  /// Set when the last impostor was voted out and their guess is pending.
+  /// Set when a caught impostor's last-chance guess is pending.
   bool awaitingEscapeGuess = false;
 
   RoundResult? result;
@@ -148,8 +148,8 @@ enum VoteOutcome {
   /// Impostors reached parity with the citizens.
   impostorsWin,
 
-  /// The last impostor is out; call [Game.finishEscape] with their guess.
-  lastImpostorCaught,
+  /// An impostor is out; call [Game.finishEscape] with their guess.
+  impostorCaught,
 }
 
 class RoundResult {
@@ -234,7 +234,7 @@ class Game {
   }
 
   /// Votes [player] out of the current round (S10). Impostors win at
-  /// parity; voting out the last impostor opens their last-chance guess.
+  /// parity; voting out any impostor opens their last-chance guess.
   VoteOutcome eliminate(int player) {
     final round = current;
     if (round == null || round.result != null || round.awaitingEscapeGuess) {
@@ -246,9 +246,9 @@ class Game {
       throw StateError('Player $player cannot be voted out');
     }
     round.eliminated.add(player);
-    if (round.impostorsLeft == 0) {
+    if (round.impostors.contains(player)) {
       round.awaitingEscapeGuess = true;
-      return VoteOutcome.lastImpostorCaught;
+      return VoteOutcome.impostorCaught;
     }
     if (round.impostorsLeft >= round.citizensLeft) {
       _finish(round, citizensWin: false, escapeGuessed: false);
@@ -257,14 +257,20 @@ class Game {
     return VoteOutcome.continues;
   }
 
-  /// Settles the last impostor's guess: a correct guess steals the round.
-  RoundResult finishEscape({required bool guessed}) {
+  /// Settles a caught impostor's guess (L11): a correct guess wins the round
+  /// for every impostor; a miss ends it only when no impostor is left.
+  /// Returns null when the round goes on with the same word.
+  RoundResult? finishEscape({required bool guessed}) {
     final round = current;
     if (round == null || !round.awaitingEscapeGuess) {
       throw StateError('No last-chance guess is pending');
     }
     round.awaitingEscapeGuess = false;
-    return _finish(round, citizensWin: !guessed, escapeGuessed: guessed);
+    if (guessed) return _finish(round, citizensWin: false, escapeGuessed: true);
+    if (round.impostorsLeft == 0) {
+      return _finish(round, citizensWin: true, escapeGuessed: false);
+    }
+    return null;
   }
 
   /// Every member of the winning team scores +1, eliminated ones included.

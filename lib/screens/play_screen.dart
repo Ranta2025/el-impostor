@@ -191,9 +191,9 @@ class _PlayScreenState extends State<PlayScreen>
   }
 
   void _finishEscape(bool guessed) {
-    _game.finishEscape(guessed: guessed);
-    _rememberWord();
-    setState(() => _phase = _Phase.result);
+    final result = _game.finishEscape(guessed: guessed);
+    if (result != null) _rememberWord();
+    setState(() => _phase = result == null ? _Phase.eliminated : _Phase.result);
   }
 
   void _rememberWord() {
@@ -1097,7 +1097,7 @@ class _PlayScreenState extends State<PlayScreen>
         Center(child: Text(accused.name, style: titleStyle(p, size: 42))),
         const SizedBox(height: 6),
         Text(
-          '¡Era el impostor! Pero todavía puede salvarse…',
+          '¡Era impostor! Si adivina la palabra, ganan los impostores.',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 14,

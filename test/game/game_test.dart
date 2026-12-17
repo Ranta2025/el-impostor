@@ -28,10 +28,12 @@ GameSettings _settings({
 
 /// Votes out every impostor of the current round and fails the last guess.
 RoundResult _catchAll(Game game) {
+  RoundResult? result;
   for (final i in game.current!.impostors) {
     game.eliminate(i);
+    result = game.finishEscape(guessed: false);
   }
-  return game.finishEscape(guessed: false);
+  return result!;
 }
 
 void main() {
@@ -201,14 +203,37 @@ void main() {
       }
     });
 
-    test('catching one of several impostors does not end the round', () {
+    test('every caught impostor gets a last chance; a miss keeps the round going (L11)', () {
       final game = Game(_settings(players: 6, impostors: 2), random: Random(9));
       final round = game.startRound();
       final imps = round.impostors.toList();
-      expect(game.eliminate(imps[0]), VoteOutcome.continues);
+      expect(game.eliminate(imps[0]), VoteOutcome.impostorCaught);
+      expect(() => game.eliminate(imps[1]), throwsStateError);
+      expect(game.finishEscape(guessed: false), isNull);
       expect(round.result, isNull);
-      expect(game.eliminate(imps[1]), VoteOutcome.lastImpostorCaught);
-      expect(round.result, isNull);
+      expect(game.eliminate(imps[1]), VoteOutcome.impostorCaught);
+      expect(game.finishEscape(guessed: false)!.citizensWin, isTrue);
+    });
+
+    test('the first caught impostor guessing the word wins for every impostor (L11)', () {
+      final game = Game(
+        _settings(players: 6, impostors: 2),
+        random: Random(15),
+      );
+      final round = game.startRound();
+      final imps = round.impostors.toList();
+      game.eliminate(imps[0]);
+      final result = game.finishEscape(guessed: true)!;
+      expect(result.citizensWin, isFalse);
+      expect(result.escapeGuessed, isTrue);
+      expect(result.eliminated, [imps[0]]);
+      for (var i = 0; i < 6; i++) {
+        expect(
+          game.scores[i],
+          round.impostors.contains(i) ? 1 : 0,
+          reason: 'P$i',
+        );
+      }
     });
 
     test('citizens win when every impostor is out and the last guess fails; the whole team scores', () {
@@ -239,10 +264,11 @@ void main() {
         random: Random(11),
       );
       final round = game.startRound();
-      for (final i in round.impostors) {
-        game.eliminate(i);
-      }
-      final result = game.finishEscape(guessed: true);
+      final imps = round.impostors.toList();
+      game.eliminate(imps[0]);
+      expect(game.finishEscape(guessed: false), isNull);
+      game.eliminate(imps[1]);
+      final result = game.finishEscape(guessed: true)!;
       expect(result.citizensWin, isFalse);
       expect(result.escapeGuessed, isTrue);
       for (var i = 0; i < 6; i++) {
@@ -268,6 +294,8 @@ void main() {
       game.eliminate(round.impostors.single);
       expect(() => game.eliminate(citizen), throwsStateError);
       expect(game.startRound, throwsStateError);
+      game.finishEscape(guessed: false);
+      expect(() => game.finishEscape(guessed: false), throwsStateError);
     });
 
     test('the game ends after the configured rounds', () {

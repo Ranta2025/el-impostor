@@ -49,6 +49,7 @@ Future<StartedGame> startGame(
   WidgetTester tester,
   List<String> names, {
   int seed = 13,
+  int impostors = 1,
 }) async {
   final prefs = await testPrefs();
   late Game created;
@@ -62,6 +63,13 @@ Future<StartedGame> startGame(
   );
   for (final name in names) {
     await addPlayer(tester, name);
+  }
+  for (var i = 1; i < impostors; i++) {
+    final more = find.bySemanticsLabel('Más impostores');
+    await tester.ensureVisible(more);
+    await tester.pumpAndSettle();
+    await tester.tap(more);
+    await tester.pumpAndSettle();
   }
   await tester.tap(find.text('Repartir cartas'));
   await tester.pumpAndSettle();

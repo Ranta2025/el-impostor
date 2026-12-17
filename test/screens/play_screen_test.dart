@@ -219,4 +219,59 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'con dos impostores, el primero atrapado también tiene su última chance (L11)',
+    (tester) async {
+      final started = await startGame(
+        tester,
+        const ['Sofía', 'Nacho', 'Vale', 'Lu', 'Tomi'],
+        seed: 4,
+        impostors: 2,
+      );
+      final game = started.game;
+      final round = game.current!;
+      final players = game.settings.players;
+      expect(round.impostors.length, 2);
+      final first = round.impostors.first;
+
+      await dealAll(tester, game);
+      await talkAll(tester, game);
+      await voteOut(tester, game, first);
+      expect(find.text('ÚLTIMA CHANCE'), findsOneWidget);
+      expect(
+        find.text(
+          '¡Era impostor! Si adivina la palabra, ganan los impostores.',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('No acertó'));
+      await tester.pumpAndSettle();
+      expect(find.text('¡ERA IMPOSTOR!'), findsOneWidget);
+      expect(
+        find.text(
+          '${players[first].name} queda afuera. Todavía queda 1 impostor.',
+        ),
+        findsOneWidget,
+      );
+      expect(round.result, isNull);
+
+      await tester.tap(find.text('Otra ronda de pistas'));
+      await tester.pumpAndSettle();
+      await talkAll(tester, game);
+      await voteOut(tester, game, round.impostors.last);
+      expect(find.text('ÚLTIMA CHANCE'), findsOneWidget);
+      await tester.tap(find.text('Sí, acertó'));
+      await tester.pumpAndSettle();
+      expect(find.text('¡ADIVINÓ LA PALABRA!'), findsOneWidget);
+      for (var i = 0; i < players.length; i++) {
+        expect(
+          game.scores[i],
+          round.impostors.contains(i) ? 1 : 0,
+          reason: players[i].name,
+        );
+      }
+    },
+  );
 }
