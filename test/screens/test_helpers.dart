@@ -60,14 +60,15 @@ Future<StartedGame> startGame(
   return (game: created, prefs: prefs);
 }
 
-/// Reveals the current card once (press and release), the way a player
-/// peeks at their role on the handoff screen.
+/// Lifts the current card all the way and drops it, the way a player
+/// peeks at their role on the handoff screen (S11).
 Future<void> peekCard(WidgetTester tester) async {
-  final hold = find.text('Mantené para dar vuelta');
-  await tester.ensureVisible(hold);
-  await tester.pumpAndSettle();
-  final gesture = await tester.startGesture(tester.getCenter(hold));
-  await tester.pump();
+  final card = find.byKey(const ValueKey('handoff-card'));
+  final gesture = await tester.startGesture(tester.getCenter(card));
+  for (var i = 0; i < 10; i++) {
+    await gesture.moveBy(const Offset(0, -40));
+    await tester.pump();
+  }
   await gesture.up();
   await tester.pumpAndSettle();
 }

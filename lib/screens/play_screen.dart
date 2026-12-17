@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../characters/suspects.dart';
@@ -30,12 +31,23 @@ class PlayScreen extends StatefulWidget {
   State<PlayScreen> createState() => _PlayScreenState();
 }
 
-class _PlayScreenState extends State<PlayScreen> {
+class _PlayScreenState extends State<PlayScreen>
+    with SingleTickerProviderStateMixin {
   late Game _game;
   late Round _round;
   _Phase _phase = _Phase.handoff;
   int _handoffIndex = 0;
   bool _pressing = false;
+
+  /// How far the handoff card is lifted, in pixels (S11).
+  double _lift = 0;
+  double _maxLift = 1;
+  bool _liftedFar = false;
+  late final AnimationController _drop = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  );
+  Animation<double>? _dropAnimation;
   bool _revealedOnce = false;
   int _speakerIndex = 0;
   int _secondsLeft = 30;
@@ -52,6 +64,7 @@ class _PlayScreenState extends State<PlayScreen> {
 
   @override
   void dispose() {
+    _drop.dispose();
     _timer?.cancel();
     super.dispose();
   }
@@ -85,16 +98,42 @@ class _PlayScreenState extends State<PlayScreen> {
     });
   }
 
-  void _beginPress() {
-    if (_phase != _Phase.handoff || _pressing) return;
+  void _liftStart(DragStartDetails _) {
+    if (_phase != _Phase.handoff) return;
+    _drop.stop();
+    _dropAnimation = null;
     setState(() => _pressing = true);
   }
 
-  void _endPress() {
+  void _liftUpdate(DragUpdateDetails details) {
     if (!_pressing) return;
+    final next = (_lift - details.delta.dy).clamp(0.0, _maxLift);
+    final crossed = !_liftedFar && next >= _maxLift * 0.45;
     setState(() {
+      _lift = next;
+      if (crossed) _liftedFar = true;
+    });
+    if (crossed) HapticFeedback.selectionClick();
+  }
+
+  void _liftEnd([DragEndDetails? _]) {
+    if (!_pressing) return;
+    final seen = _liftedFar;
+    void settle() => setState(() {
+      _lift = 0;
       _pressing = false;
-      _revealedOnce = true;
+      _liftedFar = false;
+      if (seen) _revealedOnce = true;
+    });
+    if (!ImpostorScope.of(context).animations || _lift == 0) {
+      settle();
+      return;
+    }
+    _dropAnimation = Tween<double>(begin: _lift, end: 0).animate(
+      CurvedAnimation(parent: _drop, curve: Curves.bounceOut),
+    )..addListener(() => setState(() => _lift = _dropAnimation!.value));
+    _drop.forward(from: 0).whenCompleteOrCancel(() {
+      if (mounted && _dropAnimation != null) settle();
     });
   }
 
@@ -102,6 +141,7 @@ class _PlayScreenState extends State<PlayScreen> {
     setState(() {
       _handoffIndex++;
       _pressing = false;
+      _lift = 0;
       _revealedOnce = false;
     });
   }
@@ -394,7 +434,7 @@ class _PlayScreenState extends State<PlayScreen> {
     final card = _round.cardFor(_handoffIndex);
     final isLast = _handoffIndex == players.length - 1;
     final nextName = isLast ? null : players[_handoffIndex + 1].name;
-    const holdLabel = 'Mantené para dar vuelta';
+    const liftLabel = 'Levantá la carta para espiar';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
@@ -469,73 +509,99 @@ class _PlayScreenState extends State<PlayScreen> {
               builder: (context, box) {
                 final height = box.maxHeight;
                 final width = math.min(box.maxWidth * 0.86, height * 0.74);
-                return Center(
-                  child: SizedBox(
-                    width: width,
-                    height: math.min(height, width / 0.74),
-                    child: _pressing
-                        ? _RevealedCard(
-                            card: card,
-                            player: player,
-                            category: _round.category,
-                          )
-                        : _FaceDownCard(player: player),
+                final cardHeight = math.min(height, width / 0.74);
+                _maxLift = cardHeight * 0.92;
+                final progress = (_lift / _maxLift).clamp(0.0, 1.0);
+                return GestureDetector(
+                  key: const ValueKey('handoff-card'),
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragStart: _liftStart,
+                  onVerticalDragUpdate: _liftUpdate,
+                  onVerticalDragEnd: _liftEnd,
+                  onVerticalDragCancel: _liftEnd,
+                  child: Center(
+                    child: SizedBox(
+                      width: width,
+                      height: cardHeight,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          // The role sits under the card and only exists while
+                          // the card is lifted, so nothing leaks at rest.
+                          if (_lift > 0)
+                            Positioned.fill(
+                              child: _RevealedCard(
+                                card: card,
+                                player: player,
+                                category: _round.category,
+                              ),
+                            ),
+                          Positioned.fill(
+                            child: Transform.translate(
+                              offset: Offset(0, -_lift),
+                              child: Transform.rotate(
+                                angle: -0.12 * progress,
+                                alignment: Alignment.bottomLeft,
+                                child: _FaceDownCard(player: player),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 );
               },
             ),
           ),
           const SizedBox(height: 14),
-          Listener(
-            behavior: HitTestBehavior.opaque,
-            onPointerDown: (_) => _beginPress(),
-            onPointerUp: (_) => _endPress(),
-            onPointerCancel: (_) => _endPress(),
-            child: Semantics(
-              button: true,
-              label: holdLabel,
-              child: Container(
-                height: 64,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: _pressing ? p.card : p.glass,
-                  borderRadius: BorderRadius.circular(99),
-                  border: Border.all(
-                    color: _pressing ? p.accent : p.edge,
-                    width: _pressing ? 2 : 1,
+          Semantics(
+            label: liftLabel,
+            child: Container(
+              height: 56,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: _pressing ? p.card : p.glass,
+                borderRadius: BorderRadius.circular(99),
+                border: Border.all(
+                  color: _pressing ? p.accent : p.edge,
+                  width: _pressing ? 2 : 1,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: p.accent,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.keyboard_double_arrow_up,
+                      size: 24,
+                      color: p.onAccent,
+                    ),
                   ),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 46,
-                      height: 46,
-                      decoration: BoxDecoration(
-                        color: p.accent,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(Icons.touch_app, size: 24, color: p.onAccent),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        holdLabel,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -0.2,
-                          color: _pressing ? p.cardInk : p.foreground,
-                        ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      liftLabel,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.2,
+                        color: _pressing ? p.cardInk : p.foreground,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
           const SizedBox(height: 8),
           Text(
-            'Los demás, ¡ojos afuera! Al soltar, vuelve boca abajo.',
+            'Los demás, ¡ojos afuera! Al soltar, la carta vuelve a su lugar.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 12,

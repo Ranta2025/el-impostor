@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:impostor_app/content/catalog.dart';
 import 'package:impostor_app/game/prefs.dart';
 
@@ -6,7 +7,7 @@ import 'test_helpers.dart';
 
 void main() {
   testWidgets(
-    'hold-to-reveal muestra el rol solo mientras se mantiene apretado',
+    'levantar la carta muestra el rol solo mientras se sostiene (S11)',
     (tester) async {
       final started = await startThreePlayerGame(tester, seed: 13);
       final round = started.game.current!;
@@ -15,22 +16,34 @@ void main() {
 
       expect(find.text('ESTA CARTA ES PARA'), findsOneWidget);
       expect(find.text('Sofía'), findsOneWidget);
-      expect(find.text('Mantené para dar vuelta'), findsOneWidget);
+      expect(find.text('Levantá la carta para espiar'), findsOneWidget);
       expect(
-        find.text('Los demás, ¡ojos afuera! Al soltar, vuelve boca abajo.'),
+        find.text('Los demás, ¡ojos afuera! Al soltar, la carta vuelve a su lugar.'),
         findsOneWidget,
       );
+      expect(find.text('Mantené para dar vuelta'), findsNothing);
       expect(find.text(roleText), findsNothing);
 
-      final hold = find.text('Mantené para dar vuelta');
-      await tester.ensureVisible(hold);
-      await tester.pumpAndSettle();
-      final gesture = await tester.startGesture(tester.getCenter(hold));
+      final handoffCard = find.byKey(const ValueKey('handoff-card'));
+      final gesture = await tester.startGesture(tester.getCenter(handoffCard));
+      // A small lift shows the role underneath but does not count as seen.
+      await gesture.moveBy(const Offset(0, -40));
       await tester.pump();
       expect(find.text(roleText), findsOneWidget);
-
       await gesture.up();
-      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.text(roleText), findsNothing);
+      expect(find.text('Listo, pasar a Nacho'), findsNothing);
+
+      // Lifting the card most of the way counts as seen once it drops back.
+      final full = await tester.startGesture(tester.getCenter(handoffCard));
+      for (var i = 0; i < 10; i++) {
+        await full.moveBy(const Offset(0, -40));
+        await tester.pump();
+      }
+      expect(find.text(roleText), findsOneWidget);
+      await full.up();
+      await tester.pumpAndSettle();
       expect(find.text(roleText), findsNothing);
       expect(find.text('Listo, pasar a Nacho'), findsOneWidget);
     },
@@ -48,13 +61,7 @@ void main() {
       for (var i = 0; i < players.length; i++) {
         expect(find.text('ESTA CARTA ES PARA'), findsOneWidget);
         expect(find.text(players[i].name), findsOneWidget);
-        final hold = find.text('Mantené para dar vuelta');
-        await tester.ensureVisible(hold);
-        await tester.pumpAndSettle();
-        final gesture = await tester.startGesture(tester.getCenter(hold));
-        await tester.pump();
-        await gesture.up();
-        await tester.pumpAndSettle();
+        await peekCard(tester);
         if (i < players.length - 1) {
           await tester.tap(find.text('Listo, pasar a ${players[i + 1].name}'));
         } else {
