@@ -32,7 +32,8 @@ Status: T1–T7 done (50 tests, analyze clean); T8 pending.
 - T5 | S7,S9 | inline | rules engine, round state machine, recent-word memory and persistence | 829f638 ✅
 - T6 | S3,S4,S9 | worker mxrvsg9b-1-eoq0 | home, categories and theme settings screens | 9f4fae8 ✅
 - T7 | S3,S6 | worker mxrvsg9b-1-eoq0 | handoff, hold-to-reveal, clue round, vote and result screens | fb1cb21 ✅
-- T8 | S3,S6,S9 | inline | Android release build + emulator run (widget tests already in T6/T7) | pending
+- T8 | S3,S6,S9 | inline | Android release build + emulator run (widget tests already in T6/T7) | debug APK runs on emulator and phone; release build pending
+- T9 | S3,S4,S6,S9 | inline | design polish from the emulator audit (L7): fill dead space, home fan, handoff card, vote grid, result podium with ties, last chance, theme previews, category tiles, free character default, bigger speaker | pending
 
 ## Log
 
@@ -42,3 +43,4 @@ Status: T1–T7 done (50 tests, analyze clean); T8 pending.
 - L4 (decision): v1 starter catalog is a curated bundled subset (16 categories) so the loop is playable now; expanding the catalog toward the 30+/1.500+ plan target stays open as follow-up content work, as do custom categories and the GitHub release/updater feature.
 - L5 (evidence): worker finished T6/T7; parent re-ran `flutter analyze` (No issues) and `flutter test` (50 passed). Omitted artboard-only extras: accent picker, sound switch, update banner, create-category tile, civilian tip box, per-voter tally. RDD assess: medium, review not due.
 - L6 (user): "cuando el sub agente termine cierra completo todo gentle shell y que habra de cero asi se debe solucionar todo" — restart requested after the gentle-pi 5.4.0 update broke the running session (stale chunk import).
+- L7 (user): "prueba de nuevo haz una auditoria completa tu con el emulador pero ya vi cosas a mejorar que se peuden hacer mas bien en temas de diseno"; audit table shown; user chose "Todas las de la tabla". Findings: dead vertical space on every screen; small straight player row and duplicated "Sumá al menos 3 jugadores"; tiny tile emoji; handoff card small and layout jumps when "Listo" appears, no exit/round header; vote = 3 small cards in a row; result podium small, crowns one player on ties, shows 0-point player; last-chance panel small, "No acertó" low contrast on light theme; theme swatches muddy; category tiles low contrast and tiny emoji; add-player sheet always proposes Bolo; speaker avatar could be larger. Emulator crash cause: Impeller/Vulkan (fixed for debug in 1edb526).
