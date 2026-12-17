@@ -46,7 +46,7 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T11 | S10 | inline | play flow: eliminate, reveal role of the eliminated player, continue clue rounds, final result | f848b59 ✅ (57 tests)
 - T12 | S11 | inline | peek-up card reveal replacing the hold button | 36917a2 ✅
 - T13 | S13 | inline | launcher icon and splash screen | ba98ca5 (device check pending)
-- T14 | S14 | inline | settings version + update check/install; create public repo | pending
+- T14 | S14 | inline | settings version + update check/install; create public repo | 405dbc0 (repo pending)
 - T15 | S15 | inline | persist the home player list | e187d81 ✅ (60 tests)
 
 ## Log
