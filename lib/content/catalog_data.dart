@@ -1,0 +1,146 @@
+import 'catalog.dart';
+
+/// Bundled starter catalog. Each entry is `word|hint|difficulty`; the hint is
+/// a related word for the impostor and must never contain the secret word.
+/// test/content/catalog_test.dart validates every rule.
+List<Category> buildCatalog() => [
+      for (final (id, name, icon, spicy, raw) in _raw)
+        Category(
+          id: id,
+          name: name,
+          icon: icon,
+          spicy: spicy,
+          words: [for (final r in raw) WordEntry.parse(r)],
+        ),
+    ];
+
+const _raw = <(String, String, CategoryIcon, bool, List<String>)>[
+  ('comida', 'Comida', CategoryIcon.food, false, [
+    'Pizza|Italia|1', 'Empanada|Horno|1', 'Asado|Parrilla|1', 'Sushi|Japón|1',
+    'Hamburguesa|Pan|1', 'Milanesa|Pan rallado|1', 'Tacos|México|1', 'Helado|Cucurucho|1',
+    'Panqueque|Dulce de leche|2', 'Choripán|Cancha|2', 'Paella|Arroz|2', 'Ravioles|Domingo|2',
+    'Ensalada|Lechuga|1', 'Papas fritas|Aceite|1', 'Chocolate|Cacao|1', 'Alfajor|Maicena|2',
+    'Medialuna|Desayuno|2', 'Ceviche|Limón|3', 'Fondue|Queso derretido|3', 'Guiso|Invierno|2',
+    'Sándwich|Jamón|1', 'Tortilla|Huevos|2', 'Ramen|Fideos|2', 'Churros|Azúcar|2',
+  ]),
+  ('cine', 'Cine y series', CategoryIcon.movie, false, [
+    'Titanic|Barco|1', 'Harry Potter|Magia|1', 'Shrek|Ogro|1', 'Toy Story|Juguetes|1',
+    'Avengers|Equipo|1', 'Star Wars|Galaxia|1', 'Stranger Things|Años ochenta|2', 'Friends|Café|2',
+    'La casa de papel|Atraco|2', 'El Rey León|Sabana|1', 'Frozen|Hielo|1', 'Jurassic Park|Dinosaurios|1',
+    'Matrix|Pastilla|2', 'Breaking Bad|Química|2', 'Los Simpson|Amarillo|1', 'Coco|Día de muertos|2',
+    'Interestelar|Agujero negro|3', 'El Padrino|Mafia|3', 'Juego del calamar|Muñeca|2', 'Encanto|Colombia|2',
+    'Piratas del Caribe|Barco fantasma|2', 'Merlina|Familia Addams|2',
+  ]),
+  ('futbol', 'Fútbol', CategoryIcon.football, false, [
+    'Penal|Arquero|1', 'Córner|Esquina|1', 'Offside|Línea|2', 'Gol|Red|1',
+    'Tarjeta roja|Expulsión|1', 'Árbitro|Silbato|1', 'Mundial|Copa|1', 'Messi|Rosario|1',
+    'Maradona|Mano de Dios|1', 'Boca|Bombonera|2', 'River|Monumental|2', 'Hinchada|Bombo|2',
+    'Chilena|Acrobacia|2', 'Caño|Entre las piernas|2', 'VAR|Pantalla|2', 'Botines|Tapones|1',
+    'Camiseta|Número|1', 'Clásico|Rivalidad|2', 'Hat-trick|Tres|3', 'Libertadores|Sudamérica|2',
+    'Vestuario|Charla técnica|3', 'Tiempo suplementario|Empate|3',
+  ]),
+  ('lugares', 'Lugares', CategoryIcon.place, false, [
+    'Playa|Arena|1', 'Hospital|Doctor|1', 'Aeropuerto|Avión|1', 'Escuela|Recreo|1',
+    'Cine|Pochoclos|1', 'Gimnasio|Pesas|1', 'Supermercado|Changuito|1', 'Biblioteca|Silencio|1',
+    'Museo|Cuadros|2', 'Zoológico|Jaulas|1', 'Iglesia|Campanas|2', 'Estadio|Tribuna|2',
+    'Discoteca|Luces|2', 'Montaña|Cumbre|2', 'Banco|Cajero|2', 'Peluquería|Tijeras|2',
+    'Cárcel|Rejas|2', 'Circo|Payaso|2', 'Farmacia|Remedios|1', 'Desierto|Camello|2',
+    'Castillo|Rey|2', 'Faro|Barcos|3',
+  ]),
+  ('animales', 'Animales', CategoryIcon.animal, false, [
+    'Perro|Ladrido|1', 'Gato|Maullido|1', 'Elefante|Trompa|1', 'Jirafa|Cuello largo|1',
+    'León|Melena|1', 'Pingüino|Hielo|1', 'Delfín|Mar|1', 'Tiburón|Aleta|1',
+    'Mono|Banana|1', 'Caballo|Herradura|1', 'Vaca|Leche|1', 'Serpiente|Veneno|2',
+    'Águila|Garras|2', 'Murciélago|Cueva|2', 'Pulpo|Tentáculos|2', 'Canguro|Australia|2',
+    'Tortuga|Caparazón|1', 'Abeja|Miel|1', 'Camaleón|Colores|3', 'Ornitorrinco|Pico de pato|3',
+    'Búho|Noche|2', 'Hormiga|Hormiguero|2',
+  ]),
+  ('videojuegos', 'Videojuegos', CategoryIcon.game, false, [
+    'Minecraft|Bloques|1', 'Fortnite|Baile|1', 'Mario|Fontanero|1', 'Pokémon|Pokebola|1',
+    'Zelda|Trifuerza|2', 'Tetris|Piezas|1', 'Pac-Man|Fantasmas|1', 'FIFA|Fútbol virtual|1',
+    'GTA|Autos robados|2', 'Among Us|Nave|1', 'Roblox|Avatar|1', 'Sonic|Erizo|1',
+    'Call of Duty|Soldados|2', 'League of Legends|Campeones|2', 'Free Fire|Supervivencia|2', 'Clash Royale|Cartas|2',
+    'Candy Crush|Caramelos|1', 'Halo|Jefe Maestro|3', 'The Sims|Vida simulada|2', 'Street Fighter|Hadouken|3',
+    'Angry Birds|Pájaros|1', 'Rocket League|Autos|2',
+  ]),
+  ('famosos', 'Famosos', CategoryIcon.star, false, [
+    'Shakira|Caderas|1', 'Bad Bunny|Conejo|1', 'Taylor Swift|Eras|1', 'Cristiano Ronaldo|Siuuu|1',
+    'Elon Musk|Cohetes|2', 'Albert Einstein|Relatividad|2', 'Frida Kahlo|Cejas|2', 'Michael Jackson|Moonwalk|1',
+    'Bizarrap|Sesiones|2', 'Karol G|Bichota|2', 'Steve Jobs|Manzana|2', 'Spider-Man|Telaraña|1',
+    'Picasso|Cubismo|3', 'Beyoncé|Diva|2', 'Duki|Trap argentino|2', 'Emilia Mernes|Tucu tucu|3',
+    'Ibai|Streamer|2', 'Lionel Scaloni|Selección|2', 'Mr. Beast|Desafíos|2', 'Billie Eilish|Susurro|2',
+    'Pelé|Brasil|2', 'Mirtha Legrand|Almuerzos|3',
+  ]),
+  ('previa', 'Previa del finde', CategoryIcon.party, true, [
+    'Fernet|Coca|1', 'Cerveza|Espuma|1', 'Karaoke|Micrófono|1', 'Hielo|Frío|1',
+    'Vasos|Plástico|1', 'Parlante|Bluetooth|1', 'Cumpleaños|Torta|1', 'Resaca|Domingo|2',
+    'Juego de la botella|Girar|2', 'Verdad o reto|Confesión|2', 'Selfie|Celular|1', 'Pizza a domicilio|Delivery|2',
+    'Previa|Antes del boliche|2', 'Taxi|Volver a casa|2', 'Brindis|Chin chin|1', 'Baile|Pista|1',
+    'Guitarra|Fogón|2', 'Bengalas|Chispas|2', 'Lista de invitados|Puerta|3', 'Vecino enojado|Ruido|3',
+    'Disfraz|Fiesta temática|2', 'Playlist|Canciones|2',
+  ]),
+  ('profesiones', 'Profesiones', CategoryIcon.job, false, [
+    'Doctor|Estetoscopio|1', 'Bombero|Manguera|1', 'Policía|Patrullero|1', 'Maestra|Pizarrón|1',
+    'Cocinero|Delantal|1', 'Piloto|Cabina|1', 'Astronauta|Espacio|1', 'Dentista|Muelas|1',
+    'Programador|Código|2', 'Abogado|Juicio|2', 'Peluquero|Secador|2', 'Carpintero|Madera|2',
+    'Veterinario|Mascotas|1', 'Periodista|Noticias|2', 'Plomero|Caños|2', 'Fotógrafo|Cámara|2',
+    'Arquitecto|Planos|2', 'Mago|Conejo|2', 'Payaso|Nariz roja|1', 'Detective|Lupa|2',
+    'Electricista|Cables|2', 'Jardinero|Plantas|2',
+  ]),
+  ('casa', 'Objetos de la casa', CategoryIcon.home, false, [
+    'Heladera|Frío|1', 'Sillón|Living|1', 'Cama|Almohada|1', 'Espejo|Reflejo|1',
+    'Lavarropas|Ropa sucia|1', 'Microondas|Calentar|1', 'Televisor|Control remoto|1', 'Escoba|Barrer|1',
+    'Inodoro|Baño|1', 'Ducha|Agua caliente|1', 'Lámpara|Luz|1', 'Reloj|Hora|1',
+    'Tostadora|Pan|2', 'Paraguas|Lluvia|1', 'Llave|Cerradura|1', 'Ventilador|Aire|1',
+    'Plancha|Arrugas|2', 'Alfombra|Piso|2', 'Cortina|Ventana|2', 'Licuadora|Batido|2',
+    'Cajonera|Medias|3', 'Termo|Mate|2',
+  ]),
+  ('deportes', 'Deportes', CategoryIcon.sport, false, [
+    'Tenis|Raqueta|1', 'Básquet|Aro|1', 'Natación|Pileta|1', 'Boxeo|Guantes|1',
+    'Ciclismo|Pedales|1', 'Golf|Hoyo|1', 'Vóley|Red alta|1', 'Rugby|Pelota ovalada|1',
+    'Surf|Olas|1', 'Esquí|Nieve|1', 'Ajedrez|Jaque mate|2', 'Hockey|Palo|2',
+    'Maratón|Kilómetros|2', 'Patinaje|Ruedas|2', 'Karate|Cinturón|2', 'Escalada|Pared|2',
+    'Pádel|Paleta|2', 'Fórmula 1|Boxes|2', 'Esgrima|Espada|3', 'Polo|Caballos|3',
+    'Skate|Rampa|2', 'Yoga|Postura|2',
+  ]),
+  ('musica', 'Música', CategoryIcon.music, false, [
+    'Guitarra eléctrica|Amplificador|1', 'Piano|Teclas|1', 'Batería|Platillos|1', 'Violín|Arco|2',
+    'Reggaetón|Perreo|1', 'Rock|Distorsión|1', 'Cumbia|Bailanta|1', 'Tango|Bandoneón|2',
+    'Concierto|Escenario|1', 'Auriculares|Oídos|1', 'Micrófono|Cantar|1', 'Disco de vinilo|Tocadiscos|2',
+    'Rap|Rimas|1', 'Ópera|Soprano|3', 'Trompeta|Soplar|2', 'Coro|Voces|2',
+    'Festival|Carpas|2', 'DJ|Mezcla|1', 'Flauta|Agujeros|2', 'Videoclip|Coreografía|2',
+    'Saxofón|Jazz|3', 'Cantante|Voz|1',
+  ]),
+  ('transporte', 'Transporte', CategoryIcon.vehicle, false, [
+    'Avión|Alas|1', 'Tren|Vías|1', 'Colectivo|Parada|1', 'Bicicleta|Pedalear|1',
+    'Barco|Puerto|1', 'Moto|Casco|1', 'Helicóptero|Hélice|1', 'Subte|Túnel|2',
+    'Ambulancia|Sirena|1', 'Camión|Carga|1', 'Submarino|Profundidad|2', 'Globo aerostático|Canasta|2',
+    'Patineta|Tabla|2', 'Cohete|Despegue|1', 'Tractor|Campo|2', 'Velero|Viento|2',
+    'Tranvía|Cables|3', 'Teleférico|Montaña|3', 'Monopatín eléctrico|Batería|2', 'Remis|Chofer|3',
+    'Crucero|Vacaciones|2', 'Carreta|Bueyes|3',
+  ]),
+  ('escuela', 'Escuela', CategoryIcon.school, false, [
+    'Mochila|Espalda|1', 'Lápiz|Goma|1', 'Recreo|Timbre|1', 'Examen|Nota|1',
+    'Tarea|Casa|1', 'Pizarra|Tiza|1', 'Cuaderno|Hojas|1', 'Calculadora|Números|1',
+    'Directora|Oficina|2', 'Uniforme|Guardapolvo|2', 'Acto escolar|Bandera|2', 'Matemática|Fórmulas|1',
+    'Historia|Fechas|2', 'Excursión|Micro|2', 'Boletín|Firmar|2', 'Compás|Círculos|2',
+    'Sacapuntas|Viruta|2', 'Machete|Trampa|2', 'Biblioteca escolar|Préstamo|3', 'Buzo de egresados|Promoción|3',
+    'Regla|Medir|1', 'Mapa|Geografía|2',
+  ]),
+  ('heroes', 'Superhéroes y villanos', CategoryIcon.hero, false, [
+    'Batman|Murciélago|1', 'Superman|Kriptonita|1', 'Iron Man|Armadura|1', 'Hulk|Verde|1',
+    'Thor|Martillo|1', 'Mujer Maravilla|Lazo|2', 'Joker|Sonrisa|1', 'Thanos|Guantelete|1',
+    'Capitán América|Escudo|1', 'Black Panther|Wakanda|2', 'Flash|Velocidad|1', 'Wolverine|Garras de metal|2',
+    'Deadpool|Humor|2', 'Darth Vader|Respiración|1', 'Voldemort|Sin nariz|2', 'Aquaman|Tridente|2',
+    'Doctor Strange|Hechizos|2', 'Catwoman|Látigo|3', 'Loki|Engaño|2', 'Venom|Simbionte|3',
+    'Robin|Compañero|2', 'Magneto|Imanes|3',
+  ]),
+  ('paises', 'Países', CategoryIcon.flag, false, [
+    'Argentina|Tango|1', 'Brasil|Samba|1', 'México|Mariachi|1', 'España|Flamenco|1',
+    'Francia|Torre Eiffel|1', 'Italia|Coliseo|1', 'Japón|Samurái|1', 'China|Gran Muralla|1',
+    'Estados Unidos|Hamburguesa americana|1', 'Egipto|Pirámides|1', 'Rusia|Frío extremo|2', 'Australia|Canguros|1',
+    'India|Taj Mahal|2', 'Alemania|Salchichas|2', 'Inglaterra|Té|2', 'Grecia|Dioses|2',
+    'Perú|Machu Picchu|2', 'Cuba|Habano|2', 'Canadá|Arce|2', 'Holanda|Molinos|2',
+    'Uruguay|Mate|2', 'Noruega|Fiordos|3',
+  ]),
+];
