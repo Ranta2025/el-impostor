@@ -10,7 +10,9 @@ Color? scaffoldBackground(WidgetTester tester) =>
     tester.widget<Scaffold>(find.byType(Scaffold).last).backgroundColor;
 
 void main() {
-  testWidgets('elegir un tema repinta la app y persiste en AppPrefs', (tester) async {
+  testWidgets('elegir un tema repinta la app y persiste en AppPrefs', (
+    tester,
+  ) async {
     final prefs = await testPrefs();
     await pumpImpostorApp(tester, prefs);
     expect(scaffoldBackground(tester), ImpostorPalette.aurora_.background);
@@ -47,14 +49,20 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Animaciones'));
     await tester.pump();
-    expect(ImpostorScope.of(tester.element(find.byType(Scaffold).last)).animations, isTrue);
+    expect(
+      ImpostorScope.of(tester.element(find.byType(Scaffold).last)).animations,
+      isTrue,
+    );
     expect((await AppPrefs.load()).animations, isTrue);
 
     await tester.ensureVisible(find.text('Animaciones'));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(find.text('Animaciones'));
     await tester.pumpAndSettle();
-    expect(ImpostorScope.of(tester.element(find.byType(Scaffold).last)).animations, isFalse);
+    expect(
+      ImpostorScope.of(tester.element(find.byType(Scaffold).last)).animations,
+      isFalse,
+    );
     expect((await AppPrefs.load()).animations, isFalse);
   });
 }

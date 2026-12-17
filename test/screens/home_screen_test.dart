@@ -5,42 +5,50 @@ import 'package:material_ui/material_ui.dart';
 import 'test_helpers.dart';
 
 void main() {
-  testWidgets('Inicio muestra el copy base y habilita Repartir cartas con 3 jugadores', (tester) async {
-    final prefs = await testPrefs();
-    await pumpImpostorApp(tester, prefs);
+  testWidgets(
+    'Inicio muestra el copy base y habilita Repartir cartas con 3 jugadores',
+    (tester) async {
+      final prefs = await testPrefs();
+      await pumpImpostorApp(tester, prefs);
 
-    expect(find.text('¿Quién está mintiendo?'), findsOneWidget);
-    expect(find.text('JUGADORES · 0'), findsOneWidget);
-    expect(find.text('Sumá al menos 3 jugadores'), findsWidgets);
-    expect(find.text('PARTIDA'), findsOneWidget);
-    expect(find.text('MODO'), findsOneWidget);
-    expect(find.text('Clásico'), findsOneWidget);
-    expect(find.text('CATEGORÍAS'), findsOneWidget);
-    expect(find.text('3 mezcladas'), findsOneWidget);
-    expect(find.text('IMPOSTORES'), findsOneWidget);
-    expect(find.text('PISTA AL IMPOSTOR'), findsOneWidget);
-    expect(find.text('Sin internet · Sin cuentas · Sin pagos'), findsOneWidget);
+      expect(find.text('¿Quién está mintiendo?'), findsOneWidget);
+      expect(find.text('JUGADORES · 0'), findsOneWidget);
+      expect(find.text('Sumá al menos 3 jugadores'), findsWidgets);
+      expect(find.text('PARTIDA'), findsOneWidget);
+      expect(find.text('MODO'), findsOneWidget);
+      expect(find.text('Clásico'), findsOneWidget);
+      expect(find.text('CATEGORÍAS'), findsOneWidget);
+      expect(find.text('3 mezcladas'), findsOneWidget);
+      expect(find.text('IMPOSTORES'), findsOneWidget);
+      expect(find.text('PISTA AL IMPOSTOR'), findsOneWidget);
+      expect(
+        find.text('Sin internet · Sin cuentas · Sin pagos'),
+        findsOneWidget,
+      );
 
-    await tester.tap(find.text('Repartir cartas'));
-    await tester.pumpAndSettle();
-    expect(find.text('ESTA CARTA ES PARA'), findsNothing);
+      await tester.tap(find.text('Repartir cartas'));
+      await tester.pumpAndSettle();
+      expect(find.text('ESTA CARTA ES PARA'), findsNothing);
 
-    await addPlayer(tester, 'Sofía');
-    expect(find.text('JUGADORES · 1'), findsOneWidget);
-    await tester.tap(find.text('Repartir cartas'));
-    await tester.pumpAndSettle();
-    expect(find.text('ESTA CARTA ES PARA'), findsNothing);
+      await addPlayer(tester, 'Sofía');
+      expect(find.text('JUGADORES · 1'), findsOneWidget);
+      await tester.tap(find.text('Repartir cartas'));
+      await tester.pumpAndSettle();
+      expect(find.text('ESTA CARTA ES PARA'), findsNothing);
 
-    await addPlayer(tester, 'Nacho');
-    await addPlayer(tester, 'Vale');
-    expect(find.text('JUGADORES · 3'), findsOneWidget);
+      await addPlayer(tester, 'Nacho');
+      await addPlayer(tester, 'Vale');
+      expect(find.text('JUGADORES · 3'), findsOneWidget);
 
-    await tester.tap(find.text('Repartir cartas'));
-    await tester.pumpAndSettle();
-    expect(find.text('ESTA CARTA ES PARA'), findsOneWidget);
-  });
+      await tester.tap(find.text('Repartir cartas'));
+      await tester.pumpAndSettle();
+      expect(find.text('ESTA CARTA ES PARA'), findsOneWidget);
+    },
+  );
 
-  testWidgets('MODO cicla Clásico, Incógnito y Caos con sus estados', (tester) async {
+  testWidgets('MODO cicla Clásico, Incógnito y Caos con sus estados', (
+    tester,
+  ) async {
     final prefs = await testPrefs();
     await pumpImpostorApp(tester, prefs);
 
@@ -59,7 +67,9 @@ void main() {
     expect(find.text('Clásico'), findsOneWidget);
   });
 
-  testWidgets('tocar una carta edita el nombre y permite quitar al jugador', (tester) async {
+  testWidgets('tocar una carta edita el nombre y permite quitar al jugador', (
+    tester,
+  ) async {
     final prefs = await testPrefs();
     await pumpImpostorApp(tester, prefs);
     await addPlayer(tester, 'Sofía');
@@ -81,23 +91,26 @@ void main() {
     expect(find.text('JUGADORES · 0'), findsOneWidget);
   });
 
-  testWidgets('los impostores respetan el máximo y el stepper en Caos queda al azar', (tester) async {
-    final prefs = await testPrefs();
-    await pumpImpostorApp(tester, prefs);
-    for (final name in ['Sofía', 'Nacho', 'Vale', 'Fede']) {
-      await addPlayer(tester, name);
-    }
-    expect(find.text('1'), findsOneWidget);
-    final more = find.bySemanticsLabel('Más impostores');
-    await tester.ensureVisible(more);
-    await tester.pumpAndSettle();
-    await tester.tap(more);
-    await tester.pumpAndSettle();
-    expect(find.text('2'), findsOneWidget);
-    // 4 jugadores => maxImpostorsFor(4) == 2, el botón queda deshabilitado.
-    await tester.tap(more);
-    await tester.pumpAndSettle();
-    expect(maxImpostorsFor(4), 2);
-    expect(find.text('2'), findsOneWidget);
-  });
+  testWidgets(
+    'los impostores respetan el máximo y el stepper en Caos queda al azar',
+    (tester) async {
+      final prefs = await testPrefs();
+      await pumpImpostorApp(tester, prefs);
+      for (final name in ['Sofía', 'Nacho', 'Vale', 'Fede', 'Lu']) {
+        await addPlayer(tester, name);
+      }
+      expect(find.text('1'), findsOneWidget);
+      final more = find.bySemanticsLabel('Más impostores');
+      await tester.ensureVisible(more);
+      await tester.pumpAndSettle();
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      expect(find.text('2'), findsOneWidget);
+      // 5 jugadores => maxImpostorsFor(5) == 2, el botón queda deshabilitado.
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      expect(maxImpostorsFor(5), 2);
+      expect(find.text('2'), findsOneWidget);
+    },
+  );
 }

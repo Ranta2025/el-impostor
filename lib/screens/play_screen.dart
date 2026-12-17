@@ -12,7 +12,7 @@ import '../ui/aurora_background.dart';
 import '../ui/scope.dart';
 import '../ui/widgets.dart';
 
-enum _Phase { handoff, clue, vote, result, finalPodium }
+enum _Phase { handoff, clue, vote, eliminated, result, finalPodium }
 
 class PlayScreen extends StatefulWidget {
   const PlayScreen({
@@ -116,7 +116,7 @@ class _PlayScreenState extends State<PlayScreen> {
   }
 
   void _nextSpeaker() {
-    if (_speakerIndex >= _round.speakingOrder.length - 1) {
+    if (_speakerIndex >= _round.activeOrder.length - 1) {
       _enterVote();
       return;
     }
@@ -140,23 +140,24 @@ class _PlayScreenState extends State<PlayScreen> {
   void _revealAccused() {
     final accused = _selectedAccused;
     if (accused == null) return;
-    if (_round.impostors.contains(accused)) {
-      setState(() {
-        _accused = accused;
-        _phase = _Phase.result;
-      });
-    } else {
-      _resolve(accused, false);
-    }
-  }
-
-  void _resolve(int accused, bool escapeGuessed) {
-    _game.resolve(accused: accused, escapeGuessed: escapeGuessed);
-    unawaited(widget.prefs.rememberWords([normalizeWord(_round.word.word)]));
+    final outcome = _game.eliminate(accused);
+    if (outcome == VoteOutcome.impostorsWin) _rememberWord();
     setState(() {
       _accused = accused;
-      _phase = _Phase.result;
+      _phase = outcome == VoteOutcome.continues
+          ? _Phase.eliminated
+          : _Phase.result;
     });
+  }
+
+  void _finishEscape(bool guessed) {
+    _game.finishEscape(guessed: guessed);
+    _rememberWord();
+    setState(() => _phase = _Phase.result);
+  }
+
+  void _rememberWord() {
+    unawaited(widget.prefs.rememberWords([normalizeWord(_round.word.word)]));
   }
 
   void _nextRound() {
@@ -357,6 +358,7 @@ class _PlayScreenState extends State<PlayScreen> {
                   _Phase.handoff => _buildHandoff(context, p),
                   _Phase.clue => _buildClue(context, p),
                   _Phase.vote => _buildVote(context, p),
+                  _Phase.eliminated => _buildEliminated(context, p),
                   _Phase.result => _buildResult(context, p),
                   _Phase.finalPodium => _buildFinalPodium(context, p),
                 },
@@ -561,7 +563,7 @@ class _PlayScreenState extends State<PlayScreen> {
 
   Widget _buildClue(BuildContext context, ImpostorPalette p) {
     final players = _game.settings.players;
-    final order = _round.speakingOrder;
+    final order = _round.activeOrder;
     final speaker = players[order[_speakerIndex]];
     final isLast = _speakerIndex == order.length - 1;
 
@@ -646,7 +648,11 @@ class _PlayScreenState extends State<PlayScreen> {
   Widget _buildVote(BuildContext context, ImpostorPalette p) {
     final players = _game.settings.players;
     final selected = _selectedAccused;
-    final twoColumns = players.length <= 4;
+    final alive = [
+      for (var i = 0; i < players.length; i++)
+        if (!_round.eliminated.contains(i)) i,
+    ];
+    final twoColumns = alive.length <= 4;
     final avatarSize = twoColumns ? 96.0 : 66.0;
 
     return Column(
@@ -674,14 +680,15 @@ class _PlayScreenState extends State<PlayScreen> {
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   clipBehavior: Clip.none,
-                  itemCount: players.length,
+                  itemCount: alive.length,
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: twoColumns ? 2 : 3,
                     mainAxisExtent: twoColumns ? 200 : 158,
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 14,
                   ),
-                  itemBuilder: (context, index) {
+                  itemBuilder: (context, slot) {
+                    final index = alive[slot];
                     final isSelected = selected == index;
                     return Padding(
                       padding: EdgeInsets.only(top: isSelected ? 0 : 6),
@@ -771,6 +778,97 @@ class _PlayScreenState extends State<PlayScreen> {
     );
   }
 
+  Widget _buildEliminated(BuildContext context, ImpostorPalette p) {
+    final players = _game.settings.players;
+    final out = players[_accused!];
+    final wasImpostor = _round.impostors.contains(_accused);
+    final left = _round.impostorsLeft;
+    final leftText = left == 1
+        ? 'Todavía queda 1 impostor.'
+        : 'Todavía quedan $left impostores.';
+
+    return Column(
+      children: [
+        Expanded(
+          child: _FillScroll(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+            children: [
+              _roundChip(p),
+              const Spacer(),
+              const SizedBox(height: 16),
+              Center(
+                child: Container(
+                  width: 150,
+                  height: 150,
+                  decoration: BoxDecoration(
+                    color: p.card,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: (wasImpostor ? p.accent : p.foreground)
+                            .withValues(alpha: 0.35),
+                        spreadRadius: 5,
+                      ),
+                    ],
+                  ),
+                  child: Center(
+                    child: SuspectAvatar(
+                      suspect: out.suspect,
+                      expression: wasImpostor
+                          ? Expression.impostor
+                          : Expression.closed,
+                      size: 116,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                wasImpostor ? '¡ERA IMPOSTOR!' : '¡ERA INOCENTE!',
+                textAlign: TextAlign.center,
+                style: titleStyle(
+                  p,
+                  size: 40,
+                  color: wasImpostor ? p.accent : p.foreground,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                '${out.name} queda afuera. $leftText',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 17,
+                  height: 1.3,
+                  fontWeight: FontWeight.w800,
+                  color: p.soft,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Misma palabra: den otra vuelta de pistas.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: p.dim,
+                ),
+              ),
+              const Spacer(flex: 2),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+          child: PillButton(
+            label: 'Otra ronda de pistas',
+            expand: true,
+            onPressed: _enterClue,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildResult(BuildContext context, ImpostorPalette p) {
     final result = _round.result;
     if (result == null) return _buildEscapeGuess(context, p);
@@ -780,6 +878,8 @@ class _PlayScreenState extends State<PlayScreen> {
         ? '¡LO ATRAPARON!'
         : result.escapeGuessed
         ? '¡ADIVINÓ LA PALABRA!'
+        : _round.impostors.length > 1
+        ? '¡SE ESCAPARON!'
         : '¡SE ESCAPÓ!';
     final impostors = _round.impostors.toList()..sort();
     final winners = {
@@ -968,7 +1068,7 @@ class _PlayScreenState extends State<PlayScreen> {
                     child: _ChoiceButton(
                       label: 'Sí, acertó',
                       primary: false,
-                      onTap: () => _resolve(_accused!, true),
+                      onTap: () => _finishEscape(true),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -976,7 +1076,7 @@ class _PlayScreenState extends State<PlayScreen> {
                     child: _ChoiceButton(
                       label: 'No acertó',
                       primary: true,
-                      onTap: () => _resolve(_accused!, false),
+                      onTap: () => _finishEscape(false),
                     ),
                   ),
                 ],

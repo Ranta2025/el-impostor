@@ -23,8 +23,9 @@ const minPlayers = 3;
 const maxPlayers = 20;
 const defaultRounds = 5;
 
-/// At least half the table stays citizen; never more than three impostors.
-int maxImpostorsFor(int players) => max(1, min(3, players ~/ 2));
+/// Impostors always start outnumbered by citizens (they win at parity, S10);
+/// never more than three.
+int maxImpostorsFor(int players) => max(1, min(3, (players - 1) ~/ 2));
 
 class GameSettings {
   GameSettings({
@@ -34,11 +35,13 @@ class GameSettings {
     int impostorCount = 1,
     this.hintsOn = true,
     this.rounds = defaultRounds,
-  })  : players = List.unmodifiable(players),
-        categoryIds = List.unmodifiable(categoryIds),
-        impostorCount = impostorCount.clamp(1, maxImpostorsFor(players.length)) {
+  }) : players = List.unmodifiable(players),
+       categoryIds = List.unmodifiable(categoryIds),
+       impostorCount = impostorCount.clamp(1, maxImpostorsFor(players.length)) {
     if (players.length < minPlayers || players.length > maxPlayers) {
-      throw ArgumentError('Players must be between $minPlayers and $maxPlayers');
+      throw ArgumentError(
+        'Players must be between $minPlayers and $maxPlayers',
+      );
     }
     if (categoryIds.isEmpty) throw ArgumentError('Pick at least one category');
   }
@@ -91,17 +94,42 @@ class Round {
   final bool hintsOn;
   final String? fakeWord;
 
+  /// Players voted out this round, in voting order (S10).
+  final List<int> eliminated = [];
+
+  /// Set when the last impostor was voted out and their guess is pending.
+  bool awaitingEscapeGuess = false;
+
   RoundResult? result;
+
+  /// Speaking order without the players already voted out.
+  List<int> get activeOrder => [
+    for (final i in speakingOrder)
+      if (!eliminated.contains(i)) i,
+  ];
+
+  int get impostorsLeft =>
+      impostors.where((i) => !eliminated.contains(i)).length;
+  int get citizensLeft =>
+      speakingOrder.length - eliminated.length - impostorsLeft;
 
   RoleCard cardFor(int player) {
     final isImpostor = impostors.contains(player);
     if (!isImpostor) {
       return RoleCard(
-          isImpostor: false, showsImpostorLabel: false, text: word.word, categoryName: category.name);
+        isImpostor: false,
+        showsImpostorLabel: false,
+        text: word.word,
+        categoryName: category.name,
+      );
     }
     if (mode == GameMode.incognito) {
       return RoleCard(
-          isImpostor: true, showsImpostorLabel: false, text: fakeWord, categoryName: category.name);
+        isImpostor: true,
+        showsImpostorLabel: false,
+        text: fakeWord,
+        categoryName: category.name,
+      );
     }
     return RoleCard(
       isImpostor: true,
@@ -112,28 +140,42 @@ class Round {
   }
 }
 
+/// What a vote did to the round (S10).
+enum VoteOutcome {
+  /// Nobody won yet: another clue round with the same word.
+  continues,
+
+  /// Impostors reached parity with the citizens.
+  impostorsWin,
+
+  /// The last impostor is out; call [Game.finishEscape] with their guess.
+  lastImpostorCaught,
+}
+
 class RoundResult {
   const RoundResult({
-    required this.accused,
-    required this.accusedWasImpostor,
+    required this.eliminated,
     required this.escapeGuessed,
     required this.citizensWin,
     required this.impostors,
   });
 
-  final int accused;
-  final bool accusedWasImpostor;
+  /// Players voted out, in order; the last one ended the round.
+  final List<int> eliminated;
   final bool escapeGuessed;
   final bool citizensWin;
   final Set<int> impostors;
+
+  int get accused => eliminated.last;
+  bool get accusedWasImpostor => impostors.contains(accused);
 }
 
 /// One game session of [GameSettings.rounds] rounds (S7).
 class Game {
   Game(this.settings, {Random? random, Iterable<String> recentWords = const []})
-      : _random = random ?? Random(),
-        _recent = recentWords.toSet(),
-        scores = {for (var i = 0; i < settings.players.length; i++) i: 0};
+    : _random = random ?? Random(),
+      _recent = recentWords.toSet(),
+      scores = {for (var i = 0; i < settings.players.length; i++) i: 0};
 
   final GameSettings settings;
   final Random _random;
@@ -143,7 +185,8 @@ class Game {
   final List<String> usedWords = [];
 
   Round? get current => rounds.isEmpty ? null : rounds.last;
-  bool get isOver => rounds.length >= settings.rounds && current?.result != null;
+  bool get isOver =>
+      rounds.length >= settings.rounds && current?.result != null;
 
   Round startRound() {
     if (isOver) throw StateError('The game is over');
@@ -157,7 +200,17 @@ class Game {
     final count = settings.mode == GameMode.chaos
         ? 1 + _random.nextInt(maxImpostorsFor(n))
         : settings.impostorCount;
-    final seats = List.generate(n, (i) => i)..shuffle(_random);
+    // Uniform draw, except whoever was impostor in both previous rounds sits
+    // this one out (S12). maxImpostorsFor keeps enough eligible players.
+    final blocked = rounds.length < 2
+        ? const <int>{}
+        : rounds[rounds.length - 1].impostors.intersection(
+            rounds[rounds.length - 2].impostors,
+          );
+    final seats = [
+      for (var i = 0; i < n; i++)
+        if (!blocked.contains(i)) i,
+    ]..shuffle(_random);
     final order = List.generate(n, (i) => i)..shuffle(_random);
 
     String? fake;
@@ -180,20 +233,54 @@ class Game {
     return round;
   }
 
-  /// Citizens win only when the accused is an impostor and fails the
-  /// last-chance guess; every winner scores +1.
-  RoundResult resolve({required int accused, required bool escapeGuessed}) {
+  /// Votes [player] out of the current round (S10). Impostors win at
+  /// parity; voting out the last impostor opens their last-chance guess.
+  VoteOutcome eliminate(int player) {
     final round = current;
-    if (round == null || round.result != null) throw StateError('No round to resolve');
-    final caught = round.impostors.contains(accused);
-    final citizensWin = caught && !escapeGuessed;
+    if (round == null || round.result != null || round.awaitingEscapeGuess) {
+      throw StateError('No vote is open');
+    }
+    if (player < 0 ||
+        player >= settings.players.length ||
+        round.eliminated.contains(player)) {
+      throw StateError('Player $player cannot be voted out');
+    }
+    round.eliminated.add(player);
+    if (round.impostorsLeft == 0) {
+      round.awaitingEscapeGuess = true;
+      return VoteOutcome.lastImpostorCaught;
+    }
+    if (round.impostorsLeft >= round.citizensLeft) {
+      _finish(round, citizensWin: false, escapeGuessed: false);
+      return VoteOutcome.impostorsWin;
+    }
+    return VoteOutcome.continues;
+  }
+
+  /// Settles the last impostor's guess: a correct guess steals the round.
+  RoundResult finishEscape({required bool guessed}) {
+    final round = current;
+    if (round == null || !round.awaitingEscapeGuess) {
+      throw StateError('No last-chance guess is pending');
+    }
+    round.awaitingEscapeGuess = false;
+    return _finish(round, citizensWin: !guessed, escapeGuessed: guessed);
+  }
+
+  /// Every member of the winning team scores +1, eliminated ones included.
+  RoundResult _finish(
+    Round round, {
+    required bool citizensWin,
+    required bool escapeGuessed,
+  }) {
     for (var i = 0; i < settings.players.length; i++) {
-      if (round.impostors.contains(i) != citizensWin) scores[i] = scores[i]! + 1;
+      if (round.impostors.contains(i) != citizensWin) {
+        scores[i] = scores[i]! + 1;
+      }
     }
     return round.result = RoundResult(
-      accused: accused,
-      accusedWasImpostor: caught,
-      escapeGuessed: caught && escapeGuessed,
+      eliminated: List.unmodifiable(round.eliminated),
+      escapeGuessed: escapeGuessed,
       citizensWin: citizensWin,
       impostors: round.impostors,
     );
@@ -206,10 +293,16 @@ class Game {
     ];
     final used = usedWords.map(normalizeWord).toSet();
     var options = pool
-        .where((e) => !used.contains(normalizeWord(e.$2.word)) && !_recent.contains(normalizeWord(e.$2.word)))
+        .where(
+          (e) =>
+              !used.contains(normalizeWord(e.$2.word)) &&
+              !_recent.contains(normalizeWord(e.$2.word)),
+        )
         .toList();
     if (options.isEmpty) {
-      options = pool.where((e) => !used.contains(normalizeWord(e.$2.word))).toList();
+      options = pool
+          .where((e) => !used.contains(normalizeWord(e.$2.word)))
+          .toList();
     }
     if (options.isEmpty) options = pool;
     return options[_random.nextInt(options.length)];
