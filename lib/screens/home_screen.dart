@@ -13,11 +13,7 @@ import 'play_screen.dart';
 import 'theme_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({
-    super.key,
-    required this.prefs,
-    required this.createGame,
-  });
+  const HomeScreen({super.key, required this.prefs, required this.createGame});
 
   final AppPrefs prefs;
   final GameFactory createGame;
@@ -34,7 +30,9 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _hintsOn = true;
 
   String? get _blockReason {
-    if (_players.length < minPlayers) return 'Sumá al menos $minPlayers jugadores';
+    if (_players.length < minPlayers) {
+      return 'Sumá al menos $minPlayers jugadores';
+    }
     if (_categoryIds.isEmpty) return 'Elegí al menos una categoría';
     return null;
   }
@@ -56,6 +54,10 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (sheetContext) => _PlayerSheet(
         initial: current,
         suggested: _suggestSuspect(),
+        taken: {
+          for (var i = 0; i < _players.length; i++)
+            if (i != index) _players[i].suspect,
+        },
         onSave: (name, suspect) {
           setState(() {
             if (index == null) {
@@ -63,7 +65,10 @@ class _HomeScreenState extends State<HomeScreen> {
             } else {
               _players[index] = Player(name: name, suspect: suspect);
             }
-            _impostorCount = _impostorCount.clamp(1, maxImpostorsFor(_players.length));
+            _impostorCount = _impostorCount.clamp(
+              1,
+              maxImpostorsFor(_players.length),
+            );
           });
         },
         onRemove: index == null
@@ -71,7 +76,10 @@ class _HomeScreenState extends State<HomeScreen> {
             : () {
                 setState(() {
                   _players.removeAt(index);
-                  _impostorCount = _impostorCount.clamp(1, maxImpostorsFor(_players.length));
+                  _impostorCount = _impostorCount.clamp(
+                    1,
+                    maxImpostorsFor(_players.length),
+                  );
                 });
               },
       ),
@@ -90,9 +98,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _openTheme() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const ThemeScreen()),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const ThemeScreen()));
   }
 
   void _cycleMode() {
@@ -144,154 +151,196 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 children: [
                   Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              Transform.rotate(
-                                angle: -0.1,
-                                child: Container(
-                                  width: 34,
-                                  height: 34,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(11),
-                                    gradient: LinearGradient(
-                                      colors: [p.aurora[0], p.aurora[1]],
-                                    ),
-                                  ),
-                                  child: Icon(
-                                    Icons.theater_comedy,
-                                    size: 19,
-                                    color: p.card,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                'El Impostor',
-                                style: TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: -0.2,
-                                  color: p.foreground,
-                                ),
-                              ),
-                              const Spacer(),
-                              GlassIconButton(
-                                icon: Icon(Icons.tune, size: 18, color: p.foreground),
-                                tooltip: 'Ajustes y tema',
-                                onTap: _openTheme,
-                              ),
-                            ],
+                    child: LayoutBuilder(
+                      builder: (context, viewport) => SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: viewport.maxHeight - 18,
                           ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text.rich(
-                                  TextSpan(
-                                    style: titleStyle(p, size: 36),
+                          child: IntrinsicHeight(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    Transform.rotate(
+                                      angle: -0.1,
+                                      child: Container(
+                                        width: 34,
+                                        height: 34,
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(
+                                            11,
+                                          ),
+                                          gradient: LinearGradient(
+                                            colors: [p.aurora[0], p.aurora[1]],
+                                          ),
+                                        ),
+                                        child: Icon(
+                                          Icons.theater_comedy,
+                                          size: 19,
+                                          color: p.card,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      'El Impostor',
+                                      style: TextStyle(
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: -0.2,
+                                        color: p.foreground,
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    GlassIconButton(
+                                      icon: Icon(
+                                        Icons.tune,
+                                        size: 18,
+                                        color: p.foreground,
+                                      ),
+                                      tooltip: 'Ajustes y tema',
+                                      onTap: _openTheme,
+                                    ),
+                                  ],
+                                ),
+                                const Spacer(),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text.rich(
+                                        TextSpan(
+                                          style: titleStyle(p, size: 40),
+                                          children: [
+                                            const TextSpan(
+                                              text: '¿Quién está ',
+                                            ),
+                                            TextSpan(
+                                              text: 'mintiendo?',
+                                              style: TextStyle(color: p.accent),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    _HeroStack(palette: p),
+                                  ],
+                                ),
+                                const Spacer(),
+                                Row(
+                                  children: [
+                                    Text(
+                                      'JUGADORES · ${_players.length}',
+                                      style: kickerStyle(p),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    if (_players.isNotEmpty)
+                                      Expanded(
+                                        child: Text(
+                                          'Tocá una carta para editar',
+                                          textAlign: TextAlign.end,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: p.dim,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                _PlayerFan(
+                                  players: _players,
+                                  canAdd: _players.length < maxPlayers,
+                                  onAdd: () => _openPlayerSheet(),
+                                  onPlayerTap: (index) =>
+                                      _openPlayerSheet(index: index),
+                                ),
+                                const Spacer(),
+                                Text('PARTIDA', style: kickerStyle(p)),
+                                const SizedBox(height: 8),
+                                SizedBox(
+                                  height: 112,
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
                                     children: [
-                                      const TextSpan(text: '¿Quién está '),
-                                      TextSpan(
-                                        text: 'mintiendo?',
-                                        style: TextStyle(color: p.accent),
+                                      Expanded(
+                                        child: _ModeTile(
+                                          mode: _mode,
+                                          onTap: _cycleMode,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 9),
+                                      Expanded(
+                                        child: _CategoriesTile(
+                                          count: _categoryIds.length,
+                                          names: Catalog.byIds(_categoryIds)
+                                              .map((c) => c.name)
+                                              .join(', '),
+                                          onTap: _openCategories,
+                                        ),
                                       ),
                                     ],
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 10),
-                              _HeroStack(palette: p),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Text('JUGADORES · ${_players.length}', style: kickerStyle(p)),
-                          const SizedBox(height: 6),
-                          _PlayerFan(
-                            players: _players,
-                            canAdd: _players.length < maxPlayers,
-                            onAdd: () => _openPlayerSheet(),
-                            onPlayerTap: (index) => _openPlayerSheet(index: index),
-                          ),
-                          if (_players.length < minPlayers)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(
-                                'Sumá al menos $minPlayers jugadores',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: p.soft,
+                                const SizedBox(height: 10),
+                                SizedBox(
+                                  height: 112,
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Expanded(
+                                        child: _ImpostorsTile(
+                                          count: _impostorCount,
+                                          chaos: chaos,
+                                          maxImpostors: maxImpostors,
+                                          onDecrement: _impostorCount > 1
+                                              ? () => setState(
+                                                  () => _impostorCount--,
+                                                )
+                                              : null,
+                                          onIncrement:
+                                              !chaos &&
+                                                  _impostorCount < maxImpostors
+                                              ? () => setState(
+                                                  () => _impostorCount++,
+                                                )
+                                              : null,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 9),
+                                      Expanded(
+                                        child: _HintTile(
+                                          hintsOn: _hintsOn,
+                                          incognito: incognito,
+                                          onChanged: (on) =>
+                                              setState(() => _hintsOn = on),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ),
-                          const SizedBox(height: 14),
-                          Text('PARTIDA', style: kickerStyle(p)),
-                          const SizedBox(height: 8),
-                          SizedBox(
-                            height: 96,
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(child: _ModeTile(mode: _mode, onTap: _cycleMode)),
-                                const SizedBox(width: 9),
-                                Expanded(
-                                  child: _CategoriesTile(
-                                    count: _categoryIds.length,
-                                    names: Catalog.byIds(_categoryIds)
-                                        .map((c) => c.name)
-                                        .join(', '),
-                                    onTap: _openCategories,
+                                const Spacer(flex: 2),
+                                Text(
+                                  'Sin internet · Sin cuentas · Sin pagos',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.soft,
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(height: 9),
-                          SizedBox(
-                            height: 96,
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(
-                                  child: _ImpostorsTile(
-                                    count: _impostorCount,
-                                    chaos: chaos,
-                                    maxImpostors: maxImpostors,
-                                    onDecrement: _impostorCount > 1
-                                        ? () => setState(() => _impostorCount--)
-                                        : null,
-                                    onIncrement: !chaos && _impostorCount < maxImpostors
-                                        ? () => setState(() => _impostorCount++)
-                                        : null,
-                                  ),
-                                ),
-                                const SizedBox(width: 9),
-                                Expanded(
-                                  child: _HintTile(
-                                    hintsOn: _hintsOn,
-                                    incognito: incognito,
-                                    onChanged: (on) => setState(() => _hintsOn = on),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          Text(
-                            'Sin internet · Sin cuentas · Sin pagos',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: p.dim,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -338,7 +387,8 @@ class _HeroStack extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget miniCard(String text, double angle, {Color? face}) => Transform.rotate(
+    Widget miniCard(String text, double angle, {Color? face}) =>
+        Transform.rotate(
           angle: angle,
           child: HoloFrame(
             borderRadius: 12,
@@ -377,7 +427,9 @@ class _HeroStack extends StatelessWidget {
                 height: 60,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
-                  gradient: LinearGradient(colors: [palette.aurora[0], palette.aurora[1]]),
+                  gradient: LinearGradient(
+                    colors: [palette.aurora[0], palette.aurora[1]],
+                  ),
                 ),
               ),
             ),
@@ -407,7 +459,7 @@ class _PlayerFan extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
     return SizedBox(
-      height: 112,
+      height: 140,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         clipBehavior: Clip.none,
@@ -415,16 +467,16 @@ class _PlayerFan extends StatelessWidget {
           children: [
             for (var i = 0; i < players.length; i++)
               Padding(
-                padding: const EdgeInsets.only(right: 6, top: 8, bottom: 8),
+                padding: const EdgeInsets.only(right: 8, top: 10, bottom: 10),
                 child: Transform.rotate(
                   angle: (i.isEven ? -1 : 1) * (0.04 + (i % 3) * 0.015),
                   child: SizedBox(
-                    width: 64,
-                    height: 92,
+                    width: 84,
+                    height: 118,
                     child: HoloFrame(
-                      borderRadius: 14,
-                      borderWidth: 2.5,
-                      padding: const EdgeInsets.fromLTRB(4, 5, 4, 4),
+                      borderRadius: 18,
+                      borderWidth: 3,
+                      padding: const EdgeInsets.fromLTRB(5, 8, 5, 6),
                       onTap: () => onPlayerTap(i),
                       semanticLabel: 'Editar ${players[i].name}',
                       child: Column(
@@ -433,16 +485,16 @@ class _PlayerFan extends StatelessWidget {
                           SuspectAvatar(
                             suspect: players[i].suspect,
                             expression: Expression.normal,
-                            size: 38,
+                            size: 56,
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 4),
                           Text(
                             players[i].name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              fontSize: 10,
+                              fontSize: 13,
                               height: 1.05,
                               fontWeight: FontWeight.w900,
                               color: p.cardInk,
@@ -455,9 +507,9 @@ class _PlayerFan extends StatelessWidget {
                 ),
               ),
             Padding(
-              padding: const EdgeInsets.only(top: 8, bottom: 8),
+              padding: const EdgeInsets.only(top: 10, bottom: 10),
               child: Transform.rotate(
-                angle: 0.15,
+                angle: 0.12,
                 child: Semantics(
                   button: true,
                   label: 'Sumar jugador',
@@ -467,22 +519,35 @@ class _PlayerFan extends StatelessWidget {
                     child: Opacity(
                       opacity: canAdd ? 1 : 0.4,
                       child: SizedBox(
-                        width: 64,
-                        height: 92,
+                        width: 84,
+                        height: 118,
                         child: CustomPaint(
                           painter: DashedRoundedBorderPainter(
                             color: p.foreground.withValues(alpha: 0.75),
-                            radius: 14,
+                            radius: 18,
                           ),
-                          child: Center(
-                            child: Text(
-                              '+',
-                              style: TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w700,
-                                color: p.foreground,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                '+',
+                                style: TextStyle(
+                                  fontSize: 34,
+                                  height: 1,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.foreground,
+                                ),
                               ),
-                            ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Sumar',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: p.soft,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -520,7 +585,7 @@ class _ModeTile extends StatelessWidget {
     final p = ImpostorScope.of(context).palette;
     return GlassPanel(
       borderRadius: 22,
-      padding: const EdgeInsets.fromLTRB(12, 9, 10, 8),
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 10),
       onTap: onTap,
       semanticLabel: 'Modo ${mode.label}',
       child: Stack(
@@ -532,10 +597,12 @@ class _ModeTile extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 mode.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: 20,
                   fontWeight: FontWeight.w900,
-                  letterSpacing: -0.2,
+                  letterSpacing: -0.4,
                   color: p.foreground,
                 ),
               ),
@@ -545,15 +612,19 @@ class _ModeTile extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 10,
-                  height: 1.15,
+                  fontSize: 12,
+                  height: 1.2,
                   fontWeight: FontWeight.w600,
                   color: p.soft,
                 ),
               ),
             ],
           ),
-          const Positioned(right: 0, top: 0, child: Text('🎭', style: TextStyle(fontSize: 16))),
+          const Positioned(
+            right: 0,
+            top: 0,
+            child: Text('🎭', style: TextStyle(fontSize: 28)),
+          ),
         ],
       ),
     );
@@ -561,7 +632,11 @@ class _ModeTile extends StatelessWidget {
 }
 
 class _CategoriesTile extends StatelessWidget {
-  const _CategoriesTile({required this.count, required this.names, required this.onTap});
+  const _CategoriesTile({
+    required this.count,
+    required this.names,
+    required this.onTap,
+  });
 
   final int count;
   final String names;
@@ -572,7 +647,7 @@ class _CategoriesTile extends StatelessWidget {
     final p = ImpostorScope.of(context).palette;
     return GlassPanel(
       borderRadius: 22,
-      padding: const EdgeInsets.fromLTRB(12, 9, 10, 8),
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 10),
       onTap: onTap,
       semanticLabel: 'Elegir categorías',
       child: Stack(
@@ -584,10 +659,12 @@ class _CategoriesTile extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 '$count ${count == 1 ? 'mezclada' : 'mezcladas'}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: 20,
                   fontWeight: FontWeight.w900,
-                  letterSpacing: -0.2,
+                  letterSpacing: -0.4,
                   color: p.foreground,
                 ),
               ),
@@ -597,14 +674,18 @@ class _CategoriesTile extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: p.soft,
                 ),
               ),
             ],
           ),
-          const Positioned(right: 0, top: 0, child: Text('🃏', style: TextStyle(fontSize: 16))),
+          const Positioned(
+            right: 0,
+            top: 0,
+            child: Text('🃏', style: TextStyle(fontSize: 28)),
+          ),
         ],
       ),
     );
@@ -631,7 +712,7 @@ class _ImpostorsTile extends StatelessWidget {
     final p = ImpostorScope.of(context).palette;
     return GlassPanel(
       borderRadius: 22,
-      padding: const EdgeInsets.fromLTRB(12, 9, 10, 8),
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -643,7 +724,7 @@ class _ImpostorsTile extends StatelessWidget {
               child: Text(
                 'Al azar',
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: 20,
                   fontWeight: FontWeight.w900,
                   color: p.foreground,
                 ),
@@ -661,7 +742,7 @@ class _ImpostorsTile extends StatelessWidget {
                 Text(
                   '$count',
                   style: TextStyle(
-                    fontSize: 20,
+                    fontSize: 26,
                     fontWeight: FontWeight.w900,
                     color: p.foreground,
                   ),
@@ -696,7 +777,7 @@ class _HintTile extends StatelessWidget {
     final p = ImpostorScope.of(context).palette;
     return GlassPanel(
       borderRadius: 22,
-      padding: const EdgeInsets.fromLTRB(12, 9, 10, 8),
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -708,7 +789,7 @@ class _HintTile extends StatelessWidget {
                 child: Text(
                   incognito ? 'No aplica' : (hintsOn ? 'Sí' : 'No'),
                   style: TextStyle(
-                    fontSize: 16,
+                    fontSize: 20,
                     fontWeight: FontWeight.w900,
                     color: p.foreground,
                   ),
@@ -731,12 +812,14 @@ class _PlayerSheet extends StatefulWidget {
   const _PlayerSheet({
     required this.initial,
     required this.suggested,
+    required this.taken,
     required this.onSave,
     this.onRemove,
   });
 
   final Player? initial;
   final Suspect suggested;
+  final Set<Suspect> taken;
   final void Function(String name, Suspect suspect) onSave;
   final VoidCallback? onRemove;
 
@@ -820,7 +903,10 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                   ),
                   filled: true,
                   fillColor: p.card,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
                     borderSide: BorderSide.none,
@@ -847,6 +933,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                 itemBuilder: (context, index) {
                   final suspect = Suspect.values[index];
                   final selected = suspect == _suspect;
+                  final taken = widget.taken.contains(suspect) && !selected;
                   return Semantics(
                     button: true,
                     selected: selected,
@@ -854,29 +941,34 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => setState(() => _suspect = suspect),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: selected ? p.card : p.glass,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: selected ? p.accent : p.edge,
-                            width: selected ? 2 : 1,
-                          ),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            SuspectAvatar(suspect: suspect, size: 44),
-                            const SizedBox(height: 2),
-                            Text(
-                              suspect.displayName,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                color: selected ? p.cardInk : p.foreground,
-                              ),
+                      child: Opacity(
+                        opacity: taken ? 0.45 : 1,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: selected ? p.card : p.glass,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: selected ? p.accent : p.edge,
+                              width: selected ? 2 : 1,
                             ),
-                          ],
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              SuspectAvatar(suspect: suspect, size: 44),
+                              const SizedBox(height: 2),
+                              Text(
+                                taken
+                                    ? '${suspect.displayName} · en uso'
+                                    : suspect.displayName,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: selected ? p.cardInk : p.foreground,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

@@ -40,8 +40,12 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     final query = normalizeWord(_query.trim());
     return Catalog.builtIn.where((c) {
       if (_filter == _CategoryFilter.spicy && !c.spicy) return false;
-      if (_filter == _CategoryFilter.easy && _averageDifficulty(c) > 1.6) return false;
-      if (query.isNotEmpty && !normalizeWord(c.name).contains(query)) return false;
+      if (_filter == _CategoryFilter.easy && _averageDifficulty(c) > 1.6) {
+        return false;
+      }
+      if (query.isNotEmpty && !normalizeWord(c.name).contains(query)) {
+        return false;
+      }
       return true;
     }).toList();
   }
@@ -66,7 +70,8 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
     final visible = _visibleCategories;
-    final words = Catalog.byIds(_selected).fold<int>(0, (sum, c) => sum + c.words.length);
+    final words = Catalog.byIds(_selected)
+        .fold<int>(0, (sum, c) => sum + c.words.length);
     final count = _selected.length;
 
     return Scaffold(
@@ -87,12 +92,19 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                           Row(
                             children: [
                               GlassIconButton(
-                                icon: Icon(Icons.arrow_back, size: 18, color: p.foreground),
+                                icon: Icon(
+                                  Icons.arrow_back,
+                                  size: 18,
+                                  color: p.foreground,
+                                ),
                                 tooltip: 'Volver',
                                 onTap: () => Navigator.of(context).pop(),
                               ),
                               const SizedBox(width: 10),
-                              Text('Categorías', style: titleStyle(p, size: 26)),
+                              Text(
+                                'Categorías',
+                                style: titleStyle(p, size: 26),
+                              ),
                             ],
                           ),
                           const SizedBox(height: 12),
@@ -100,14 +112,17 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                             height: 46,
                             child: GlassPanel(
                               borderRadius: 99,
-                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
                               child: Row(
                                 children: [
                                   Icon(Icons.search, size: 16, color: p.soft),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: TextField(
-                                      onChanged: (value) => setState(() => _query = value),
+                                      onChanged: (value) =>
+                                          setState(() => _query = value),
                                       style: TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w600,
@@ -117,13 +132,17 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                                       decoration: InputDecoration(
                                         isDense: true,
                                         border: InputBorder.none,
-                                        hintText: 'Buscar entre ${Catalog.builtIn.length} categorías',
+                                        hintText:
+                                            'Buscar entre ${Catalog.builtIn.length} categorías',
                                         hintStyle: TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w600,
                                           color: p.soft,
                                         ),
-                                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                              vertical: 10,
+                                            ),
                                       ),
                                     ),
                                   ),
@@ -139,17 +158,23 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                               _FilterChip(
                                 label: 'Todas',
                                 selected: _filter == _CategoryFilter.all,
-                                onTap: () => setState(() => _filter = _CategoryFilter.all),
+                                onTap: () => setState(
+                                  () => _filter = _CategoryFilter.all,
+                                ),
                               ),
                               _FilterChip(
                                 label: 'Fácil',
                                 selected: _filter == _CategoryFilter.easy,
-                                onTap: () => setState(() => _filter = _CategoryFilter.easy),
+                                onTap: () => setState(
+                                  () => _filter = _CategoryFilter.easy,
+                                ),
                               ),
                               _FilterChip(
                                 label: 'Picante',
                                 selected: _filter == _CategoryFilter.spicy,
-                                onTap: () => setState(() => _filter = _CategoryFilter.spicy),
+                                onTap: () => setState(
+                                  () => _filter = _CategoryFilter.spicy,
+                                ),
                               ),
                             ],
                           ),
@@ -171,12 +196,13 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
                             itemCount: visible.length + 1,
-                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              mainAxisExtent: 88,
-                              crossAxisSpacing: 9,
-                              mainAxisSpacing: 9,
-                            ),
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 2,
+                                  mainAxisExtent: 124,
+                                  crossAxisSpacing: 9,
+                                  mainAxisSpacing: 9,
+                                ),
                             itemBuilder: (context, index) {
                               if (index == visible.length) {
                                 return _RandomCategoryTile(onTap: _pickRandom);
@@ -230,7 +256,8 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                             height: 52,
                             onPressed: count == 0
                                 ? null
-                                : () => Navigator.of(context).pop({..._selected}),
+                                : () =>
+                                      Navigator.of(context).pop({..._selected}),
                           ),
                         ),
                       ],
@@ -247,7 +274,11 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
 }
 
 class _FilterChip extends StatelessWidget {
-  const _FilterChip({required this.label, required this.selected, required this.onTap});
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
   final String label;
   final bool selected;
@@ -284,7 +315,11 @@ class _FilterChip extends StatelessWidget {
 }
 
 class _CategoryTile extends StatelessWidget {
-  const _CategoryTile({required this.category, required this.selected, required this.onTap});
+  const _CategoryTile({
+    required this.category,
+    required this.selected,
+    required this.onTap,
+  });
 
   final Category category;
   final bool selected;
@@ -294,44 +329,46 @@ class _CategoryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
     final ink = selected ? p.cardInk : p.foreground;
-    final sub = selected ? p.cardInk.withValues(alpha: 0.72) : p.soft;
+    final sub = selected
+        ? p.cardInk.withValues(alpha: 0.75)
+        : p.foreground.withValues(alpha: 0.85);
     final content = Stack(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
+          padding: const EdgeInsets.fromLTRB(13, 12, 12, 11),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text(
+                categoryEmoji(category.icon),
+                style: const TextStyle(fontSize: 34, height: 1.1),
+              ),
+              const Spacer(),
               Padding(
-                padding: EdgeInsets.only(right: selected ? 26 : 0),
+                padding: EdgeInsets.only(right: 0),
                 child: Text(
                   category.name,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 14,
+                    fontSize: 16,
                     height: 1.08,
                     fontWeight: FontWeight.w900,
                     color: ink,
                   ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(height: 3),
               Text(
                 '${category.words.length} palabras',
                 style: TextStyle(
-                  fontSize: 10,
+                  fontSize: 12,
                   fontWeight: FontWeight.w800,
                   color: sub,
                 ),
               ),
             ],
           ),
-        ),
-        Positioned(
-          right: 7,
-          bottom: 5,
-          child: Text(categoryEmoji(category.icon), style: const TextStyle(fontSize: 30)),
         ),
         if (selected)
           Positioned(
@@ -340,7 +377,10 @@ class _CategoryTile extends StatelessWidget {
             child: Container(
               width: 22,
               height: 22,
-              decoration: BoxDecoration(color: p.cardInk, shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: p.cardInk,
+                shape: BoxShape.circle,
+              ),
               child: Icon(Icons.check, size: 14, color: p.card),
             ),
           ),
@@ -382,30 +422,40 @@ class _RandomCategoryTile extends StatelessWidget {
       child: Stack(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
+            padding: const EdgeInsets.fromLTRB(13, 12, 12, 11),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Al azar',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w900,
-                    color: p.foreground,
-                  ),
+                  categoryEmoji(CategoryIcon.random),
+                  style: const TextStyle(fontSize: 34, height: 1.1),
                 ),
                 const Spacer(),
+                Padding(
+                  padding: EdgeInsets.only(right: 0),
+                  child: Text(
+                    'Al azar',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 16,
+                      height: 1.08,
+                      fontWeight: FontWeight.w900,
+                      color: p.foreground,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 3),
                 Text(
                   'sorpresa',
-                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: p.soft),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: p.foreground.withValues(alpha: 0.85),
+                  ),
                 ),
               ],
             ),
-          ),
-          Positioned(
-            right: 7,
-            bottom: 5,
-            child: Text(categoryEmoji(CategoryIcon.random), style: const TextStyle(fontSize: 30)),
           ),
         ],
       ),
@@ -422,17 +472,17 @@ class _DeckStack extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
     Widget card(Color color, double angle, {Widget? child}) => Transform.rotate(
-          angle: angle,
-          child: Container(
-            width: 40,
-            height: 46,
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Center(child: child),
-          ),
-        );
+      angle: angle,
+      child: Container(
+        width: 40,
+        height: 46,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Center(child: child),
+      ),
+    );
     return SizedBox(
       width: 46,
       height: 52,

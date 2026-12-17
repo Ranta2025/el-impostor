@@ -28,7 +28,11 @@ class ThemeScreen extends StatelessWidget {
                     Row(
                       children: [
                         GlassIconButton(
-                          icon: Icon(Icons.arrow_back, size: 18, color: p.foreground),
+                          icon: Icon(
+                            Icons.arrow_back,
+                            size: 18,
+                            color: p.foreground,
+                          ),
                           tooltip: 'Volver',
                           onTap: () => Navigator.of(context).pop(),
                         ),
@@ -45,12 +49,13 @@ class ThemeScreen extends StatelessWidget {
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       itemCount: ImpostorPalette.all.length,
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        mainAxisExtent: 68,
-                        crossAxisSpacing: 8,
-                        mainAxisSpacing: 8,
-                      ),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            mainAxisExtent: 116,
+                            crossAxisSpacing: 8,
+                            mainAxisSpacing: 8,
+                          ),
                       itemBuilder: (context, index) {
                         final tile = ImpostorPalette.all[index];
                         return _ThemeTile(
@@ -66,7 +71,10 @@ class ThemeScreen extends StatelessWidget {
                       onTap: () => scope.setAnimations(!scope.animations),
                       child: GlassPanel(
                         borderRadius: 20,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
                         child: Row(
                           children: [
                             Expanded(
@@ -140,7 +148,9 @@ class _ThemePreview extends StatelessWidget {
                     height: 52,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(11),
-                      gradient: LinearGradient(colors: [p.aurora[0], p.aurora[1]]),
+                      gradient: LinearGradient(
+                        colors: [p.aurora[0], p.aurora[1]],
+                      ),
                     ),
                   ),
                 ),
@@ -174,7 +184,10 @@ class _ThemePreview extends StatelessWidget {
                       width: 38,
                       height: 52,
                       child: Center(
-                        child: Text('🎭', style: TextStyle(fontSize: 20, color: p.cardInk)),
+                        child: Text(
+                          '🎭',
+                          style: TextStyle(fontSize: 20, color: p.cardInk),
+                        ),
                       ),
                     ),
                   ),
@@ -207,7 +220,10 @@ class _ThemePreview extends StatelessWidget {
                 ),
                 const SizedBox(height: 7),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
                     color: ImpostorScope.of(context).palette.accent,
                     borderRadius: BorderRadius.circular(99),
@@ -231,7 +247,11 @@ class _ThemePreview extends StatelessWidget {
 }
 
 class _ThemeTile extends StatelessWidget {
-  const _ThemeTile({required this.palette, required this.selected, required this.onTap});
+  const _ThemeTile({
+    required this.palette,
+    required this.selected,
+    required this.onTap,
+  });
 
   final ImpostorPalette palette;
   final bool selected;
@@ -252,13 +272,13 @@ class _ThemeTile extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: radius,
             border: Border.all(
-              color: selected ? p.foreground : p.foreground.withValues(alpha: 0.25),
-              width: selected ? 3 : 2,
+              color: selected ? p.accent : p.edge,
+              width: selected ? 3 : 1.5,
             ),
             boxShadow: selected
                 ? [
                     BoxShadow(
-                      color: p.foreground.withValues(alpha: 0.25),
+                      color: p.accent.withValues(alpha: 0.3),
                       blurRadius: 0,
                       spreadRadius: 4,
                     ),
@@ -269,46 +289,117 @@ class _ThemeTile extends StatelessWidget {
             borderRadius: radius,
             child: Stack(
               children: [
-                Positioned.fill(
+                Positioned.fill(child: ColoredBox(color: p.background)),
+                Positioned(
+                  right: -30,
+                  top: -40,
+                  width: 130,
+                  height: 130,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [p.aurora[0], p.aurora[1], p.aurora[2]],
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [
+                          p.aurora[0].withValues(alpha: 0.85),
+                          p.aurora[0].withValues(alpha: 0),
+                        ],
                       ),
                     ),
                   ),
                 ),
-                Positioned.fill(
-                  child: ColoredBox(color: p.background.withValues(alpha: 0.48)),
+                Positioned(
+                  left: -30,
+                  bottom: -50,
+                  width: 130,
+                  height: 130,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [
+                          p.aurora[2].withValues(alpha: 0.7),
+                          p.aurora[2].withValues(alpha: 0),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
                         p.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: 16,
                           fontWeight: FontWeight.w900,
                           color: p.foreground,
                         ),
                       ),
-                      const SizedBox(height: 2),
                       Text(
                         p.tagline,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
-                          color: p.foreground.withValues(alpha: 0.9),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: p.soft,
                         ),
+                      ),
+                      const Spacer(),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Container(
+                            width: 30,
+                            height: 40,
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              gradient: SweepGradient(
+                                colors: [...p.aurora, p.aurora.first],
+                              ),
+                            ),
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: p.card,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  '?',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w900,
+                                    color: p.cardInk,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Container(
+                              height: 26,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: p.accent,
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Text(
+                                'Jugar',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w900,
+                                  color: p.onAccent,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -318,13 +409,13 @@ class _ThemeTile extends StatelessWidget {
                     right: 9,
                     top: 9,
                     child: Container(
-                      width: 22,
-                      height: 22,
+                      width: 24,
+                      height: 24,
                       decoration: BoxDecoration(
-                        color: p.foreground,
+                        color: p.accent,
                         shape: BoxShape.circle,
                       ),
-                      child: Icon(Icons.check, size: 14, color: p.background),
+                      child: Icon(Icons.check, size: 15, color: p.onAccent),
                     ),
                   ),
               ],
