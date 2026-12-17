@@ -18,7 +18,9 @@ void main() {
       expect(find.text('Sofía'), findsOneWidget);
       expect(find.text('Levantá la carta para espiar'), findsOneWidget);
       expect(
-        find.text('Los demás, ¡ojos afuera! Al soltar, la carta vuelve a su lugar.'),
+        find.text(
+          'Los demás, ¡ojos afuera! Al soltar, la carta vuelve a su lugar.',
+        ),
         findsOneWidget,
       );
       expect(find.text('Mantené para dar vuelta'), findsNothing);
