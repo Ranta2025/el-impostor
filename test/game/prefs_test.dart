@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impostor_app/game/prefs.dart';
+import 'package:impostor_app/characters/suspects.dart';
+import 'package:impostor_app/game/game.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -36,6 +38,36 @@ void main() {
       expect(prefs.recentWords.last, 'w15');
       expect(prefs.recentWords.where((w) => w == 'w15').length, 1);
       expect(prefs.recentWords, isNot(contains('w0')));
+    },
+  );
+
+  test(
+    'players survive a reload in their order with their character (L9)',
+    () async {
+      final prefs = await AppPrefs.load();
+      expect(prefs.players, isEmpty);
+      await prefs.setPlayers(const [
+        Player(name: 'Sofía', suspect: Suspect.fanti),
+        Player(name: 'Nacho', suspect: Suspect.michi),
+      ]);
+
+      final reloaded = await AppPrefs.load();
+      expect(
+        [for (final p in reloaded.players) '${p.name}:${p.suspect.name}'],
+        ['Sofía:fanti', 'Nacho:michi'],
+      );
+    },
+  );
+
+  test(
+    'a corrupt saved player list loads as empty instead of crashing',
+    () async {
+      SharedPreferences.setMockInitialValues({'players': 'no es json'});
+      expect((await AppPrefs.load()).players, isEmpty);
+      SharedPreferences.setMockInitialValues({
+        'players': '[{"name":"Lu","suspect":"gota"},{"name":"X","suspect":"dragon"},{"name":"","suspect":"bolo"},7]',
+      });
+      expect([for (final p in (await AppPrefs.load()).players) p.name], ['Lu']);
     },
   );
 }

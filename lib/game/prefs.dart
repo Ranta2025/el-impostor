@@ -1,6 +1,12 @@
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Device-local preferences (S9): theme, animations and recently used words.
+import '../characters/suspects.dart';
+import 'game.dart';
+
+/// Device-local preferences (S9): theme, animations, recently used words and
+/// the players added on the home screen (L9).
 class AppPrefs {
   AppPrefs._(this._prefs);
 
@@ -8,6 +14,7 @@ class AppPrefs {
   static const _theme = 'theme';
   static const _animations = 'animations';
   static const _recent = 'recent_words';
+  static const _players = 'players';
 
   final SharedPreferences _prefs;
 
@@ -17,6 +24,39 @@ class AppPrefs {
   String get themeId => _prefs.getString(_theme) ?? 'aurora';
   bool get animations => _prefs.getBool(_animations) ?? true;
   List<String> get recentWords => _prefs.getStringList(_recent) ?? const [];
+
+  /// Saved players; entries that do not parse are skipped so a corrupt
+  /// value never blocks the app from opening.
+  List<Player> get players {
+    final raw = _prefs.getString(_players);
+    if (raw == null) return const [];
+    Object? decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } on FormatException {
+      return const [];
+    }
+    if (decoded is! List) return const [];
+    final suspects = {for (final s in Suspect.values) s.name: s};
+    return [
+      for (final entry in decoded)
+        if (entry is Map &&
+            entry['name'] is String &&
+            (entry['name'] as String).trim().isNotEmpty &&
+            suspects.containsKey(entry['suspect']))
+          Player(
+            name: entry['name'] as String,
+            suspect: suspects[entry['suspect']]!,
+          ),
+    ].take(maxPlayers).toList();
+  }
+
+  Future<void> setPlayers(List<Player> players) => _prefs.setString(
+    _players,
+    jsonEncode([
+      for (final p in players) {'name': p.name, 'suspect': p.suspect.name},
+    ]),
+  );
 
   Future<void> setThemeId(String id) => _prefs.setString(_theme, id);
   Future<void> setAnimations(bool on) => _prefs.setBool(_animations, on);

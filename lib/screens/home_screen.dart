@@ -23,7 +23,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final List<Player> _players = [];
+  late final List<Player> _players = [...widget.prefs.players];
   Set<String> _categoryIds = {'comida', 'cine', 'futbol'};
   GameMode _mode = GameMode.classic;
   int _impostorCount = 1;
@@ -65,6 +65,7 @@ class _HomeScreenState extends State<HomeScreen> {
             } else {
               _players[index] = Player(name: name, suspect: suspect);
             }
+            widget.prefs.setPlayers(_players);
             _impostorCount = _impostorCount.clamp(
               1,
               maxImpostorsFor(_players.length),
@@ -76,6 +77,7 @@ class _HomeScreenState extends State<HomeScreen> {
             : () {
                 setState(() {
                   _players.removeAt(index);
+                  widget.prefs.setPlayers(_players);
                   _impostorCount = _impostorCount.clamp(
                     1,
                     maxImpostorsFor(_players.length),

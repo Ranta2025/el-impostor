@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impostor_app/game/game.dart';
+import 'package:impostor_app/game/prefs.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'test_helpers.dart';
@@ -113,4 +114,27 @@ void main() {
       expect(find.text('2'), findsOneWidget);
     },
   );
+
+  testWidgets('los jugadores siguen ahí al volver a abrir la app (L9)', (
+    tester,
+  ) async {
+    final prefs = await testPrefs();
+    await pumpImpostorApp(tester, prefs);
+    for (final name in ['Sofía', 'Nacho', 'Vale', 'Lu']) {
+      await addPlayer(tester, name);
+    }
+    await tester.tap(find.bySemanticsLabel(RegExp('^Editar Lu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Quitar'));
+    await tester.pumpAndSettle();
+
+    // A fresh app on the same device storage.
+    await tester.pumpWidget(const SizedBox());
+    await pumpImpostorApp(tester, await AppPrefs.load());
+    expect(find.text('JUGADORES · 3'), findsOneWidget);
+    for (final name in ['Sofía', 'Nacho', 'Vale']) {
+      expect(find.text(name), findsOneWidget);
+    }
+    expect(find.text('Lu'), findsNothing);
+  });
 }
