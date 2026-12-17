@@ -33,7 +33,7 @@ Status: T1–T7 done (50 tests, analyze clean); T8 pending.
 - T6 | S3,S4,S9 | worker mxrvsg9b-1-eoq0 | home, categories and theme settings screens | 9f4fae8 ✅
 - T7 | S3,S6 | worker mxrvsg9b-1-eoq0 | handoff, hold-to-reveal, clue round, vote and result screens | fb1cb21 ✅
 - T8 | S3,S6,S9 | inline | Android release build + emulator run (widget tests already in T6/T7) | debug APK runs on emulator and phone; release build pending
-- T9 | S3,S4,S6,S9 | inline | design polish from the emulator audit (L7): fill dead space, home fan, handoff card, vote grid, result podium with ties, last chance, theme previews, category tiles, free character default, bigger speaker | pending
+- T9 | S3,S4,S6,S9 | inline | design polish from the emulator audit (L7) | 762f6b3, fbfcfa7 ✅ (50 tests, analyze clean, every screen checked on emulator)
 
 ## Log
 
