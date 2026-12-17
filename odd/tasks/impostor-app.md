@@ -1,7 +1,7 @@
 # impostor-app — El Impostor mobile core
 
 Flutter Android app for the party word game "El Impostor" (one phone, pass-and-play, offline, free) implementing the chosen final design (Aurora de cartas + Los Sospechosos) with selectable themes.
-Status: implementing T1–T8.
+Status: T1–T7 done (50 tests, analyze clean); T8 pending.
 
 ## Specs
 
@@ -25,14 +25,14 @@ Status: implementing T1–T8.
 
 ## Tasks
 
-- T1 | S1,S2 | inline | scaffold Flutter Android project, analysis and test setup
-- T2 | S4 | inline | theme tokens, eight palettes and contrast tests
-- T3 | S5 | inline | Los Sospechosos character painters and expressions
-- T4 | S8 | inline | content catalog, validator and lookup
-- T5 | S7,S9 | inline | rules engine, round state machine, recent-word memory and persistence
-- T6 | S3,S4,S9 | inline | home, categories and theme settings screens
-- T7 | S3,S6 | inline | handoff, hold-to-reveal, clue round, vote and result screens
-- T8 | S3,S6,S9 | inline | widget flow tests, analyzer pass and Android release build
+- T1 | S1,S2 | inline | scaffold Flutter Android project, analysis and test setup | c6bc49d ✅
+- T2 | S4 | inline | theme tokens, eight palettes and contrast tests | f4e1235 ✅
+- T3 | S5 | inline | Los Sospechosos character painters and expressions | 130cf52 ✅
+- T4 | S8 | inline | content catalog, validator and lookup | f798ec9 ✅
+- T5 | S7,S9 | inline | rules engine, round state machine, recent-word memory and persistence | 829f638 ✅
+- T6 | S3,S4,S9 | worker mxrvsg9b-1-eoq0 | home, categories and theme settings screens | 9f4fae8 ✅
+- T7 | S3,S6 | worker mxrvsg9b-1-eoq0 | handoff, hold-to-reveal, clue round, vote and result screens | fb1cb21 ✅
+- T8 | S3,S6,S9 | inline | Android release build + emulator run (widget tests already in T6/T7) | pending
 
 ## Log
 
@@ -40,3 +40,5 @@ Status: implementing T1–T8.
 - L2 (user): "ese ultimo diseno esta bien nos quedamos con ese , ahora puede tener varios theme, y el la paleta de color de los anteriores disenos, ya puedes empezar a implementar" — design decision: `design/impostor-app/06-aurora-cartas.html` + `design/impostor-app/07-personajes.html`; the other artboards are alternatives. User also required "recuerda siempre juvenil que llame la atencion que digan que lindo".
 - L3 (user, earlier scope): "ahora nosotros lo jugamos con un unico telefono eso es lo que planteas no ?"; releases on GitHub with in-app updates remain a later feature (separate pipeline feature; needs repo coordinates).
 - L4 (decision): v1 starter catalog is a curated bundled subset (16 categories) so the loop is playable now; expanding the catalog toward the 30+/1.500+ plan target stays open as follow-up content work, as do custom categories and the GitHub release/updater feature.
+- L5 (evidence): worker finished T6/T7; parent re-ran `flutter analyze` (No issues) and `flutter test` (50 passed). Omitted artboard-only extras: accent picker, sound switch, update banner, create-category tile, civilian tip box, per-voter tally. RDD assess: medium, review not due.
+- L6 (user): "cuando el sub agente termine cierra completo todo gentle shell y que habra de cero asi se debe solucionar todo" — restart requested after the gentle-pi 5.4.0 update broke the running session (stale chunk import).
