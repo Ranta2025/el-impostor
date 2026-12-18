@@ -52,7 +52,7 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T15 | S15 | inline | persist the home player list | e187d81 ✅ (60 tests)
 - T16 | S16 | inline | last chance for every caught impostor | 9230a10 ✅ (71 tests)
 - T17 | S14 | inline | publish 0.1.1+2 so the phone can test the in-app download | pending
-- T18 | S11,S6 | inline | review pass: lift state and drop animation, double-tap locks, duplicate/long names, updater timeouts and partial files, release.sh versionCode check | pending
+- T18 | S11,S6 | inline | review pass (L12) | 4595de5 ✅ (76 tests)
 
 ## Log
 
