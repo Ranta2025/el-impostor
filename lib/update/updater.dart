@@ -86,10 +86,16 @@ class UpdateException implements Exception {
   String toString() => message;
 }
 
-/// Streams [url] into [target] while hashing it; a file whose SHA-256 does
-/// not match [expectedSha256] is deleted and never handed to the installer.
-/// [onProgress] gets 0..1, or -1 when the server sends no length. Any
-/// failure deletes the partial file and surfaces as [UpdateException].
+/// Downloads [url] into [target] and only keeps it when its SHA-256 matches
+/// [expectedSha256] (S14, S19).
+///
+/// A `.part` file keeps the bytes received so far: a dropped connection is
+/// retried automatically with an HTTP `Range` request from the last byte, and
+/// a later attempt after a failure resumes instead of starting from zero. A
+/// server that ignores `Range` restarts cleanly, and an already verified
+/// [target] (for example after granting the install permission) is reused
+/// without downloading again. [onProgress] gets 0..1, or -1 when the total is
+/// unknown.
 Future<void> downloadVerified(
   HttpClient client,
   Uri url,
@@ -97,65 +103,177 @@ Future<void> downloadVerified(
   String expectedSha256, {
   void Function(double progress)? onProgress,
 }) async {
-  Future<void> discard() async {
+  final partial = File('${target.path}.part');
+
+  Future<void> discard(File file) async {
     try {
-      if (target.existsSync()) await target.delete();
+      if (file.existsSync()) await file.delete();
     } on FileSystemException {
       // Best effort: a leftover cache file is harmless.
     }
   }
 
-  try {
-    final request = await client.getUrl(url).timeout(_networkTimeout);
-    final response = await request.close().timeout(_networkTimeout);
-    if (response.statusCode != HttpStatus.ok) {
-      await response.drain<void>();
-      throw UpdateException(
-        'La descarga falló (${response.statusCode}). Probá de nuevo.',
+  Future<void> discardBoth() async {
+    await discard(target);
+    await discard(partial);
+  }
+
+  if (target.existsSync()) {
+    if (await _fileSha256Matches(target, expectedSha256)) {
+      await discard(partial);
+      onProgress?.call(1);
+      return;
+    }
+    await discard(target);
+  }
+
+  var retriedFresh = false;
+  for (var attempt = 0; attempt < _maxAttempts; attempt++) {
+    var offset = partial.existsSync() ? await partial.length() : 0;
+    var resumed = offset > 0;
+    try {
+      final request = await client.getUrl(url).timeout(_networkTimeout);
+      if (offset > 0) {
+        request.headers.set(HttpHeaders.rangeHeader, 'bytes=$offset-');
+      }
+      final response = await request.close().timeout(_networkTimeout);
+      var total = -1;
+      var append = false;
+
+      if (response.statusCode == HttpStatus.partialContent) {
+        final range = _parseContentRange(
+          response.headers.value(HttpHeaders.contentRangeHeader),
+        );
+        final expectedLength = range == null ? -1 : range.end - range.start + 1;
+        if (range == null ||
+            range.start != offset ||
+            (response.contentLength > 0 &&
+                response.contentLength != expectedLength)) {
+          await response.drain<void>();
+          await discard(partial);
+          throw const UpdateException(
+            'La descarga llegó dañada. Probá de nuevo.',
+          );
+        }
+        total = range.total ?? -1;
+        append = true;
+      } else if (response.statusCode == HttpStatus.ok) {
+        // The server ignored Range: start over from byte zero.
+        if (offset > 0) {
+          await discard(partial);
+          offset = 0;
+          resumed = false;
+        }
+        total = response.contentLength;
+      } else if (response.statusCode ==
+          HttpStatus.requestedRangeNotSatisfiable) {
+        await response.drain<void>();
+        await discard(partial);
+        if (resumed && !retriedFresh) {
+          retriedFresh = true;
+          continue;
+        }
+        throw const UpdateException(
+          'La descarga llegó dañada. Probá de nuevo.',
+        );
+      } else {
+        await response.drain<void>();
+        throw UpdateException(
+          'La descarga falló (${response.statusCode}). Probá de nuevo.',
+        );
+      }
+
+      await target.parent.create(recursive: true);
+      final sink = partial.openWrite(
+        mode: append ? FileMode.append : FileMode.write,
+      );
+      var received = offset;
+      try {
+        await for (final chunk in response.timeout(_idleTimeout)) {
+          sink.add(chunk);
+          received += chunk.length;
+          onProgress?.call(total > 0 ? received / total : -1);
+        }
+      } finally {
+        await sink.close();
+      }
+      if (total > 0 && received != total) {
+        if (attempt + 1 < _maxAttempts) continue;
+        throw const UpdateException(_interruptedMessage);
+      }
+      if (await _fileSha256Matches(partial, expectedSha256)) {
+        if (target.existsSync()) await discard(target);
+        await partial.rename(target.path);
+        onProgress?.call(1);
+        return;
+      }
+      await discard(partial);
+      if (resumed && !retriedFresh) {
+        retriedFresh = true;
+        continue;
+      }
+      await discard(target);
+      throw const UpdateException('La descarga llegó dañada. Probá de nuevo.');
+    } on UpdateException {
+      rethrow;
+    } on SocketException {
+      if (attempt + 1 < _maxAttempts) continue;
+      throw const UpdateException(_interruptedMessage);
+    } on TimeoutException {
+      if (attempt + 1 < _maxAttempts) continue;
+      throw const UpdateException(_interruptedMessage);
+    } on HttpException {
+      if (attempt + 1 < _maxAttempts) continue;
+      throw const UpdateException(_interruptedMessage);
+    } on HandshakeException {
+      throw const UpdateException('No se pudo conectar de forma segura.');
+    } on FileSystemException {
+      await discardBoth();
+      throw const UpdateException(
+        'No se pudo guardar la descarga en el teléfono.',
       );
     }
-    await target.parent.create(recursive: true);
-    final sink = target.openWrite();
+  }
+  throw const UpdateException(_interruptedMessage);
+}
+
+const _interruptedMessage =
+    'Se cortó la descarga. Tocá de nuevo y sigue desde donde quedó.';
+const _maxAttempts = 3;
+
+class _ContentRange {
+  const _ContentRange(this.start, this.end, this.total);
+
+  final int start;
+  final int end;
+  final int? total;
+}
+
+_ContentRange? _parseContentRange(String? value) {
+  if (value == null) return null;
+  final match = RegExp(r'^bytes (\d+)-(\d+)/(\d+|\*)$')
+      .firstMatch(value.trim());
+  if (match == null) return null;
+  final start = int.parse(match.group(1)!);
+  final end = int.parse(match.group(2)!);
+  if (end < start) return null;
+  final total = match.group(3) == '*' ? null : int.parse(match.group(3)!);
+  if (total != null && (total <= 0 || end >= total)) return null;
+  return _ContentRange(start, end, total);
+}
+
+Future<bool> _fileSha256Matches(File file, String expectedSha256) async {
+  try {
     final digest = _DigestSink();
     final hasher = sha256.startChunkedConversion(digest);
-    final total = response.contentLength;
-    var received = 0;
-    try {
-      await for (final chunk in response.timeout(_idleTimeout)) {
-        sink.add(chunk);
-        hasher.add(chunk);
-        received += chunk.length;
-        onProgress?.call(total > 0 ? received / total : -1);
-      }
-    } finally {
-      hasher.close();
-      await sink.close();
+    await for (final chunk in file.openRead()) {
+      hasher.add(chunk);
     }
-    if (digest.value.toString() != expectedSha256) {
-      await discard();
-      throw const UpdateException('La descarga llegó dañada. Probá de nuevo.');
-    }
-  } on UpdateException {
-    rethrow;
-  } on SocketException {
-    await discard();
-    throw const UpdateException('Se cortó la descarga. Revisá tu conexión.');
-  } on TimeoutException {
-    await discard();
-    throw const UpdateException('La descarga tardó demasiado. Probá de nuevo.');
-  } on HttpException {
-    await discard();
-    throw const UpdateException('Se cortó la descarga. Probá de nuevo.');
-  } on HandshakeException {
-    await discard();
-    throw const UpdateException('No se pudo conectar de forma segura.');
+    hasher.close();
+    return digest.value.toString() == expectedSha256;
   } on FileSystemException {
-    await discard();
-    throw const UpdateException(
-      'No se pudo guardar la descarga en el teléfono.',
-    );
+    return false;
   }
-  onProgress?.call(1);
 }
 
 const _networkTimeout = Duration(seconds: 15);

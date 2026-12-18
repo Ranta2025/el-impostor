@@ -73,7 +73,7 @@ void main() {
     );
   });
 
-  group('downloadVerified (S14)', () {
+  group('downloadVerified (S14, S19)', () {
     late HttpServer server;
     late Directory dir;
     final body = utf8.encode('apk bytes ' * 1000);
@@ -96,6 +96,40 @@ void main() {
 
     Uri url() => Uri.parse('http://127.0.0.1:${server.port}/app.apk');
 
+    Future<HttpServer> serve(
+      Future<void> Function(HttpRequest request) handler,
+    ) async {
+      await server.close(force: true);
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen(handler);
+      return server;
+    }
+
+    Future<void> sendTruncated(
+      HttpRequest request,
+      List<int> full,
+      int start,
+      int chunk,
+    ) async {
+      final socket = await request.response.detachSocket(writeHeaders: false);
+      if (start == 0) {
+        socket.write(
+          'HTTP/1.1 200 OK\r\nContent-Length: ${full.length}\r\nConnection: close\r\n\r\n',
+        );
+      } else {
+        socket.write(
+          'HTTP/1.1 206 Partial Content\r\nContent-Range: bytes $start-${full.length - 1}/${full.length}\r\nContent-Length: ${full.length - start}\r\nConnection: close\r\n\r\n',
+        );
+      }
+      final end = (start + chunk).clamp(start, full.length);
+      socket.add(full.sublist(start, end));
+      await socket.flush();
+      socket.destroy();
+    }
+
+    int rangeStart(String? header) =>
+        int.parse(RegExp(r'bytes=(\d+)-').firstMatch(header!)!.group(1)!);
+
     test(
       'keeps the file and reports progress when the SHA-256 matches',
       () async {
@@ -109,6 +143,7 @@ void main() {
           onProgress: progress.add,
         );
         expect(await target.readAsBytes(), body);
+        expect(File('${target.path}.part').existsSync(), isFalse);
         expect(progress.last, 1.0);
       },
     );
@@ -122,24 +157,80 @@ void main() {
           throwsA(isA<UpdateException>()),
         );
         expect(target.existsSync(), isFalse);
+        expect(File('${target.path}.part').existsSync(), isFalse);
       },
     );
 
+    test('resumes with a Range request after a dropped connection', () async {
+      final mid = body.length ~/ 2;
+      final ranges = <String?>[];
+      await serve((request) async {
+        final range = request.headers.value(HttpHeaders.rangeHeader);
+        ranges.add(range);
+        if (range == null) {
+          await sendTruncated(request, body, 0, mid);
+          return;
+        }
+        final rest = body.sublist(mid);
+        request.response
+          ..statusCode = HttpStatus.partialContent
+          ..headers.set(
+            HttpHeaders.contentRangeHeader,
+            'bytes $mid-${body.length - 1}/${body.length}',
+          )
+          ..contentLength = rest.length
+          ..add(rest);
+        await request.response.close();
+      });
+
+      final target = File('${dir.path}/app.apk');
+      final progress = <double>[];
+      await downloadVerified(
+        HttpClient(),
+        url(),
+        target,
+        sha256.convert(body).toString(),
+        onProgress: progress.add,
+      );
+      expect(ranges, [null, 'bytes=$mid-']);
+      expect(await target.readAsBytes(), body);
+      expect(File('${target.path}.part').existsSync(), isFalse);
+      expect(progress.last, 1.0);
+    });
+
     test(
-      'deletes the partial file when the connection drops mid-download',
+      'keeps partial bytes after repeated drops and continues later',
       () async {
-        await server.close(force: true);
-        server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-        server.listen((request) async {
-          final socket = await request.response.detachSocket(writeHeaders: false);
-          socket.write(
-            'HTTP/1.1 200 OK\r\nContent-Length: ${body.length * 4}\r\nConnection: close\r\n\r\n',
-          );
-          socket.add(body);
-          await socket.flush();
-          socket.destroy();
+        var drop = true;
+        var drops = 0;
+        await serve((request) async {
+          final range = request.headers.value(HttpHeaders.rangeHeader);
+          final start = range == null ? 0 : rangeStart(range);
+          if (drop) {
+            drops++;
+            await sendTruncated(request, body, start, 200);
+            return;
+          }
+          if (range == null) {
+            request.response
+              ..contentLength = body.length
+              ..add(body);
+          } else {
+            final rest = body.sublist(start);
+            request.response
+              ..statusCode = HttpStatus.partialContent
+              ..headers.set(
+                HttpHeaders.contentRangeHeader,
+                'bytes $start-${body.length - 1}/${body.length}',
+              )
+              ..contentLength = rest.length
+              ..add(rest);
+          }
+          await request.response.close();
         });
+
         final target = File('${dir.path}/app.apk');
+        final part = File('${target.path}.part');
         await expectLater(
           downloadVerified(
             HttpClient(),
@@ -150,17 +241,75 @@ void main() {
           throwsA(isA<UpdateException>()),
         );
         expect(target.existsSync(), isFalse);
+        expect(part.existsSync(), isTrue);
+        final kept = await part.length();
+        expect(kept, greaterThan(0));
+        expect(drops, greaterThan(1));
+
+        drop = false;
+        await downloadVerified(
+          HttpClient(),
+          url(),
+          target,
+          sha256.convert(body).toString(),
+        );
+        expect(await target.readAsBytes(), body);
+        expect(part.existsSync(), isFalse);
       },
     );
+
+    test('restarts from zero when the server ignores Range', () async {
+      final target = File('${dir.path}/app.apk');
+      final part = File('${target.path}.part');
+      await part.writeAsBytes(body.sublist(0, 100));
+      String? rangeSeen;
+      await serve((request) async {
+        rangeSeen = request.headers.value(HttpHeaders.rangeHeader);
+        request.response
+          ..contentLength = body.length
+          ..add(body);
+        await request.response.close();
+      });
+      await downloadVerified(
+        HttpClient(),
+        url(),
+        target,
+        sha256.convert(body).toString(),
+      );
+      expect(rangeSeen, 'bytes=100-');
+      expect(await target.readAsBytes(), body);
+      expect(part.existsSync(), isFalse);
+    });
+
+    test('reuses an already verified APK without downloading', () async {
+      final target = File('${dir.path}/app.apk');
+      await target.writeAsBytes(body);
+      var requests = 0;
+      await serve((request) async {
+        requests++;
+        request.response.statusCode = HttpStatus.internalServerError;
+        await request.response.close();
+      });
+      final progress = <double>[];
+      await downloadVerified(
+        HttpClient(),
+        url(),
+        target,
+        sha256.convert(body).toString(),
+        onProgress: progress.add,
+      );
+      expect(requests, 0);
+      expect(await target.readAsBytes(), body);
+      expect(progress, [1.0]);
+    });
 
     test(
       'reports unknown length as -1 when the server sends no Content-Length',
       () async {
-        await server.close(force: true);
-        server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-        server.listen((request) {
+        await serve((request) async {
           request.response.write('part');
-          request.response.flush().then((_) => request.response.close());
+          await request.response.flush();
+          await request.response.close();
         });
         final target = File('${dir.path}/app.apk');
         final progress = <double>[];
