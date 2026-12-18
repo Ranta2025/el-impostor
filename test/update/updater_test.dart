@@ -124,5 +124,56 @@ void main() {
         expect(target.existsSync(), isFalse);
       },
     );
+
+    test(
+      'deletes the partial file when the connection drops mid-download',
+      () async {
+        await server.close(force: true);
+        server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        server.listen((request) async {
+          final socket = await request.response.detachSocket(writeHeaders: false);
+          socket.write(
+            'HTTP/1.1 200 OK\r\nContent-Length: ${body.length * 4}\r\nConnection: close\r\n\r\n',
+          );
+          socket.add(body);
+          await socket.flush();
+          socket.destroy();
+        });
+        final target = File('${dir.path}/app.apk');
+        await expectLater(
+          downloadVerified(
+            HttpClient(),
+            url(),
+            target,
+            sha256.convert(body).toString(),
+          ),
+          throwsA(isA<UpdateException>()),
+        );
+        expect(target.existsSync(), isFalse);
+      },
+    );
+
+    test(
+      'reports unknown length as -1 when the server sends no Content-Length',
+      () async {
+        await server.close(force: true);
+        server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        server.listen((request) {
+          request.response.write('part');
+          request.response.flush().then((_) => request.response.close());
+        });
+        final target = File('${dir.path}/app.apk');
+        final progress = <double>[];
+        await downloadVerified(
+          HttpClient(),
+          url(),
+          target,
+          sha256.convert(utf8.encode('part')).toString(),
+          onProgress: progress.add,
+        );
+        expect(progress, contains(-1));
+        expect(progress.last, 1.0);
+      },
+    );
   });
 }

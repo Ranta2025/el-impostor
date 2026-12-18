@@ -12,16 +12,27 @@ if [[ ! -f android/key.properties ]]; then
   echo "android/key.properties is missing: refusing to publish a debug-signed APK." >&2
   exit 1
 fi
-version=$(sed -n 's/^version: *//p' pubspec.yaml)
+version=$(sed -n 's/^version: *//p' pubspec.yaml | awk '{print $1}')
 name=${version%%+*}
 code=${version##*+}
-if [[ -z "$name" || -z "$code" || "$name" == "$code" ]]; then
+if [[ -z "$name" || -z "$code" || "$name" == "$code" || ! "$code" =~ ^[0-9]+$ ]]; then
   echo "pubspec.yaml version must look like 1.2.3+4 (got '$version')." >&2
   exit 1
 fi
 if gh release view "v$name" --repo "$repo" >/dev/null 2>&1; then
   echo "Release v$name already exists; bump the version first." >&2
   exit 1
+fi
+# The app only compares versionCode (+N): it must be larger than the last
+# published one or nobody will be offered the update.
+prev_url=$(gh api "repos/$repo/releases/latest" \
+  --jq '.assets[]? | select(.name=="update.json") | .browser_download_url' 2>/dev/null || true)
+if [[ -n "$prev_url" ]]; then
+  prev_code=$(curl -fsSL "$prev_url" | python3 -c 'import json,sys; print(json.load(sys.stdin)["versionCode"])')
+  if (( code <= prev_code )); then
+    echo "versionCode $code must be greater than the published $prev_code." >&2
+    exit 1
+  fi
 fi
 
 flutter build apk --release

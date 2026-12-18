@@ -27,7 +27,7 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(mapOf("name" to (info.versionName ?: ""), "code" to code))
                     }
-                    "cacheDir" -> result.success(cacheDir.absolutePath)
+                    "cacheDir" -> result.success(cacheDir?.absolutePath)
                     "installApk" -> {
                         val path = call.argument<String>("path")
                         if (path == null) {
@@ -49,12 +49,16 @@ class MainActivity : FlutterActivity() {
             )
             return "permission"
         }
-        val uri = FileProvider.getUriForFile(this, "$packageName.updates", apk)
-        startActivity(
-            Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-        return "started"
+        return try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.updates", apk)
+            startActivity(
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            "started"
+        } catch (e: Exception) {
+            "error"
+        }
     }
 }

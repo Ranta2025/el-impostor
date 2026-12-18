@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -87,6 +88,8 @@ class UpdateException implements Exception {
 
 /// Streams [url] into [target] while hashing it; a file whose SHA-256 does
 /// not match [expectedSha256] is deleted and never handed to the installer.
+/// [onProgress] gets 0..1, or -1 when the server sends no length. Any
+/// failure deletes the partial file and surfaces as [UpdateException].
 Future<void> downloadVerified(
   HttpClient client,
   Uri url,
@@ -94,37 +97,69 @@ Future<void> downloadVerified(
   String expectedSha256, {
   void Function(double progress)? onProgress,
 }) async {
-  final request = await client.getUrl(url);
-  final response = await request.close();
-  if (response.statusCode != HttpStatus.ok) {
-    await response.drain<void>();
-    throw UpdateException(
-      'La descarga falló (${response.statusCode}). Probá de nuevo.',
-    );
-  }
-  await target.parent.create(recursive: true);
-  final sink = target.openWrite();
-  final digest = _DigestSink();
-  final hasher = sha256.startChunkedConversion(digest);
-  final total = response.contentLength;
-  var received = 0;
-  try {
-    await for (final chunk in response) {
-      sink.add(chunk);
-      hasher.add(chunk);
-      received += chunk.length;
-      if (total > 0) onProgress?.call(received / total);
+  Future<void> discard() async {
+    try {
+      if (target.existsSync()) await target.delete();
+    } on FileSystemException {
+      // Best effort: a leftover cache file is harmless.
     }
-  } finally {
-    hasher.close();
-    await sink.close();
   }
-  if (digest.value.toString() != expectedSha256) {
-    await target.delete();
-    throw const UpdateException('La descarga llegó dañada. Probá de nuevo.');
+
+  try {
+    final request = await client.getUrl(url).timeout(_networkTimeout);
+    final response = await request.close().timeout(_networkTimeout);
+    if (response.statusCode != HttpStatus.ok) {
+      await response.drain<void>();
+      throw UpdateException(
+        'La descarga falló (${response.statusCode}). Probá de nuevo.',
+      );
+    }
+    await target.parent.create(recursive: true);
+    final sink = target.openWrite();
+    final digest = _DigestSink();
+    final hasher = sha256.startChunkedConversion(digest);
+    final total = response.contentLength;
+    var received = 0;
+    try {
+      await for (final chunk in response.timeout(_idleTimeout)) {
+        sink.add(chunk);
+        hasher.add(chunk);
+        received += chunk.length;
+        onProgress?.call(total > 0 ? received / total : -1);
+      }
+    } finally {
+      hasher.close();
+      await sink.close();
+    }
+    if (digest.value.toString() != expectedSha256) {
+      await discard();
+      throw const UpdateException('La descarga llegó dañada. Probá de nuevo.');
+    }
+  } on UpdateException {
+    rethrow;
+  } on SocketException {
+    await discard();
+    throw const UpdateException('Se cortó la descarga. Revisá tu conexión.');
+  } on TimeoutException {
+    await discard();
+    throw const UpdateException('La descarga tardó demasiado. Probá de nuevo.');
+  } on HttpException {
+    await discard();
+    throw const UpdateException('Se cortó la descarga. Probá de nuevo.');
+  } on HandshakeException {
+    await discard();
+    throw const UpdateException('No se pudo conectar de forma segura.');
+  } on FileSystemException {
+    await discard();
+    throw const UpdateException(
+      'No se pudo guardar la descarga en el teléfono.',
+    );
   }
   onProgress?.call(1);
 }
+
+const _networkTimeout = Duration(seconds: 15);
+const _idleTimeout = Duration(seconds: 30);
 
 class _DigestSink implements Sink<Digest> {
   late Digest value;
@@ -150,7 +185,8 @@ abstract class Updater {
 }
 
 class PlatformUpdater implements Updater {
-  PlatformUpdater({HttpClient? client}) : _client = client ?? HttpClient();
+  PlatformUpdater({HttpClient? client})
+    : _client = client ?? (HttpClient()..connectionTimeout = _networkTimeout);
 
   static const _channel = MethodChannel('impostor/updater');
   final HttpClient _client;
@@ -167,15 +203,29 @@ class PlatformUpdater implements Updater {
   @override
   Future<UpdateInfo> fetchLatest() async {
     try {
-      final request = await _client.getUrl(updateManifestUrl);
-      final response = await request.close();
+      final request = await _client
+          .getUrl(updateManifestUrl)
+          .timeout(_networkTimeout);
+      final response = await request.close().timeout(_networkTimeout);
       if (response.statusCode != HttpStatus.ok) {
         await response.drain<void>();
         throw const UpdateException('Todavía no hay versiones publicadas.');
       }
-      return UpdateInfo.parse(await response.transform(utf8.decoder).join());
+      final body = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(_networkTimeout);
+      return UpdateInfo.parse(body);
     } on SocketException {
       throw const UpdateException('No se pudo buscar. Revisá tu conexión.');
+    } on TimeoutException {
+      throw const UpdateException(
+        'La búsqueda tardó demasiado. Probá de nuevo.',
+      );
+    } on HttpException {
+      throw const UpdateException('No se pudo buscar. Probá de nuevo.');
+    } on HandshakeException {
+      throw const UpdateException('No se pudo conectar de forma segura.');
     } on FormatException {
       throw const UpdateException(
         'La información de la versión nueva no es válida.',
@@ -189,21 +239,25 @@ class PlatformUpdater implements Updater {
     void Function(double)? onProgress,
   }) async {
     final cache = await _channel.invokeMethod<String>('cacheDir');
-    final apk = File('$cache/updates/el-impostor-${info.versionCode}.apk');
-    try {
-      await downloadVerified(
-        _client,
-        info.apkUrl,
-        apk,
-        info.sha256,
-        onProgress: onProgress,
+    if (cache == null) {
+      throw const UpdateException(
+        'No se pudo guardar la descarga en el teléfono.',
       );
-    } on SocketException {
-      throw const UpdateException('Se cortó la descarga. Revisá tu conexión.');
     }
+    final apk = File('$cache/updates/el-impostor-${info.versionCode}.apk');
+    await downloadVerified(
+      _client,
+      info.apkUrl,
+      apk,
+      info.sha256,
+      onProgress: onProgress,
+    );
     final started = await _channel.invokeMethod<String>('installApk', {
       'path': apk.path,
     });
+    if (started == 'error') {
+      throw const UpdateException('No se pudo abrir el instalador.');
+    }
     return started == 'started';
   }
 }

@@ -137,4 +137,27 @@ void main() {
     }
     expect(find.text('Lu'), findsNothing);
   });
+
+  testWidgets(
+    'no deja repetir un nombre y corta los nombres largos (revisión)',
+    (tester) async {
+      await pumpImpostorApp(tester, await testPrefs());
+      await addPlayer(tester, 'Sofía');
+      await tester.tap(find.text('+'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), ' sofía ');
+      await tester.pump();
+      expect(find.text('Ya hay alguien con ese nombre'), findsOneWidget);
+      await tester.tap(find.text('Agregar'));
+      await tester.pumpAndSettle();
+      expect(find.text('JUGADORES · 1'), findsOneWidget);
+
+      await tester.tap(find.text('+'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Maximiliano Alejandro');
+      await tester.pump();
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller!.text.length, lessThanOrEqualTo(16));
+    },
+  );
 }

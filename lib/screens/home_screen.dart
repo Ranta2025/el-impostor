@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../characters/suspects.dart';
@@ -57,6 +58,10 @@ class _HomeScreenState extends State<HomeScreen> {
         taken: {
           for (var i = 0; i < _players.length; i++)
             if (i != index) _players[i].suspect,
+        },
+        otherNames: {
+          for (var i = 0; i < _players.length; i++)
+            if (i != index) _players[i].name.trim().toLowerCase(),
         },
         onSave: (name, suspect) {
           setState(() {
@@ -815,6 +820,7 @@ class _PlayerSheet extends StatefulWidget {
     required this.initial,
     required this.suggested,
     required this.taken,
+    required this.otherNames,
     required this.onSave,
     this.onRemove,
   });
@@ -822,6 +828,10 @@ class _PlayerSheet extends StatefulWidget {
   final Player? initial;
   final Suspect suggested;
   final Set<Suspect> taken;
+
+  /// Lower-cased names of the other players; duplicates are rejected.
+  final Set<String> otherNames;
+  static const maxNameLength = 16;
   final void Function(String name, Suspect suspect) onSave;
   final VoidCallback? onRemove;
 
@@ -841,6 +851,9 @@ class _PlayerSheetState extends State<_PlayerSheet> {
     _suspect = widget.initial?.suspect ?? widget.suggested;
   }
 
+  bool get _duplicate =>
+      widget.otherNames.contains(_controller.text.trim().toLowerCase());
+
   void _onTextChanged() => setState(() {});
 
   @override
@@ -853,7 +866,7 @@ class _PlayerSheetState extends State<_PlayerSheet> {
   @override
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
-    final canSave = _controller.text.trim().isNotEmpty;
+    final canSave = _controller.text.trim().isNotEmpty && !_duplicate;
     final editing = widget.initial != null;
 
     return Padding(
@@ -889,6 +902,8 @@ class _PlayerSheetState extends State<_PlayerSheet> {
               TextField(
                 controller: _controller,
                 autofocus: false,
+                maxLength: _PlayerSheet.maxNameLength,
+                maxLengthEnforcement: MaxLengthEnforcement.enforced,
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
@@ -897,6 +912,14 @@ class _PlayerSheetState extends State<_PlayerSheet> {
                 cursorColor: p.accent,
                 textCapitalization: TextCapitalization.words,
                 decoration: InputDecoration(
+                  counterText: _duplicate
+                      ? 'Ya hay alguien con ese nombre'
+                      : null,
+                  counterStyle: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: p.accent,
+                  ),
                   hintText: 'Nombre',
                   hintStyle: TextStyle(
                     fontSize: 15,

@@ -48,6 +48,11 @@ class _PlayScreenState extends State<PlayScreen>
     duration: const Duration(milliseconds: 420),
   );
   Animation<double>? _dropAnimation;
+  bool _confirmingExit = false;
+
+  /// Set by a button handler until the next frame, so a second tap that
+  /// lands before the rebuild cannot run a transition twice.
+  bool _locked = false;
   bool _revealedOnce = false;
   int _speakerIndex = 0;
   int _secondsLeft = 30;
@@ -69,11 +74,22 @@ class _PlayScreenState extends State<PlayScreen>
     super.dispose();
   }
 
+  bool _takeLock() {
+    if (_locked) return false;
+    _locked = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _locked = false);
+    return true;
+  }
+
   void _resetRoundState(Round next) {
     _round = next;
     _phase = _Phase.handoff;
     _handoffIndex = 0;
     _pressing = false;
+    _lift = 0;
+    _liftedFar = false;
+    _drop.stop();
+    _dropAnimation = null;
     _revealedOnce = false;
     _speakerIndex = 0;
     _secondsLeft = 30;
@@ -100,9 +116,26 @@ class _PlayScreenState extends State<PlayScreen>
 
   void _liftStart(DragStartDetails _) {
     if (_phase != _Phase.handoff) return;
-    _drop.stop();
-    _dropAnimation = null;
+    // Grabbing the card mid-drop keeps whatever the last lift earned.
+    _cancelDrop(keepSeen: true);
     setState(() => _pressing = true);
+  }
+
+  /// Stops a running drop animation and releases its listener. A drop that
+  /// was interrupted counts as finished when [keepSeen] is true.
+  void _cancelDrop({required bool keepSeen}) {
+    final animation = _dropAnimation;
+    if (animation == null) return;
+    _dropAnimation = null;
+    animation.removeListener(_onDropTick);
+    _drop.stop();
+    if (keepSeen && _liftedFar) _revealedOnce = true;
+  }
+
+  void _onDropTick() {
+    final animation = _dropAnimation;
+    if (animation == null || !mounted) return;
+    setState(() => _lift = animation.value);
   }
 
   void _liftUpdate(DragUpdateDetails details) {
@@ -119,34 +152,61 @@ class _PlayScreenState extends State<PlayScreen>
   void _liftEnd([DragEndDetails? _]) {
     if (!_pressing) return;
     final seen = _liftedFar;
-    void settle() => setState(() {
-      _lift = 0;
-      _pressing = false;
-      _liftedFar = false;
-      if (seen) _revealedOnce = true;
-    });
+    void settle() {
+      if (!mounted) return;
+      setState(() {
+        _lift = 0;
+        _pressing = false;
+        _liftedFar = false;
+        if (seen) _revealedOnce = true;
+      });
+    }
+
     if (!ImpostorScope.of(context).animations || _lift == 0) {
       settle();
       return;
     }
-    _dropAnimation = Tween<double>(begin: _lift, end: 0).animate(
+    final animation = Tween<double>(begin: _lift, end: 0).animate(
       CurvedAnimation(parent: _drop, curve: Curves.bounceOut),
-    )..addListener(() => setState(() => _lift = _dropAnimation!.value));
+    )..addListener(_onDropTick);
+    _dropAnimation = animation;
     _drop.forward(from: 0).whenCompleteOrCancel(() {
-      if (mounted && _dropAnimation != null) settle();
+      if (!mounted || _dropAnimation != animation) return;
+      animation.removeListener(_onDropTick);
+      _dropAnimation = null;
+      settle();
     });
   }
 
   void _advanceHandoff() {
+    if (_phase != _Phase.handoff || !_revealedOnce || !_takeLock()) return;
+    if (_handoffIndex >= _game.settings.players.length - 1) {
+      _startClue();
+      return;
+    }
     setState(() {
       _handoffIndex++;
       _pressing = false;
       _lift = 0;
+      _liftedFar = false;
+      _drop.stop();
+      _dropAnimation = null;
       _revealedOnce = false;
     });
   }
 
   void _enterClue() {
+    if (!_takeLock()) return;
+    _startClue();
+  }
+
+  /// Starts a clue round without taking the tap lock (internal transitions).
+  void _startClue() {
+    if (_phase != _Phase.handoff &&
+        _phase != _Phase.clue &&
+        _phase != _Phase.eliminated) {
+      return;
+    }
     _startTimer();
     setState(() {
       _phase = _Phase.clue;
@@ -156,8 +216,9 @@ class _PlayScreenState extends State<PlayScreen>
   }
 
   void _nextSpeaker() {
+    if (_phase != _Phase.clue || !_takeLock()) return;
     if (_speakerIndex >= _round.activeOrder.length - 1) {
-      _enterVote();
+      _openVote();
       return;
     }
     _startTimer();
@@ -168,6 +229,12 @@ class _PlayScreenState extends State<PlayScreen>
   }
 
   void _enterVote() {
+    if (!_takeLock()) return;
+    _openVote();
+  }
+
+  void _openVote() {
+    if (_phase != _Phase.clue) return;
     _timer?.cancel();
     _timer = null;
     setState(() {
@@ -179,7 +246,8 @@ class _PlayScreenState extends State<PlayScreen>
 
   void _revealAccused() {
     final accused = _selectedAccused;
-    if (accused == null) return;
+    if (_phase != _Phase.vote || accused == null || !_takeLock()) return;
+    _selectedAccused = null;
     final outcome = _game.eliminate(accused);
     if (outcome == VoteOutcome.impostorsWin) _rememberWord();
     setState(() {
@@ -191,6 +259,11 @@ class _PlayScreenState extends State<PlayScreen>
   }
 
   void _finishEscape(bool guessed) {
+    if (_phase != _Phase.result ||
+        !_round.awaitingEscapeGuess ||
+        !_takeLock()) {
+      return;
+    }
     final result = _game.finishEscape(guessed: guessed);
     if (result != null) _rememberWord();
     setState(() => _phase = result == null ? _Phase.eliminated : _Phase.result);
@@ -201,6 +274,12 @@ class _PlayScreenState extends State<PlayScreen>
   }
 
   void _nextRound() {
+    if (_phase != _Phase.result ||
+        _game.isOver ||
+        _game.current?.result == null ||
+        !_takeLock()) {
+      return;
+    }
     _timer?.cancel();
     _timer = null;
     final next = _game.startRound();
@@ -208,6 +287,7 @@ class _PlayScreenState extends State<PlayScreen>
   }
 
   void _playAgain() {
+    if (_phase != _Phase.finalPodium || !_takeLock()) return;
     _timer?.cancel();
     _timer = null;
     final fresh = widget.createGame(_game.settings, widget.prefs.recentWords);
@@ -219,12 +299,19 @@ class _PlayScreenState extends State<PlayScreen>
   }
 
   void _showFinalPodium() {
+    if (_phase != _Phase.result ||
+        _game.current?.result == null ||
+        !_takeLock()) {
+      return;
+    }
     _timer?.cancel();
     _timer = null;
     setState(() => _phase = _Phase.finalPodium);
   }
 
   Future<bool> _confirmExit() async {
+    if (_confirmingExit) return false;
+    _confirmingExit = true;
     final p = ImpostorScope.of(context).palette;
     final result = await showDialog<bool>(
       context: context,
@@ -265,6 +352,7 @@ class _PlayScreenState extends State<PlayScreen>
         ],
       ),
     );
+    _confirmingExit = false;
     return result ?? false;
   }
 

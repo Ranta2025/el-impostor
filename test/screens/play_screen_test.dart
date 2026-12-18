@@ -274,4 +274,70 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'dos toques rápidos en "Listo" pasan a un solo jugador (revisión)',
+    (tester) async {
+      await startThreePlayerGame(tester, seed: 13);
+      await peekCard(tester);
+      final next = find.text('Listo, pasar a Nacho');
+      await tester.tap(next);
+      await tester.tap(next, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Nacho'), findsOneWidget);
+      expect(find.text('2/3'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'volver a agarrar la carta mientras cae no deja pasar al siguiente sin mirar (revisión)',
+    (tester) async {
+      // Set the table with animations off, then switch them on in Ajustes and
+      // use plain pumps (the aurora loop never settles).
+      await pumpImpostorApp(tester, await testPrefs());
+      for (final name in ['Sofía', 'Nacho', 'Vale']) {
+        await addPlayer(tester, name);
+      }
+      await tester.tap(find.byTooltip('Ajustes y tema'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.bySemanticsLabel('Animaciones'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Animaciones'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Volver'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.ensureVisible(find.text('Repartir cartas'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('Repartir cartas'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+
+      final card = find.byKey(const ValueKey('handoff-card'));
+      final full = await tester.startGesture(tester.getCenter(card));
+      for (var i = 0; i < 10; i++) {
+        await full.moveBy(const Offset(0, -40));
+        await tester.pump();
+      }
+      await full.up();
+      await tester.pump(const Duration(milliseconds: 100));
+      // Grab it again mid-drop with a tiny move, then let go.
+      final regrab = await tester.startGesture(tester.getCenter(card));
+      await regrab.moveBy(const Offset(0, -20));
+      await tester.pump();
+      await regrab.up();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Listo, pasar a Nacho'), findsOneWidget);
+
+      await tester.tap(find.text('Listo, pasar a Nacho'));
+      await tester.pump(const Duration(seconds: 1));
+      final tiny = await tester.startGesture(tester.getCenter(card));
+      await tiny.moveBy(const Offset(0, -20));
+      await tester.pump();
+      await tiny.up();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Listo, pasar a Vale'), findsNothing);
+    },
+  );
 }

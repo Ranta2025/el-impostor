@@ -452,9 +452,16 @@ class _UpdatesPanelState extends State<_UpdatesPanel> {
   @override
   void initState() {
     super.initState();
-    widget.updater.currentVersion().then((v) {
-      if (mounted) setState(() => _installed = v);
-    }, onError: (Object _) {});
+    widget.updater.currentVersion().then(
+      (v) {
+        if (mounted) setState(() => _installed = v);
+      },
+      onError: (Object _) {
+        if (mounted) {
+          setState(() => _message = 'No se pudo leer la versión instalada.');
+        }
+      },
+    );
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -559,7 +566,7 @@ class _UpdatesPanelState extends State<_UpdatesPanel> {
             ClipRRect(
               borderRadius: BorderRadius.circular(99),
               child: LinearProgressIndicator(
-                value: progress,
+                value: progress < 0 ? null : progress,
                 minHeight: 6,
                 color: p.accent,
                 backgroundColor: p.foreground.withValues(alpha: 0.15),

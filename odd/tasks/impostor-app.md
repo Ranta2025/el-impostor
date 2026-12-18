@@ -52,6 +52,7 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T15 | S15 | inline | persist the home player list | e187d81 ✅ (60 tests)
 - T16 | S16 | inline | last chance for every caught impostor | 9230a10 ✅ (71 tests)
 - T17 | S14 | inline | publish 0.1.1+2 so the phone can test the in-app download | pending
+- T18 | S11,S6 | inline | review pass: lift state and drop animation, double-tap locks, duplicate/long names, updater timeouts and partial files, release.sh versionCode check | pending
 
 ## Log
 
@@ -66,3 +67,4 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - L9 (user): "tambien que tenga memoria en tema de personas ya agregadas cuando abra de nuevo el juego sigan las mismas ahi"
 - L10 (user): "no entendi lo que me preguntaste" → first release waits: "Después de que la pruebe en mi teléfono". "y que la app se llame Impostor no impostor_app" → launcher label "Impostor".
 - L11 (user): "una cosa cuando hay varios impostores si encuentras a los primeros no les sale la opcion de decir la palabra a ver si saben cual es, por lo demas lo vi bien , cuando arregles eso sube la acrualizacion de la nueva version para probar la descarga"; "en l0 que arreglas eso dale una ultima pasada en busca de errores aunque yo vi todo bien".
+- L12 (review): explore agent findings fixed: `_liftedFar` reset per player/round; drop animation single listener and regrab keeps seen; tap lock (`_takeLock`) on all phase buttons and exit dialog; duplicate names rejected and capped at 16 chars; updater 15s/30s timeouts, partial file deleted on any failure, -1 progress for unknown length, Kotlin install errors mapped; release.sh strips inline comments and refuses a versionCode not greater than the published one. Skipped: Android < 8 note (no failure), cacheDir null in Kotlin (cannot be null; still guarded).
