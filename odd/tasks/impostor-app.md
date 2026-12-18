@@ -58,7 +58,7 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T17 | S14 | inline | publish 0.1.1+2 so the phone can test the in-app download | pending
 - T18 | S11,S6 | inline | review pass (L12) | 4595de5 ✅ (76 tests)
 - T19 | S17 | inline | nocturne redesign: tokens/background/components, home/categories/theme, play screens, icon/splash | pending
-- T20 | S18 | inline | rewrite every catalog hint as a shared vague clue | pending
+- T20 | S18 | inline | rewrite every catalog hint as a shared vague clue | c8534c3 ✅ (76 tests)
 - T21 | S17,S18 | inline | publish 0.1.2+3 with the redesign and the new hints | pending
 
 ## Log
