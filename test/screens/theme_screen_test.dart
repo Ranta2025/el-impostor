@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impostor_app/app.dart';
+import 'package:impostor_app/feedback/feedback.dart';
 import 'package:impostor_app/game/prefs.dart';
 import 'package:impostor_app/theme/palettes.dart';
 import 'package:impostor_app/update/updater.dart';
@@ -147,6 +148,69 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Buscar actualizaciones'), findsOneWidget);
+    });
+  });
+
+  group('sugerencias y errores (S20)', () {
+    Future<void> openFeedback(
+      WidgetTester tester,
+      FakeFeedback feedback,
+    ) async {
+      await pumpImpostorApp(
+        tester,
+        await testPrefs(),
+        updater: FakeUpdater(),
+        feedback: feedback,
+      );
+      await tester.tap(find.byTooltip('Ajustes y tema'));
+      await tester.pumpAndSettle();
+      expect(find.text('AYUDA'), findsOneWidget);
+      expect(find.text('¿Un error o una idea?'), findsOneWidget);
+      await tester.ensureVisible(find.text('Reportar un error'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('Reportar un error abre un issue con la versión instalada', (
+      tester,
+    ) async {
+      final feedback = FakeFeedback();
+      await openFeedback(tester, feedback);
+      await tester.tap(find.text('Reportar un error'));
+      await tester.pumpAndSettle();
+      expect(feedback.calls.single.$1, FeedbackKind.bug);
+      expect(feedback.calls.single.$2.name, '0.1.0');
+      expect(feedback.calls.single.$2.code, 1);
+      expect(
+        find.text('Se abrió GitHub en el navegador. Publicá el issue ahí.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Sugerir una mejora abre un issue de idea', (tester) async {
+      final feedback = FakeFeedback();
+      await openFeedback(tester, feedback);
+      await tester.ensureVisible(find.text('Sugerir una mejora'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sugerir una mejora'));
+      await tester.pumpAndSettle();
+      expect(feedback.calls.single.$1, FeedbackKind.improvement);
+      expect(feedback.calls.single.$2.name, '0.1.0');
+    });
+
+    testWidgets('muestra el error sin romper la pantalla', (tester) async {
+      final feedback = FakeFeedback(
+        error: const FeedbackException(
+          'No se pudo abrir GitHub. Probá de nuevo.',
+        ),
+      );
+      await openFeedback(tester, feedback);
+      await tester.tap(find.text('Reportar un error'));
+      await tester.pumpAndSettle();
+      expect(feedback.calls, isEmpty);
+      expect(
+        find.text('No se pudo abrir GitHub. Probá de nuevo.'),
+        findsOneWidget,
+      );
     });
   });
 }

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../feedback/feedback.dart';
 import '../theme/palettes.dart';
 import '../ui/aurora_background.dart';
 import '../update/updater.dart';
@@ -115,6 +116,13 @@ class ThemeScreen extends StatelessWidget {
                     Text('ACTUALIZACIONES', style: kickerStyle(p)),
                     const SizedBox(height: 8),
                     _UpdatesPanel(updater: scope.updater),
+                    const SizedBox(height: 18),
+                    Text('AYUDA', style: kickerStyle(p)),
+                    const SizedBox(height: 8),
+                    _FeedbackPanel(
+                      updater: scope.updater,
+                      feedback: scope.feedback,
+                    ),
                   ],
                 ),
               ),
@@ -578,6 +586,104 @@ class _UpdatesPanelState extends State<_UpdatesPanel> {
             expand: true,
             height: 50,
             onPressed: _busy ? null : (available == null ? _check : _install),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Opens a prefilled GitHub issue for bugs or ideas (S20).
+class _FeedbackPanel extends StatefulWidget {
+  const _FeedbackPanel({required this.updater, required this.feedback});
+
+  final Updater updater;
+  final FeedbackLauncher feedback;
+
+  @override
+  State<_FeedbackPanel> createState() => _FeedbackPanelState();
+}
+
+class _FeedbackPanelState extends State<_FeedbackPanel> {
+  bool _busy = false;
+  String? _message;
+
+  Future<void> _send(FeedbackKind kind) async {
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      final version = await widget.updater.currentVersion();
+      await widget.feedback.open(kind, version);
+      if (mounted) {
+        setState(
+          () => _message =
+              'Se abrió GitHub en el navegador. Publicá el issue ahí.',
+        );
+      }
+    } on FeedbackException catch (e) {
+      if (mounted) setState(() => _message = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _message = 'No se pudo abrir GitHub. Probá de nuevo.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ImpostorScope.of(context).palette;
+    return GlassPanel(
+      borderRadius: 20,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '¿Un error o una idea?',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: p.foreground,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Se abre GitHub con tu versión ya cargada para publicarlo como issue. Necesitás una cuenta de GitHub.',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: p.soft,
+            ),
+          ),
+          if (_message != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _message!,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: p.soft,
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          PillButton(
+            label: 'Reportar un error',
+            ghost: true,
+            expand: true,
+            height: 44,
+            onPressed: _busy ? null : () => _send(FeedbackKind.bug),
+          ),
+          const SizedBox(height: 8),
+          PillButton(
+            label: 'Sugerir una mejora',
+            expand: true,
+            height: 44,
+            onPressed: _busy ? null : () => _send(FeedbackKind.improvement),
           ),
         ],
       ),

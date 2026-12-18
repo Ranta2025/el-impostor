@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impostor_app/app.dart';
 import 'package:impostor_app/game/game.dart';
+import 'package:impostor_app/feedback/feedback.dart';
 import 'package:impostor_app/game/prefs.dart';
 import 'package:impostor_app/update/updater.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,12 +19,14 @@ Future<void> pumpImpostorApp(
   AppPrefs prefs, {
   GameFactory? createGame,
   Updater? updater,
+  FeedbackLauncher? feedback,
 }) async {
   await tester.pumpWidget(
     ImpostorApp(
       prefs: prefs,
       createGame: createGame,
       updater: updater ?? FakeUpdater(),
+      feedback: feedback ?? FakeFeedback(),
     ),
   );
   await tester.pumpAndSettle();
@@ -158,5 +161,19 @@ class FakeUpdater implements Updater {
     onProgress?.call(1);
     installed.add(info);
     return installStarts;
+  }
+}
+
+/// Stand-in for the GitHub feedback launcher so widget tests never open a browser.
+class FakeFeedback implements FeedbackLauncher {
+  FakeFeedback({this.error});
+
+  FeedbackException? error;
+  final calls = <(FeedbackKind, AppVersion)>[];
+
+  @override
+  Future<void> open(FeedbackKind kind, AppVersion version) async {
+    if (error != null) throw error!;
+    calls.add((kind, version));
   }
 }

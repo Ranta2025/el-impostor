@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../feedback/feedback.dart';
 import '../game/game.dart';
 import '../game/prefs.dart';
 import '../theme/palettes.dart';
@@ -20,6 +21,7 @@ class ImpostorScope extends InheritedWidget {
     required this.setThemeId,
     required this.setAnimations,
     required this.updater,
+    required this.feedback,
     required super.child,
   });
 
@@ -29,6 +31,7 @@ class ImpostorScope extends InheritedWidget {
   final ValueChanged<String> setThemeId;
   final ValueChanged<bool> setAnimations;
   final Updater updater;
+  final FeedbackLauncher feedback;
 
   static ImpostorScope of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<ImpostorScope>();

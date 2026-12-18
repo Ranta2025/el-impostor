@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'feedback/feedback.dart';
 import 'game/game.dart';
 import 'game/prefs.dart';
 import 'screens/home_screen.dart';
@@ -20,12 +21,14 @@ class ImpostorApp extends StatefulWidget {
     this.random,
     this.createGame,
     this.updater,
+    this.feedback,
   });
 
   final AppPrefs prefs;
   final Random? random;
   final GameFactory? createGame;
   final Updater? updater;
+  final FeedbackLauncher? feedback;
 
   @override
   State<ImpostorApp> createState() => _ImpostorAppState();
@@ -36,6 +39,8 @@ class _ImpostorAppState extends State<ImpostorApp> {
   late bool _animations;
   late final Random _fallbackRandom;
   late final Updater _updater = widget.updater ?? PlatformUpdater();
+  late final FeedbackLauncher _feedback =
+      widget.feedback ?? const PlatformFeedback();
 
   @override
   void initState() {
@@ -81,6 +86,7 @@ class _ImpostorAppState extends State<ImpostorApp> {
       setThemeId: _setThemeId,
       setAnimations: _setAnimations,
       updater: _updater,
+      feedback: _feedback,
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: buildImpostorTheme(_palette),
