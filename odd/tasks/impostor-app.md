@@ -35,6 +35,8 @@ Status: T1–T9 done; T10–T14 pending (L8).
 
 - **S17 — Nocturne redesign.** "las interfaces que estan hechas no me convencen estan simples y grita es ia, quiero un diseno juvenil moderno colores oscuros redisena todo haz lo mejor que puedas" — replace the generic aurora/glass look with a dark youth poster system (ink background with dot texture, solid panels with hard shadows, bone playing cards with thick borders, display type, acid-lime accent). All copy, game logic, semantics labels and theme ids stay unchanged.
 
+- **S18 — Vague hints.** "palabras que salen que las pistas estan muy obvias ejemplo shrek salio ogro batman murcielago ... que las pistas no esten tan a la cara que te guie pero no tan asi a la palabra ... nono menos evidente, shrek princesa vez que se puede confundir con otro" — every hint is a vague clue, never the answer or a synonym, shared by at least two words of the same category so it can be mistaken for another answer (Shrek→Princesa, Batman→Capa, Titanic→Barco).
+
 ## Tasks
 
 - T1 | S1,S2 | inline | scaffold Flutter Android project, analysis and test setup | c6bc49d ✅
@@ -56,6 +58,8 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T17 | S14 | inline | publish 0.1.1+2 so the phone can test the in-app download | pending
 - T18 | S11,S6 | inline | review pass (L12) | 4595de5 ✅ (76 tests)
 - T19 | S17 | inline | nocturne redesign: tokens/background/components, home/categories/theme, play screens, icon/splash | pending
+- T20 | S18 | inline | rewrite every catalog hint as a shared vague clue | pending
+- T21 | S17,S18 | inline | publish 0.1.2+3 with the redesign and the new hints | pending
 
 ## Log
 
@@ -76,3 +80,4 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - L15 (user): "y las paletas de colores te dije la oscura pero como ya vez que hay varias en la app puedes modificar las que hay y poner estilos propios juveniles llamativos". Decision: keep the 8 ids, give each a signature dark style (own ground tint, accent, card tint and tagline).
 - L16 (user): "oscuro con colores negros rojos oscuros colores neon cosas asi, a ver pudes dejar ese y ponerlo en otros temas que tenga variedad , no tengas limite en creatividad". Decision: every palette is black-ground with dark reds and its own neon (lima, rosa, verde ácido, naranja, cian, violeta, amarillo, dorado).
 - L17 (user): "no me entendiste un fondo con neon oscuro o los que estimes uno claro, uno con convinacion juega tienes ocho theme se creativo". Decision: mixed set of 8 — six dark neon variants (black, dark red, blood red, navy, violet, casino) plus two light paper themes (Lima fresca mint, Confeti crema); each with its own ground, accent, card tint and tagline.
+- L18 (user): "ahora vamos a arreglar una cosa porque ejemplo en palabras que salen que las pistas estan muy obvias ejemplo shrek salio ogro batman murcielago, una uqe vi bien avengers grupo, revisa todo y que las pistas no esten tan a la cara que te guie pero no tan asi a la palabra que entonces se vuelve facil , cuando lo hagas subelo como actualizacion"; then "nono menos evidente, shrek princesa vez que se puede confundir con otro". 354 hints rewritten as shared vague clues; 349 shared by 2+ words in their category, 5 vague singletons (Fotógrafo, Mago, Escalada, Alemania, Detective).
