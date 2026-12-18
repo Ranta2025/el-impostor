@@ -335,13 +335,25 @@ class _CategoryTile extends StatelessWidget {
     final content = Stack(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(13, 12, 12, 11),
+          padding: const EdgeInsets.fromLTRB(13, 10, 12, 9),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                categoryEmoji(category.icon),
-                style: const TextStyle(fontSize: 34, height: 1.1),
+              Transform.rotate(
+                angle: -0.08,
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: p.accent,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: p.cardInk, width: 1.5),
+                    boxShadow: [hardShadow(p, dy: 2)],
+                  ),
+                  child: Text(
+                    categoryEmoji(category.icon),
+                    style: const TextStyle(fontSize: 24, height: 1.1),
+                  ),
+                ),
               ),
               const Spacer(),
               Padding(
@@ -422,13 +434,25 @@ class _RandomCategoryTile extends StatelessWidget {
       child: Stack(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(13, 12, 12, 11),
+            padding: const EdgeInsets.fromLTRB(13, 10, 12, 9),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  categoryEmoji(CategoryIcon.random),
-                  style: const TextStyle(fontSize: 34, height: 1.1),
+                Transform.rotate(
+                  angle: -0.08,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: p.accent,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: p.cardInk, width: 1.5),
+                      boxShadow: [hardShadow(p, dy: 2)],
+                    ),
+                    child: Text(
+                      categoryEmoji(CategoryIcon.random),
+                      style: const TextStyle(fontSize: 24, height: 1.1),
+                    ),
+                  ),
                 ),
                 const Spacer(),
                 Padding(

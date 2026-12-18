@@ -177,17 +177,20 @@ class _HomeScreenState extends State<HomeScreen> {
                                         width: 34,
                                         height: 34,
                                         decoration: BoxDecoration(
+                                          color: p.accent,
                                           borderRadius: BorderRadius.circular(
                                             11,
                                           ),
-                                          gradient: LinearGradient(
-                                            colors: [p.aurora[0], p.aurora[1]],
+                                          border: Border.all(
+                                            color: p.cardInk,
+                                            width: 2,
                                           ),
+                                          boxShadow: [hardShadow(p, dy: 3)],
                                         ),
                                         child: Icon(
                                           Icons.theater_comedy,
                                           size: 19,
-                                          color: p.card,
+                                          color: p.onAccent,
                                         ),
                                       ),
                                     ),
@@ -195,6 +198,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     Text(
                                       'El Impostor',
                                       style: TextStyle(
+                                        fontFamily: 'Archivo Black',
                                         fontSize: 17,
                                         fontWeight: FontWeight.w900,
                                         letterSpacing: -0.2,
@@ -408,8 +412,9 @@ class _HeroStack extends StatelessWidget {
                 child: Text(
                   text,
                   style: TextStyle(
+                    fontFamily: 'Archivo Black',
                     fontSize: 22,
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w400,
                     color: palette.cardInk,
                   ),
                 ),
@@ -434,15 +439,18 @@ class _HeroStack extends StatelessWidget {
                 height: 60,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
-                  gradient: LinearGradient(
-                    colors: [palette.aurora[0], palette.aurora[1]],
-                  ),
+                  color: palette.aurora[0],
+                  border: Border.all(color: palette.cardInk, width: 2),
                 ),
               ),
             ),
           ),
           Positioned(left: 24, top: 6, child: miniCard('?', -0.07)),
-          Positioned(left: 50, top: 10, child: miniCard('🎭', 0.2)),
+          Positioned(
+            left: 50,
+            top: 10,
+            child: miniCard('!', 0.2, face: palette.aurora[2]),
+          ),
         ],
       ),
     );
@@ -592,7 +600,7 @@ class _ModeTile extends StatelessWidget {
     final p = ImpostorScope.of(context).palette;
     return GlassPanel(
       borderRadius: 22,
-      padding: const EdgeInsets.fromLTRB(14, 12, 12, 10),
+      padding: const EdgeInsets.fromLTRB(14, 10, 12, 8),
       onTap: onTap,
       semanticLabel: 'Modo ${mode.label}',
       child: Stack(
@@ -627,10 +635,22 @@ class _ModeTile extends StatelessWidget {
               ),
             ],
           ),
-          const Positioned(
+          Positioned(
             right: 0,
             top: 0,
-            child: Text('🎭', style: TextStyle(fontSize: 28)),
+            child: Transform.rotate(
+              angle: -0.14,
+              child: Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  color: p.accent,
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(color: p.cardInk, width: 1.5),
+                  boxShadow: [hardShadow(p, dy: 2)],
+                ),
+                child: Text('🎭', style: const TextStyle(fontSize: 20)),
+              ),
+            ),
           ),
         ],
       ),
@@ -654,7 +674,7 @@ class _CategoriesTile extends StatelessWidget {
     final p = ImpostorScope.of(context).palette;
     return GlassPanel(
       borderRadius: 22,
-      padding: const EdgeInsets.fromLTRB(14, 12, 12, 10),
+      padding: const EdgeInsets.fromLTRB(14, 10, 12, 8),
       onTap: onTap,
       semanticLabel: 'Elegir categorías',
       child: Stack(
@@ -688,10 +708,22 @@ class _CategoriesTile extends StatelessWidget {
               ),
             ],
           ),
-          const Positioned(
+          Positioned(
             right: 0,
             top: 0,
-            child: Text('🃏', style: TextStyle(fontSize: 28)),
+            child: Transform.rotate(
+              angle: -0.14,
+              child: Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  color: p.accent,
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(color: p.cardInk, width: 1.5),
+                  boxShadow: [hardShadow(p, dy: 2)],
+                ),
+                child: Text('🃏', style: const TextStyle(fontSize: 20)),
+              ),
+            ),
           ),
         ],
       ),
@@ -719,7 +751,7 @@ class _ImpostorsTile extends StatelessWidget {
     final p = ImpostorScope.of(context).palette;
     return GlassPanel(
       borderRadius: 22,
-      padding: const EdgeInsets.fromLTRB(14, 12, 12, 10),
+      padding: const EdgeInsets.fromLTRB(14, 10, 12, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -784,7 +816,7 @@ class _HintTile extends StatelessWidget {
     final p = ImpostorScope.of(context).palette;
     return GlassPanel(
       borderRadius: 22,
-      padding: const EdgeInsets.fromLTRB(14, 12, 12, 10),
+      padding: const EdgeInsets.fromLTRB(14, 10, 12, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -796,7 +828,7 @@ class _HintTile extends StatelessWidget {
                 child: Text(
                   incognito ? 'No aplica' : (hintsOn ? 'Sí' : 'No'),
                   style: TextStyle(
-                    fontSize: 20,
+                    fontSize: 18,
                     fontWeight: FontWeight.w900,
                     color: p.foreground,
                   ),

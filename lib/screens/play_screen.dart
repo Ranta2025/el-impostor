@@ -505,8 +505,8 @@ class _PlayScreenState extends State<PlayScreen>
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
           color: p.foreground.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(99),
-          border: Border.all(color: p.edge),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: p.edge, width: 1.5),
         ),
         child: Text(
           'RONDA ${_round.number} DE ${_game.settings.rounds}',
@@ -650,7 +650,7 @@ class _PlayScreenState extends State<PlayScreen>
               padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
                 color: _pressing ? p.card : p.glass,
-                borderRadius: BorderRadius.circular(99),
+                borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                   color: _pressing ? p.accent : p.edge,
                   width: _pressing ? 2 : 1,
@@ -663,7 +663,8 @@ class _PlayScreenState extends State<PlayScreen>
                     height: 40,
                     decoration: BoxDecoration(
                       color: p.accent,
-                      shape: BoxShape.circle,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: p.cardInk, width: 1.5),
                     ),
                     child: Icon(
                       Icons.keyboard_double_arrow_up,
@@ -1403,17 +1404,8 @@ class _FaceDownCard extends StatelessWidget {
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        gradient: SweepGradient(
-          colors: [...p.aurora, p.aurora.first],
-          transform: const GradientRotation(0.65),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: p.background.withValues(alpha: p.isLight ? 0.18 : 0.45),
-            blurRadius: 22,
-            offset: const Offset(0, 12),
-          ),
-        ],
+        color: p.cardInk,
+        boxShadow: [hardShadow(p, dy: 8)],
       ),
       child: Container(
         padding: const EdgeInsets.all(8),
@@ -1424,10 +1416,10 @@ class _FaceDownCard extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(15),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [p.aurora[0], p.aurora[1], p.aurora[2]],
+            color: p.aurora[0],
+            border: Border.all(
+              color: p.cardInk.withValues(alpha: 0.35),
+              width: 2,
             ),
           ),
           child: Center(
@@ -1437,13 +1429,8 @@ class _FaceDownCard extends StatelessWidget {
               decoration: BoxDecoration(
                 color: p.card,
                 shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: p.background.withValues(alpha: 0.3),
-                    blurRadius: 14,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
+                border: Border.all(color: p.cardInk, width: 3),
+                boxShadow: [hardShadow(p, dy: 4)],
               ),
               child: Center(
                 child: SuspectAvatar(
@@ -1706,7 +1693,7 @@ class _RingPainter extends CustomPainter {
     canvas.drawCircle(center, radius, Paint()..color = fill);
     final stroke = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 10
+      ..strokeWidth = 12
       ..strokeCap = StrokeCap.round;
     canvas.drawCircle(center, radius, stroke..color = track);
     if (fraction > 0) {
@@ -1832,18 +1819,8 @@ class _ImpostorBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: p.card,
         shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: p.accent.withValues(alpha: 0.45),
-            blurRadius: 0,
-            spreadRadius: 5,
-          ),
-          BoxShadow(
-            color: p.background.withValues(alpha: 0.35),
-            blurRadius: 18,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        border: Border.all(color: p.cardInk, width: 3),
+        boxShadow: [hardShadow(p, dy: 5)],
       ),
       child: Center(
         child: SuspectAvatar(
@@ -1880,14 +1857,16 @@ class _ChoiceButton extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: primary ? p.accent : p.card,
-            borderRadius: BorderRadius.circular(99),
-            border: Border.all(color: primary ? p.accent : p.edge, width: 2),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: p.cardInk, width: 2),
+            boxShadow: primary ? [hardShadow(p, dy: 3)] : null,
           ),
           child: Text(
             label,
             style: TextStyle(
+              fontFamily: 'Archivo',
               fontSize: 16,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w800,
               color: primary ? p.onAccent : p.cardInk,
             ),
           ),

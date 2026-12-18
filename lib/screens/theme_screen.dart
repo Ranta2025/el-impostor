@@ -153,9 +153,8 @@ class _ThemePreview extends StatelessWidget {
                     height: 52,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(11),
-                      gradient: LinearGradient(
-                        colors: [p.aurora[0], p.aurora[1]],
-                      ),
+                      color: p.aurora[0],
+                      border: Border.all(color: p.cardInk, width: 2),
                     ),
                   ),
                 ),
@@ -190,8 +189,12 @@ class _ThemePreview extends StatelessWidget {
                       height: 52,
                       child: Center(
                         child: Text(
-                          '🎭',
-                          style: TextStyle(fontSize: 20, color: p.cardInk),
+                          '!',
+                          style: TextStyle(
+                            fontFamily: 'Archivo Black',
+                            fontSize: 22,
+                            color: p.cardInk,
+                          ),
                         ),
                       ),
                     ),
@@ -303,12 +306,7 @@ class _ThemeTile extends StatelessWidget {
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          p.aurora[0].withValues(alpha: 0.85),
-                          p.aurora[0].withValues(alpha: 0),
-                        ],
-                      ),
+                      color: p.aurora[0].withValues(alpha: 0.5),
                     ),
                   ),
                 ),
@@ -320,12 +318,7 @@ class _ThemeTile extends StatelessWidget {
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          p.aurora[2].withValues(alpha: 0.7),
-                          p.aurora[2].withValues(alpha: 0),
-                        ],
-                      ),
+                      color: p.aurora[2].withValues(alpha: 0.4),
                     ),
                   ),
                 ),
@@ -364,9 +357,8 @@ class _ThemeTile extends StatelessWidget {
                             padding: const EdgeInsets.all(2),
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(8),
-                              gradient: SweepGradient(
-                                colors: [...p.aurora, p.aurora.first],
-                              ),
+                              color: p.aurora[1],
+                              border: Border.all(color: p.cardInk, width: 2),
                             ),
                             child: DecoratedBox(
                               decoration: BoxDecoration(
@@ -392,7 +384,11 @@ class _ThemeTile extends StatelessWidget {
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
                                 color: p.accent,
-                                borderRadius: BorderRadius.circular(99),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: p.cardInk,
+                                  width: 1.5,
+                                ),
                               ),
                               child: Text(
                                 'Jugar',

@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -47,20 +46,30 @@ String categoryEmoji(CategoryIcon icon) {
 }
 
 TextStyle kickerStyle(ImpostorPalette p, {Color? color}) => TextStyle(
-  fontSize: 10,
+  fontFamily: 'Archivo',
+  fontSize: 11,
   fontWeight: FontWeight.w800,
-  letterSpacing: 1.4,
+  letterSpacing: 2.0,
   color: color ?? p.soft,
 );
 
 TextStyle titleStyle(ImpostorPalette p, {double size = 32, Color? color}) =>
     TextStyle(
+      fontFamily: 'Archivo Black',
       fontSize: size,
-      fontWeight: FontWeight.w900,
-      letterSpacing: size * -0.035,
+      fontWeight: FontWeight.w400,
+      letterSpacing: size * -0.01,
       height: 0.98,
       color: color ?? p.foreground,
     );
+
+/// Hard offset shadow shared by solid panels and buttons (S17): printed,
+/// not blurred glass.
+BoxShadow hardShadow(ImpostorPalette p, {double dy = 4}) => BoxShadow(
+  color: const Color(0xFF000000).withValues(alpha: p.isLight ? 0.16 : 0.5),
+  blurRadius: 0,
+  offset: Offset(0, dy),
+);
 
 class GlassPanel extends StatelessWidget {
   const GlassPanel({
@@ -84,17 +93,15 @@ class GlassPanel extends StatelessWidget {
     final radius = BorderRadius.circular(borderRadius);
     Widget panel = ClipRRect(
       borderRadius: radius,
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: p.glass,
-            borderRadius: radius,
-            border: Border.all(color: p.edge),
-          ),
-          child: child,
+      child: Container(
+        padding: padding,
+        decoration: BoxDecoration(
+          color: p.glass,
+          borderRadius: radius,
+          border: Border.all(color: p.edge, width: 1.5),
+          boxShadow: [hardShadow(p)],
         ),
+        child: child,
       ),
     );
     if (onTap != null) {
@@ -114,8 +121,9 @@ class GlassPanel extends StatelessWidget {
   }
 }
 
-/// Holographic card frame: a sweep-gradient border from the theme's aurora
-/// wrapped around a flat card face (S3).
+/// Playing-card frame (S17): a thick printed border around a flat face.
+/// Light faces get an ink border; dark faces (the impostor card) get the
+/// theme accent so the edge still reads on the dark ground.
 class HoloFrame extends StatelessWidget {
   const HoloFrame({
     super.key,
@@ -139,7 +147,7 @@ class HoloFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
-    final colors = [...p.aurora, p.aurora.first];
+    final borderColor = faceColor != null ? p.accent : p.cardInk;
     final outerRadius = BorderRadius.circular(borderRadius);
     final innerRadius = BorderRadius.circular(
       math.max(0, borderRadius - borderWidth),
@@ -148,23 +156,15 @@ class HoloFrame extends StatelessWidget {
       padding: EdgeInsets.all(borderWidth),
       decoration: BoxDecoration(
         borderRadius: outerRadius,
-        gradient: SweepGradient(
-          colors: colors,
-          transform: const GradientRotation(0.65),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: p.background.withValues(alpha: p.isLight ? 0.18 : 0.42),
-            blurRadius: 18,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        color: borderColor,
+        boxShadow: [hardShadow(p, dy: 6)],
       ),
       child: Container(
         padding: padding,
         decoration: BoxDecoration(
           color: faceColor ?? p.card,
           borderRadius: innerRadius,
+          border: Border.all(color: borderColor.withValues(alpha: 0.20)),
         ),
         child: child,
       ),
@@ -217,17 +217,11 @@ class PillButton extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 22),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(99),
-        border: ghost ? Border.all(color: p.edge) : null,
-        boxShadow: ghost || !enabled
-            ? null
-            : [
-                BoxShadow(
-                  color: p.background.withValues(alpha: 0.35),
-                  blurRadius: 18,
-                  offset: const Offset(0, 10),
-                ),
-              ],
+        borderRadius: BorderRadius.circular(18),
+        border: ghost
+            ? Border.all(color: p.edge, width: 1.5)
+            : Border.all(color: p.cardInk, width: 2),
+        boxShadow: ghost || !enabled ? null : [hardShadow(p)],
       ),
       child: Row(
         mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
@@ -240,9 +234,10 @@ class PillButton extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
+                fontFamily: 'Archivo',
                 fontSize: 16,
-                fontWeight: FontWeight.w900,
-                letterSpacing: -0.3,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.2,
                 color: foreground,
               ),
             ),
@@ -255,6 +250,7 @@ class PillButton extends StatelessWidget {
               decoration: BoxDecoration(
                 color: foreground,
                 shape: BoxShape.circle,
+                border: Border.all(color: p.cardInk, width: 1.5),
               ),
               child: Icon(Icons.arrow_forward, size: 17, color: background),
             ),
@@ -304,8 +300,9 @@ class GlassIconButton extends StatelessWidget {
             height: 44,
             decoration: BoxDecoration(
               color: p.glass,
-              shape: BoxShape.circle,
-              border: Border.all(color: p.edge),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: p.edge, width: 1.5),
+              boxShadow: [hardShadow(p, dy: 3)],
             ),
             child: Center(child: icon),
           ),
@@ -334,15 +331,16 @@ class ToggleSwitch extends StatelessWidget {
     final track = value ? p.accent : p.foreground.withValues(alpha: 0.22);
     final knob = value ? p.onAccent : p.card;
     final control = SizedBox(
-      width: 52,
+      width: 56,
       height: 44,
       child: Center(
         child: Container(
-          width: 48,
-          height: 28,
+          width: 50,
+          height: 30,
           decoration: BoxDecoration(
             color: track,
-            borderRadius: BorderRadius.circular(99),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: p.cardInk, width: 2),
           ),
           child: Align(
             alignment: value ? Alignment.centerRight : Alignment.centerLeft,
@@ -350,7 +348,11 @@ class ToggleSwitch extends StatelessWidget {
               margin: const EdgeInsets.symmetric(horizontal: 3),
               width: 22,
               height: 22,
-              decoration: BoxDecoration(color: knob, shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: knob,
+                borderRadius: BorderRadius.circular(7),
+                border: Border.all(color: p.cardInk, width: 1.5),
+              ),
             ),
           ),
         ),

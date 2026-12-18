@@ -20,6 +20,7 @@ ThemeData buildImpostorTheme(ImpostorPalette p) {
       );
   return ThemeData(
     useMaterial3: true,
+    fontFamily: 'Archivo',
     brightness: brightness,
     colorScheme: scheme,
     scaffoldBackgroundColor: p.background,

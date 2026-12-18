@@ -3,8 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/palettes.dart';
 import 'scope.dart';
 
-/// Aurora glow backdrop painted from the active palette's tokens (S3, S4).
-/// Drifting only runs when the animations preference is on (S9).
+/// Nocturne poster backdrop (S17): flat ink ground, a halftone dot grid and
+/// two printed corner marks. The dot grid drifts only when the animations
+/// preference is on (S9). The class name is kept from the aurora version.
 class AuroraBackground extends StatefulWidget {
   const AuroraBackground({super.key, required this.child});
 
@@ -45,11 +46,11 @@ class _AuroraBackgroundState extends State<AuroraBackground>
     final palette = ImpostorScope.of(context).palette;
     final controller = _controller;
     if (controller == null) {
-      return _AuroraStack(palette: palette, progress: 0, child: widget.child);
+      return _PosterStack(palette: palette, progress: 0, child: widget.child);
     }
     return AnimatedBuilder(
       animation: controller,
-      builder: (context, _) => _AuroraStack(
+      builder: (context, _) => _PosterStack(
         palette: palette,
         progress: controller.value,
         child: widget.child,
@@ -58,8 +59,8 @@ class _AuroraBackgroundState extends State<AuroraBackground>
   }
 }
 
-class _AuroraStack extends StatelessWidget {
-  const _AuroraStack({
+class _PosterStack extends StatelessWidget {
+  const _PosterStack({
     required this.palette,
     required this.progress,
     required this.child,
@@ -76,7 +77,7 @@ class _AuroraStack extends StatelessWidget {
       children: [
         Positioned.fill(
           child: RepaintBoundary(
-            child: CustomPaint(painter: _AuroraPainter(palette, progress)),
+            child: CustomPaint(painter: _PosterPainter(palette, progress)),
           ),
         ),
         child,
@@ -85,8 +86,8 @@ class _AuroraStack extends StatelessWidget {
   }
 }
 
-class _AuroraPainter extends CustomPainter {
-  _AuroraPainter(this.palette, this.progress);
+class _PosterPainter extends CustomPainter {
+  _PosterPainter(this.palette, this.progress);
 
   final ImpostorPalette palette;
   final double progress;
@@ -95,34 +96,52 @@ class _AuroraPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = palette.background);
 
-    final maxSide = size.width > size.height ? size.width : size.height;
-    final lightScale = palette.isLight ? 0.45 : 1.0;
-    final glows = <(Offset, double, Color, double, double)>[
-      (const Offset(0.06, 0.04), 0.62, palette.aurora[1], 0.55, 0.03),
-      (const Offset(0.96, 0.22), 0.72, palette.aurora[3], 0.42, -0.04),
-      (const Offset(0.20, 0.55), 0.80, palette.aurora[0], 0.60, 0.05),
-      (const Offset(0.92, 0.78), 0.70, palette.aurora[2], 0.38, -0.03),
-      (const Offset(0.10, 0.98), 0.70, palette.aurora[1], 0.40, 0.04),
-    ];
-
-    for (final (anchor, extent, color, alpha, drift) in glows) {
-      final center = Offset(
-        (anchor.dx + drift * progress) * size.width,
-        (anchor.dy + drift * 0.5 * progress) * size.height,
+    // Halftone dot grid, drifting one cell across the loop.
+    const spacing = 26.0;
+    final offset = progress * spacing;
+    final dotPaint = Paint()
+      ..color = palette.foreground.withValues(
+        alpha: palette.isLight ? 0.10 : 0.07,
       );
-      final radius = maxSide * extent;
-      final effectiveAlpha = (alpha * lightScale).clamp(0.0, 1.0);
-      final shader = RadialGradient(
-        colors: [
-          color.withValues(alpha: effectiveAlpha),
-          color.withValues(alpha: 0),
-        ],
-      ).createShader(Rect.fromCircle(center: center, radius: radius));
-      canvas.drawCircle(center, radius, Paint()..shader = shader);
+    for (var y = -spacing + offset; y < size.height + spacing; y += spacing) {
+      for (var x = -spacing + offset; x < size.width + spacing; x += spacing) {
+        canvas.drawCircle(Offset(x, y), 1.6, dotPaint);
+      }
     }
+
+    // Printed hazard stripes in the top-right corner.
+    canvas.save();
+    canvas.translate(size.width - 8, -14);
+    canvas.rotate(-0.62);
+    final stripePaint = Paint()
+      ..color = palette.aurora[0].withValues(
+        alpha: palette.isLight ? 0.30 : 0.22,
+      );
+    for (var i = 0; i < 5; i++) {
+      canvas.drawRect(Rect.fromLTWH(i * 46.0, 0, 22, 170), stripePaint);
+    }
+    canvas.restore();
+
+    // Outlined ring bottom-left, like a sticker half off the poster.
+    final ringCenter = Offset(26, size.height - 30);
+    canvas.drawCircle(
+      ringCenter,
+      86,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = palette.aurora[2].withValues(
+          alpha: palette.isLight ? 0.35 : 0.22,
+        ),
+    );
+    canvas.drawCircle(
+      ringCenter,
+      5,
+      Paint()..color = palette.accent.withValues(alpha: 0.55),
+    );
   }
 
   @override
-  bool shouldRepaint(_AuroraPainter oldDelegate) =>
+  bool shouldRepaint(_PosterPainter oldDelegate) =>
       oldDelegate.palette.id != palette.id || oldDelegate.progress != progress;
 }

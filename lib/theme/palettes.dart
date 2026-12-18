@@ -3,6 +3,8 @@ import 'dart:ui' show Color;
 
 /// One complete colour theme. Every screen reads only these tokens, so a
 /// theme swap repaints the whole app (S4).
+/// The nocturne redesign (S17) makes every theme a dark poster palette:
+/// near-black tinted ground, bone cards, one hot accent.
 class ImpostorPalette {
   const ImpostorPalette({
     required this.id,
@@ -13,7 +15,7 @@ class ImpostorPalette {
     required this.foreground,
     required this.accent,
     required this.onAccent,
-    this.card = const Color(0xFFFFFFFF),
+    this.card = const Color(0xFFF4EFE4),
     required this.cardInk,
     required this.danger,
   });
@@ -22,7 +24,7 @@ class ImpostorPalette {
   final String name;
   final String tagline;
 
-  /// Four aurora glow colours painted behind every screen.
+  /// Four poster colours used for stickers, stripes and the icon.
   final List<Color> aurora;
   final Color background;
   final Color foreground;
@@ -36,27 +38,31 @@ class ImpostorPalette {
 
   bool get isLight => background.computeLuminance() > 0.5;
 
-  Color get soft => foreground.withValues(alpha: 0.86);
-  Color get dim => foreground.withValues(alpha: 0.72);
-  Color get glass => foreground.withValues(alpha: isLight ? 0.08 : 0.14);
-  Color get edge => foreground.withValues(alpha: isLight ? 0.22 : 0.32);
+  Color get soft => foreground.withValues(alpha: 0.88);
+  Color get dim => foreground.withValues(alpha: 0.70);
+
+  /// Solid panel surface (no longer glass): the ground lifted toward the
+  /// foreground so panels read as printed sheets on the dark ground.
+  Color get glass => Color.lerp(background, foreground, isLight ? 0.06 : 0.11)!;
+
+  Color get edge => foreground.withValues(alpha: isLight ? 0.45 : 0.38);
 
   static const aurora_ = ImpostorPalette(
     id: 'aurora',
     name: 'Aurora',
     tagline: 'Violeta y rosa',
     aurora: [
-      Color(0xFF7B2FF7),
-      Color(0xFFFF3D8B),
-      Color(0xFFFFB23F),
-      Color(0xFF2BD9FE),
+      Color(0xFF7C5CFF),
+      Color(0xFFFF4D7A),
+      Color(0xFFC6FF3E),
+      Color(0xFF35D6FF),
     ],
-    background: Color(0xFF1A0938),
-    foreground: Color(0xFFFFFFFF),
-    accent: Color(0xFFFFE14D),
-    onAccent: Color(0xFF2A0B4A),
-    cardInk: Color(0xFF2A0B4A),
-    danger: Color(0xFFFF3D8B),
+    background: Color(0xFF0D0A14),
+    foreground: Color(0xFFF5F1E8),
+    accent: Color(0xFFC6FF3E),
+    onAccent: Color(0xFF141604),
+    cardInk: Color(0xFF141018),
+    danger: Color(0xFFFF4D7A),
   );
 
   static const chicle = ImpostorPalette(
@@ -65,16 +71,16 @@ class ImpostorPalette {
     tagline: 'Pastel suave',
     aurora: [
       Color(0xFFFF7AC6),
-      Color(0xFFB57BFF),
-      Color(0xFF7FE7FF),
+      Color(0xFF9B6BFF),
+      Color(0xFF6FE3FF),
       Color(0xFFFFD36E),
     ],
-    background: Color(0xFF3A1250),
-    foreground: Color(0xFFFFFFFF),
-    accent: Color(0xFFFFFFFF),
-    onAccent: Color(0xFF3A1250),
-    cardInk: Color(0xFF3A1250),
-    danger: Color(0xFFFF7AC6),
+    background: Color(0xFF160A24),
+    foreground: Color(0xFFFBEFF6),
+    accent: Color(0xFFFF7AC6),
+    onAccent: Color(0xFF2B0A1E),
+    cardInk: Color(0xFF24101E),
+    danger: Color(0xFFFF4D7A),
   );
 
   static const lima = ImpostorPalette(
@@ -84,15 +90,15 @@ class ImpostorPalette {
     aurora: [
       Color(0xFF00A38A),
       Color(0xFF2FE0A8),
-      Color(0xFFC6FF4D),
-      Color(0xFF2F80FF),
+      Color(0xFFB8FF3C),
+      Color(0xFF35D6FF),
     ],
-    background: Color(0xFF05233A),
-    foreground: Color(0xFFFFFFFF),
-    accent: Color(0xFFC6FF4D),
-    onAccent: Color(0xFF05233A),
-    cardInk: Color(0xFF05233A),
-    danger: Color(0xFFFF5CB8),
+    background: Color(0xFF07130E),
+    foreground: Color(0xFFEEF7EA),
+    accent: Color(0xFFB8FF3C),
+    onAccent: Color(0xFF101E05),
+    cardInk: Color(0xFF0B1A10),
+    danger: Color(0xFFFF5C8A),
   );
 
   static const sunset = ImpostorPalette(
@@ -103,13 +109,13 @@ class ImpostorPalette {
       Color(0xFFFF5E3A),
       Color(0xFFFF2A68),
       Color(0xFFFFB347),
-      Color(0xFF8E44FF),
+      Color(0xFF9B6BFF),
     ],
-    background: Color(0xFF360A1D),
-    foreground: Color(0xFFFFFFFF),
-    accent: Color(0xFFFFF0A6),
-    onAccent: Color(0xFF3A0A1E),
-    cardInk: Color(0xFF3A0A1E),
+    background: Color(0xFF170812),
+    foreground: Color(0xFFFBEFE6),
+    accent: Color(0xFFFF7A3D),
+    onAccent: Color(0xFF26100A),
+    cardInk: Color(0xFF1E0E14),
     danger: Color(0xFFFF2A68),
   );
 
@@ -118,16 +124,16 @@ class ImpostorPalette {
     name: 'Noche',
     tagline: 'Oscuro y neón',
     aurora: [
-      Color(0xFF2B1B7A),
-      Color(0xFF5B2EE5),
-      Color(0xFF00C2FF),
+      Color(0xFF3D2B99),
+      Color(0xFF7C5CFF),
+      Color(0xFF3EE6FF),
       Color(0xFFFF4FD8),
     ],
-    background: Color(0xFF090624),
-    foreground: Color(0xFFFFFFFF),
-    accent: Color(0xFFB6FF3B),
-    onAccent: Color(0xFF0A0726),
-    cardInk: Color(0xFF0A0726),
+    background: Color(0xFF05060F),
+    foreground: Color(0xFFEDEFFF),
+    accent: Color(0xFF3EE6FF),
+    onAccent: Color(0xFF04222B),
+    cardInk: Color(0xFF0A0C1E),
     danger: Color(0xFFFF4FD8),
   );
 
@@ -137,21 +143,21 @@ class ImpostorPalette {
     name: 'Medianoche',
     tagline: 'Neón arcade',
     aurora: [
-      Color(0xFF5B2BFF),
+      Color(0xFF7C5CFF),
       Color(0xFFFF3D9A),
       Color(0xFFD4FF3A),
       Color(0xFF4FE3FF),
     ],
-    background: Color(0xFF07040E),
+    background: Color(0xFF07050D),
     foreground: Color(0xFFF6F2FF),
     accent: Color(0xFFD4FF3A),
-    onAccent: Color(0xFF0A0614),
-    card: Color(0xFFF7F1FF),
-    cardInk: Color(0xFF1A1426),
+    onAccent: Color(0xFF141A05),
+    card: Color(0xFFF2EDFF),
+    cardInk: Color(0xFF171221),
     danger: Color(0xFFFF3D9A),
   );
 
-  /// Direction B: Confeti diurno (the only light theme).
+  /// Direction B: Confeti diurno (the only light theme, kept as paper zine).
   static const confeti = ImpostorPalette(
     id: 'confeti',
     name: 'Confeti',
@@ -159,15 +165,15 @@ class ImpostorPalette {
     aurora: [
       Color(0xFFFFC800),
       Color(0xFFFF5A36),
-      Color(0xFF3DD9A0),
+      Color(0xFF2FBF71),
       Color(0xFF2F5BFF),
     ],
-    background: Color(0xFFFFF4E4),
-    foreground: Color(0xFF16120E),
+    background: Color(0xFFF3E9D2),
+    foreground: Color(0xFF171310),
     accent: Color(0xFFD9381A),
     onAccent: Color(0xFFFFFFFF),
-    card: Color(0xFFFFFFFF),
-    cardInk: Color(0xFF16120E),
+    card: Color(0xFFFFFDF6),
+    cardInk: Color(0xFF171310),
     danger: Color(0xFF2F5BFF),
   );
 
@@ -182,12 +188,12 @@ class ImpostorPalette {
       Color(0xFFF2B84B),
       Color(0xFF9FD8C4),
     ],
-    background: Color(0xFF072521),
+    background: Color(0xFF071A16),
     foreground: Color(0xFFF1F7F3),
     accent: Color(0xFFF2B84B),
     onAccent: Color(0xFF2A1A00),
-    card: Color(0xFFFFF6E3),
-    cardInk: Color(0xFF1C1712),
+    card: Color(0xFFF6EDDA),
+    cardInk: Color(0xFF171310),
     danger: Color(0xFFFF6B57),
   );
 
