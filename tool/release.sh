@@ -25,9 +25,10 @@ if gh release view "v$name" --repo "$repo" >/dev/null 2>&1; then
 fi
 # The app only compares versionCode (+N): it must be larger than the last
 # published one or nobody will be offered the update.
+# Before the first release the API answers 404 with a JSON body on stdout.
 prev_url=$(gh api "repos/$repo/releases/latest" \
   --jq '.assets[]? | select(.name=="update.json") | .browser_download_url' 2>/dev/null || true)
-if [[ -n "$prev_url" ]]; then
+if [[ "$prev_url" =~ ^https:// ]]; then
   prev_code=$(curl -fsSL "$prev_url" | python3 -c 'import json,sys; print(json.load(sys.stdin)["versionCode"])')
   if (( code <= prev_code )); then
     echo "versionCode $code must be greater than the published $prev_code." >&2
