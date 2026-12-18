@@ -157,24 +157,24 @@ class ImpostorPalette {
     danger: Color(0xFFFF3D9A),
   );
 
-  /// Direction B: Confeti diurno (the only light theme, kept as paper zine).
+  /// Direction B: Confeti de noche (dark since the S17 redesign, L14).
   static const confeti = ImpostorPalette(
     id: 'confeti',
     name: 'Confeti',
-    tagline: 'Claro y alegre',
+    tagline: 'Noche de confeti',
     aurora: [
       Color(0xFFFFC800),
       Color(0xFFFF5A36),
-      Color(0xFF2FBF71),
-      Color(0xFF2F5BFF),
+      Color(0xFF2FE0A8),
+      Color(0xFF4D7CFF),
     ],
-    background: Color(0xFFF3E9D2),
-    foreground: Color(0xFF171310),
-    accent: Color(0xFFD9381A),
-    onAccent: Color(0xFFFFFFFF),
-    card: Color(0xFFFFFDF6),
-    cardInk: Color(0xFF171310),
-    danger: Color(0xFF2F5BFF),
+    background: Color(0xFF140B1E),
+    foreground: Color(0xFFFFF6E8),
+    accent: Color(0xFFFFC800),
+    onAccent: Color(0xFF241A00),
+    card: Color(0xFFFFF3D6),
+    cardInk: Color(0xFF1D1226),
+    danger: Color(0xFFFF5A36),
   );
 
   /// Direction C: Mazo de cartas.

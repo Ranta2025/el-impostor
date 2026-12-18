@@ -1413,33 +1413,49 @@ class _FaceDownCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(21),
           color: p.aurora[0],
         ),
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(15),
-            color: p.aurora[0],
-            border: Border.all(
-              color: p.cardInk.withValues(alpha: 0.35),
-              width: 2,
-            ),
-          ),
-          child: Center(
-            child: Container(
-              width: 120,
-              height: 120,
-              decoration: BoxDecoration(
-                color: p.card,
-                shape: BoxShape.circle,
-                border: Border.all(color: p.cardInk, width: 3),
-                boxShadow: [hardShadow(p, dy: 4)],
-              ),
-              child: Center(
-                child: SuspectAvatar(
-                  suspect: player.suspect,
-                  expression: Expression.closed,
-                  size: 94,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(15),
+          child: Stack(
+            children: [
+              Positioned(
+                right: -46,
+                top: -30,
+                child: Transform.rotate(
+                  angle: -0.6,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < 3; i++)
+                        Container(
+                          width: 14,
+                          height: 190,
+                          margin: const EdgeInsets.only(right: 16),
+                          color: p.card.withValues(alpha: 0.16),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
+              Center(
+                child: Container(
+                  width: 120,
+                  height: 120,
+                  decoration: BoxDecoration(
+                    color: p.card,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: p.cardInk, width: 3),
+                    boxShadow: [hardShadow(p, dy: 4)],
+                  ),
+                  child: Center(
+                    child: SuspectAvatar(
+                      suspect: player.suspect,
+                      expression: Expression.closed,
+                      size: 94,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1904,20 +1920,26 @@ class _Podium extends StatelessWidget {
     int rankOf(int score) => 1 + entries.where((e) => e.score > score).length;
     const displayOrder = [1, 0, 2];
 
+    final shown = [
+      for (final slot in displayOrder)
+        if (slot < top.length) top[slot],
+    ];
+    Widget tileFor(int slot) => _PodiumTile(
+      rank: rankOf(top[slot].score),
+      player: players[top[slot].index],
+      score: top[slot].score,
+      wonRound: winners.contains(top[slot].index),
+      palette: p,
+    );
+    if (shown.length == 1) {
+      final only = displayOrder.firstWhere((slot) => slot < top.length);
+      return Center(child: SizedBox(width: 150, child: tileFor(only)));
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         for (final slot in displayOrder)
-          if (slot < top.length)
-            Expanded(
-              child: _PodiumTile(
-                rank: rankOf(top[slot].score),
-                player: players[top[slot].index],
-                score: top[slot].score,
-                wonRound: winners.contains(top[slot].index),
-                palette: p,
-              ),
-            ),
+          if (slot < top.length) Expanded(child: tileFor(slot)),
       ],
     );
   }

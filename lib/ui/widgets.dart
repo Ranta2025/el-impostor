@@ -231,11 +231,11 @@ class PillButton extends StatelessWidget {
             child: Text(
               label,
               textAlign: TextAlign.center,
-              maxLines: 2,
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontFamily: 'Archivo',
-                fontSize: 16,
+                fontSize: 15,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.2,
                 color: foreground,
@@ -266,7 +266,7 @@ class PillButton extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: enabled ? onPressed : null,
-        child: Opacity(opacity: enabled ? 1 : 0.42, child: content),
+        child: Opacity(opacity: enabled ? 1 : 0.65, child: content),
       ),
     );
   }

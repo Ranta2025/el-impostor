@@ -615,8 +615,8 @@ class _ModeTile extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
                   letterSpacing: -0.4,
                   color: p.foreground,
                 ),
@@ -641,14 +641,14 @@ class _ModeTile extends StatelessWidget {
             child: Transform.rotate(
               angle: -0.14,
               child: Container(
-                padding: const EdgeInsets.all(5),
+                padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
                   color: p.accent,
                   borderRadius: BorderRadius.circular(11),
                   border: Border.all(color: p.cardInk, width: 1.5),
                   boxShadow: [hardShadow(p, dy: 2)],
                 ),
-                child: Text('🎭', style: const TextStyle(fontSize: 20)),
+                child: Text('🎭', style: const TextStyle(fontSize: 17)),
               ),
             ),
           ),
@@ -689,8 +689,8 @@ class _CategoriesTile extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
                   letterSpacing: -0.4,
                   color: p.foreground,
                 ),
@@ -714,14 +714,14 @@ class _CategoriesTile extends StatelessWidget {
             child: Transform.rotate(
               angle: -0.14,
               child: Container(
-                padding: const EdgeInsets.all(5),
+                padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
                   color: p.accent,
                   borderRadius: BorderRadius.circular(11),
                   border: Border.all(color: p.cardInk, width: 1.5),
                   boxShadow: [hardShadow(p, dy: 2)],
                 ),
-                child: Text('🃏', style: const TextStyle(fontSize: 20)),
+                child: Text('🃏', style: const TextStyle(fontSize: 17)),
               ),
             ),
           ),
