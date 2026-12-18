@@ -50,6 +50,11 @@ print(json.dumps({
     "notes": os.environ["NOTES"],
 }, ensure_ascii=False, indent=2))
 PY
-gh release create "v$name" dist/el-impostor.apk dist/update.json \
-  --repo "$repo" --title "El Impostor $name" --notes "$notes"
+# Create the release first and upload the small manifest before the APK: a
+# single create-with-assets upload drops the whole release if the slow APK
+# upload times out, while this way a retry only repeats
+# `gh release upload "v$name" dist/el-impostor.apk --repo "$repo"`.
+gh release create "v$name" --repo "$repo" --title "El Impostor $name" --notes "$notes"
+gh release upload "v$name" dist/update.json --repo "$repo"
+gh release upload "v$name" dist/el-impostor.apk --repo "$repo"
 echo "Published v$name ($code) sha256=$sha"
