@@ -42,6 +42,8 @@ Status: T1–T9 done; T10–T14 pending (L8).
 
 - **S21 — Update check survives slow links.** "porque le daba en buscar actualizacion y no encontraba" → the message was "No se pudo buscar / tardó demasiado" (L21). "Buscar actualizaciones" retries transient failures by itself (connection errors, timeouts, dropped responses, HTTP 5xx and 429) up to 3 attempts with a short pause, and gives each attempt 30 s instead of 15 s; the existing Spanish error messages are shown only after the last attempt fails. A 404 still means no published version and is not retried; an invalid manifest is not retried.
 
+- **S22 — Visible loading while checking.** "cuando toque el boton de buscar actualizacion se queda ahi hasta que sale la respuesta y no sabes si esta haciendo algo, que salga algo como cargando" — while "Buscar actualizaciones" waits for GitHub, the panel shows "Buscando actualizaciones…" with an animated progress bar and the button reads "Buscando…" (disabled); both disappear when the answer or the error arrives.
+
 ## Tasks
 
 - T1 | S1,S2 | inline | scaffold Flutter Android project, analysis and test setup | c6bc49d ✅
@@ -69,6 +71,7 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T23 | S20 | inline | feedback panel opening prefilled GitHub issues | 7566cc2 ✅ (84 tests, analyze clean)
 - T24 | S19,S20 | inline | publish 0.1.3+4 | a9aec9b ✅ (v0.1.3, APK 50.8 MB, sha256 16358835…182087); release order fixed a2cb789, d633bcf
 - T25 | S21 | worker | resilient update check (retries + longer timeout) | pending
+- T26 | S22 | inline | loading state for the update check | b9ba9d1 ✅ (theme_screen 10/10, analyze clean)
 
 ## Log
 
@@ -93,3 +96,4 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - L19 (user): "vamos a arreglarle unas cosas en el tema de las descargas de github la conexion en cuba es relativamente lenta queria hacerle como hice en otro proyecto que descargue por tramos asi si falla no empieza de cero y tambien incluirle a la app un apartado donde cualquiera pueda sugerir mejoras y notificar bugs y se guardan como issues en el repo". Decision: Range-resumable `.part` + SHA-256; feedback opens a prefilled GitHub new-issue URL (no token in the app; GitHub account required).
 - L20 (user): "en el telefono tenia la 0.1.1 y estaban publicados la 0.1.2 y la 0.1.3 y se mareaba y no encontraba mira a ver si eso influye". Evidence: several releases do not matter (app reads only releases/latest/download/update.json, verified redirect to v0.1.3, and compares versionCode). Cause: release.sh published update.json before the 14-17 min APK upload, so latest pointed to a missing APK (404). Fix: draft release, APK first, manifest, then publish.
 - L21 (user): "porque le daba en buscar actualizacion y no encontraba"; asked which message: "No se pudo buscar / tardó demasiado". Cause: fetchLatest has a 15 s budget for 3 TLS hops (github.com → github.com/download → release-assets.githubusercontent.com) and no retry.
+- L22 (user): "tambien incluye ya en el arreglo que cuando toque el boton de buscar actualizacion se queda ahi hasta que sale la respuesta y no sabes si esta haciendo algo, que salga algo como cargando".
