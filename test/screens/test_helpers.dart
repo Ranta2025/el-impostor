@@ -55,8 +55,12 @@ Future<StartedGame> startGame(
   int seed = 13,
   int impostors = 1,
   GameMode mode = GameMode.classic,
+  bool mrWhite = false,
+  bool bufon = false,
 }) async {
   final prefs = await testPrefs();
+  if (mrWhite) await prefs.setMrWhite(true);
+  if (bufon) await prefs.setBufon(true);
   late Game created;
   await pumpImpostorApp(
     tester,

@@ -15,6 +15,35 @@ int _strokeCount(WidgetTester tester) {
   return canvas.strokes.length + (canvas.pendingStroke == null ? 0 : 1);
 }
 
+Future<TestGesture> _liftPeek(WidgetTester tester) async {
+  final card = find.byKey(const ValueKey('handoff-card'));
+  final gesture = await tester.startGesture(tester.getCenter(card));
+  for (var i = 0; i < 10; i++) {
+    await gesture.moveBy(const Offset(0, -40));
+    await tester.pump();
+  }
+  return gesture;
+}
+
+Future<void> _dealRoleRounds(
+  WidgetTester tester,
+  Game game,
+  Future<void> Function(int player) checkRole,
+) async {
+  final players = game.settings.players;
+  for (var i = 0; i < players.length; i++) {
+    await checkRole(i);
+    await tester.tap(
+      find.text(
+        i == players.length - 1
+            ? 'Empezar ronda de pistas'
+            : 'Listo, pasar a ${players[i + 1].name}',
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+}
+
 void main() {
   testWidgets(
     'levantar la carta muestra el rol solo mientras se sostiene (S11)',
@@ -502,6 +531,95 @@ void main() {
         order.length * 2 + remaining.length,
       );
       expect(_canvas(tester).onStrokeComplete, isNull);
+    },
+  );
+
+  testWidgets(
+    'Mr. White: peek sin palabra, revelación con última chance y gana solo con 2 (S25)',
+    (tester) async {
+      final started = await startGame(
+        tester,
+        const ['Sofía', 'Nacho', 'Vale', 'Lu', 'Tomi'],
+        seed: 31,
+        mrWhite: true,
+      );
+      final game = started.game;
+      final round = game.current!;
+      final players = game.settings.players;
+      final mw = round.mrWhite!;
+
+      await _dealRoleRounds(tester, game, (i) async {
+        if (i == mw) {
+          final gesture = await _liftPeek(tester);
+          expect(find.text('Sos MR. WHITE'), findsOneWidget);
+          expect(
+            find.text('No tenés palabra. Escuchá a los demás y disimulá.'),
+            findsOneWidget,
+          );
+          expect(find.text(round.word.word), findsNothing);
+          expect(find.text(round.category.name.toUpperCase()), findsNothing);
+          await gesture.up();
+          await tester.pumpAndSettle();
+        } else {
+          await peekCard(tester);
+        }
+      });
+
+      await talkAll(tester, game);
+      await voteOut(tester, game, mw);
+      expect(find.text('¡ERA MR. WHITE!'), findsOneWidget);
+      expect(find.text('ÚLTIMA CHANCE'), findsOneWidget);
+
+      await tester.tap(find.text('Sí, acertó'));
+      await tester.pumpAndSettle();
+      expect(find.text('¡GANÓ MR. WHITE!'), findsOneWidget);
+      expect(game.scores[mw], 2);
+      for (var i = 0; i < players.length; i++) {
+        if (i != mw) expect(game.scores[i], 0, reason: players[i].name);
+      }
+      expect(find.text('2'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'Bufón: peek con palabra y aviso, votarlo lo revela y gana solo con 3 (S25)',
+    (tester) async {
+      final started = await startGame(
+        tester,
+        const ['Sofía', 'Nacho', 'Vale', 'Lu', 'Tomi'],
+        seed: 41,
+        bufon: true,
+      );
+      final game = started.game;
+      final round = game.current!;
+      final players = game.settings.players;
+      final bufon = round.bufon!;
+
+      await _dealRoleRounds(tester, game, (i) async {
+        if (i == bufon) {
+          final gesture = await _liftPeek(tester);
+          expect(find.text('Sos el BUFÓN'), findsOneWidget);
+          expect(
+            find.text('Tenés la palabra, pero ganás si te votan para afuera.'),
+            findsOneWidget,
+          );
+          expect(find.text(round.word.word), findsOneWidget);
+          await gesture.up();
+          await tester.pumpAndSettle();
+        } else {
+          await peekCard(tester);
+        }
+      });
+
+      await talkAll(tester, game);
+      await voteOut(tester, game, bufon);
+      expect(find.text('¡ERA EL BUFÓN!'), findsOneWidget);
+      expect(find.text('¡GANÓ EL BUFÓN!'), findsOneWidget);
+      expect(game.scores[bufon], 3);
+      for (var i = 0; i < players.length; i++) {
+        if (i != bufon) expect(game.scores[i], 0, reason: players[i].name);
+      }
+      expect(find.text('3'), findsWidgets);
     },
   );
 }

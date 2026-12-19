@@ -24,12 +24,20 @@ const minPlayers = 3;
 const maxPlayers = 20;
 const defaultRounds = 5;
 
+/// Optional roles need room for their extra seat (S25).
+const minPlayersMrWhite = 5;
+const minPlayersBufon = 5;
+
 /// Dibujo starts as a fake-artist table and needs a fourth player (S24).
 int minPlayersFor(GameMode mode) => mode == GameMode.drawing ? 4 : minPlayers;
 
 /// Impostors always start outnumbered by citizens (they win at parity, S10);
-/// never more than three.
-int maxImpostorsFor(int players) => max(1, min(3, (players - 1) ~/ 2));
+/// never more than three. Mr. White counts with the impostors, so his seat
+/// also has to be left out of the clamp (S25).
+int maxImpostorsFor(int players, {bool mrWhite = false}) {
+  if (mrWhite) return min(3, max(0, (players - 3) ~/ 2));
+  return max(1, min(3, (players - 1) ~/ 2));
+}
 
 class GameSettings {
   GameSettings({
@@ -38,14 +46,27 @@ class GameSettings {
     this.mode = GameMode.classic,
     int impostorCount = 1,
     this.hintsOn = true,
+    this.mrWhite = false,
+    this.bufon = false,
     this.rounds = defaultRounds,
   }) : players = List.unmodifiable(players),
        categoryIds = List.unmodifiable(categoryIds),
-       impostorCount = impostorCount.clamp(1, maxImpostorsFor(players.length)) {
+       impostorCount = impostorCount.clamp(
+         maxImpostorsFor(players.length, mrWhite: mrWhite) == 0 ? 0 : 1,
+         maxImpostorsFor(players.length, mrWhite: mrWhite),
+       ) {
     if (players.length < minPlayersFor(mode) || players.length > maxPlayers) {
       throw ArgumentError(
         '${mode.label} needs between ${minPlayersFor(mode)} and $maxPlayers players',
       );
+    }
+    if (mrWhite && players.length < minPlayersMrWhite) {
+      throw ArgumentError(
+        'Mr. White needs at least $minPlayersMrWhite players',
+      );
+    }
+    if (bufon && players.length < minPlayersBufon) {
+      throw ArgumentError('Bufón needs at least $minPlayersBufon players');
     }
     if (categoryIds.isEmpty) throw ArgumentError('Pick at least one category');
   }
@@ -55,6 +76,8 @@ class GameSettings {
   final GameMode mode;
   final int impostorCount;
   final bool hintsOn;
+  final bool mrWhite;
+  final bool bufon;
   final int rounds;
 }
 
@@ -65,6 +88,8 @@ class RoleCard {
     required this.showsImpostorLabel,
     required this.text,
     required this.categoryName,
+    this.isMrWhite = false,
+    this.isBufon = false,
   });
 
   final bool isImpostor;
@@ -72,9 +97,18 @@ class RoleCard {
   /// False in Incógnito: the impostor thinks they are a citizen.
   final bool showsImpostorLabel;
 
-  /// Secret word, hint or fake word; null for an impostor without hint.
+  /// Secret word, hint or fake word; null for an impostor without hint and
+  /// for Mr. White, who gets no word at all (S25).
   final String? text;
-  final String categoryName;
+
+  /// Category shown on the card; null for Mr. White (S25).
+  final String? categoryName;
+
+  /// Mr. White receives no word, category or hint (S25).
+  final bool isMrWhite;
+
+  /// Bufón receives the citizens' word but wins if voted out (S25).
+  final bool isBufon;
 }
 
 class Round {
@@ -86,6 +120,8 @@ class Round {
     required this.speakingOrder,
     required this.mode,
     required this.hintsOn,
+    this.mrWhite,
+    this.bufon,
     this.fakeWord,
   });
 
@@ -96,6 +132,8 @@ class Round {
   final List<int> speakingOrder;
   final GameMode mode;
   final bool hintsOn;
+  final int? mrWhite;
+  final int? bufon;
   final String? fakeWord;
 
   /// Players voted out this round, in voting order (S10).
@@ -114,10 +152,35 @@ class Round {
 
   int get impostorsLeft =>
       impostors.where((i) => !eliminated.contains(i)).length;
-  int get citizensLeft =>
-      speakingOrder.length - eliminated.length - impostorsLeft;
+
+  /// Mr. White plays on the impostors' side for parity while still in (S25).
+  bool get mrWhiteAlive => mrWhite != null && !eliminated.contains(mrWhite);
+
+  /// Remaining players on the impostors' side, Mr. White included (S25).
+  int get evilLeft => impostorsLeft + (mrWhiteAlive ? 1 : 0);
+
+  /// Remaining citizens; Bufón counts as a citizen while alive (S25).
+  int get citizensLeft => speakingOrder.length - eliminated.length - evilLeft;
 
   RoleCard cardFor(int player) {
+    if (player == mrWhite) {
+      return const RoleCard(
+        isImpostor: false,
+        showsImpostorLabel: false,
+        text: null,
+        categoryName: null,
+        isMrWhite: true,
+      );
+    }
+    if (player == bufon) {
+      return RoleCard(
+        isImpostor: false,
+        showsImpostorLabel: false,
+        text: word.word,
+        categoryName: category.name,
+        isBufon: true,
+      );
+    }
     final isImpostor = impostors.contains(player);
     if (!isImpostor) {
       return RoleCard(
@@ -144,7 +207,7 @@ class Round {
   }
 }
 
-/// What a vote did to the round (S10).
+/// What a vote did to the round (S10, S25).
 enum VoteOutcome {
   /// Nobody won yet: another clue round with the same word.
   continues,
@@ -154,7 +217,15 @@ enum VoteOutcome {
 
   /// An impostor is out; call [Game.finishEscape] with their guess.
   impostorCaught,
+
+  /// Mr. White is out; call [Game.finishEscape] with his guess (S25).
+  mrWhiteCaught,
+
+  /// Bufón was voted out: he wins the round alone (S25).
+  bufonWins,
 }
+
+enum RoundWinner { citizens, impostors, mrWhite, bufon }
 
 class RoundResult {
   const RoundResult({
@@ -162,6 +233,9 @@ class RoundResult {
     required this.escapeGuessed,
     required this.citizensWin,
     required this.impostors,
+    this.mrWhiteWon = false,
+    this.bufonWon = false,
+    this.gains = const {},
   });
 
   /// Players voted out, in order; the last one ended the round.
@@ -169,6 +243,15 @@ class RoundResult {
   final bool escapeGuessed;
   final bool citizensWin;
   final Set<int> impostors;
+
+  /// Mr. White guessed the word and won the round alone (S25).
+  final bool mrWhiteWon;
+
+  /// Bufón was voted out and won the round alone (S25).
+  final bool bufonWon;
+
+  /// Points each player earned this round, keyed by player index.
+  final Map<int, int> gains;
 
   int get accused => eliminated.last;
   bool get accusedWasImpostor => impostors.contains(accused);
@@ -201,8 +284,9 @@ class Game {
     usedWords.add(word.word);
 
     final n = settings.players.length;
+    final maxImps = maxImpostorsFor(n, mrWhite: settings.mrWhite);
     final count = settings.mode == GameMode.chaos
-        ? 1 + _random.nextInt(maxImpostorsFor(n))
+        ? (maxImps <= 0 ? 0 : 1 + _random.nextInt(maxImps))
         : settings.impostorCount;
     // Uniform draw, except whoever was impostor in both previous rounds sits
     // this one out (S12). maxImpostorsFor keeps enough eligible players.
@@ -215,7 +299,20 @@ class Game {
       for (var i = 0; i < n; i++)
         if (!blocked.contains(i)) i,
     ]..shuffle(_random);
+    final impostors = seats.take(count).toSet();
     final order = List.generate(n, (i) => i)..shuffle(_random);
+
+    int? mrWhiteSeat;
+    int? bufonSeat;
+    if (settings.mrWhite || settings.bufon) {
+      final rest = [
+        for (var i = 0; i < n; i++)
+          if (!impostors.contains(i)) i,
+      ]..shuffle(_random);
+      var cursor = 0;
+      if (settings.mrWhite) mrWhiteSeat = rest[cursor++];
+      if (settings.bufon) bufonSeat = rest[cursor++];
+    }
 
     String? fake;
     if (settings.mode == GameMode.incognito) {
@@ -227,18 +324,21 @@ class Game {
       number: rounds.length + 1,
       word: word,
       category: category,
-      impostors: seats.take(count).toSet(),
+      impostors: impostors,
       speakingOrder: order,
       mode: settings.mode,
       hintsOn: settings.hintsOn,
+      mrWhite: mrWhiteSeat,
+      bufon: bufonSeat,
       fakeWord: fake,
     );
     rounds.add(round);
     return round;
   }
 
-  /// Votes [player] out of the current round (S10). Impostors win at
-  /// parity; voting out any impostor opens their last-chance guess.
+  /// Votes [player] out of the current round (S10, S25). Impostors win at
+  /// parity; voting out any impostor opens their last-chance guess; voting
+  /// out Mr. White opens his; voting out Bufón ends the round in his favor.
   VoteOutcome eliminate(int player) {
     final round = current;
     if (round == null || round.result != null || round.awaitingEscapeGuess) {
@@ -250,19 +350,26 @@ class Game {
       throw StateError('Player $player cannot be voted out');
     }
     round.eliminated.add(player);
+    if (round.mrWhite == player) {
+      round.awaitingEscapeGuess = true;
+      return VoteOutcome.mrWhiteCaught;
+    }
+    if (round.bufon == player) {
+      _finish(round, RoundWinner.bufon);
+      return VoteOutcome.bufonWins;
+    }
     if (round.impostors.contains(player)) {
       round.awaitingEscapeGuess = true;
       return VoteOutcome.impostorCaught;
     }
-    if (round.impostorsLeft >= round.citizensLeft) {
-      _finish(round, citizensWin: false, escapeGuessed: false);
+    if (round.evilLeft >= round.citizensLeft) {
+      _finish(round, RoundWinner.impostors);
       return VoteOutcome.impostorsWin;
     }
     return VoteOutcome.continues;
   }
 
-  /// Settles a caught impostor's guess (L11): a correct guess wins the round
-  /// for every impostor; a miss ends it only when no impostor is left.
+  /// Settles a caught impostor's or Mr. White's guess (L11, S16, S25).
   /// Returns null when the round goes on with the same word.
   RoundResult? finishEscape({required bool guessed}) {
     final round = current;
@@ -270,29 +377,62 @@ class Game {
       throw StateError('No last-chance guess is pending');
     }
     round.awaitingEscapeGuess = false;
-    if (guessed) return _finish(round, citizensWin: false, escapeGuessed: true);
-    if (round.impostorsLeft == 0) {
-      return _finish(round, citizensWin: true, escapeGuessed: false);
+    final caught = round.eliminated.last;
+    if (round.mrWhite == caught) {
+      if (guessed) {
+        return _finish(round, RoundWinner.mrWhite, escapeGuessed: true);
+      }
+      if (round.impostorsLeft == 0) {
+        return _finish(round, RoundWinner.citizens);
+      }
+      return null;
+    }
+    if (guessed) {
+      return _finish(round, RoundWinner.impostors, escapeGuessed: true);
+    }
+    if (round.impostorsLeft == 0 && !round.mrWhiteAlive) {
+      return _finish(round, RoundWinner.citizens);
     }
     return null;
   }
 
-  /// Every member of the winning team scores +1, eliminated ones included.
+  /// Awards the round's points. Impostors and citizens get +1 each
+  /// (eliminated winners included); a surviving Mr. White scores +1 with a
+  /// winning impostor side; Mr. White alone gets +2 and Bufón alone +3 (S25).
   RoundResult _finish(
-    Round round, {
-    required bool citizensWin,
-    required bool escapeGuessed,
+    Round round,
+    RoundWinner winner, {
+    bool escapeGuessed = false,
   }) {
-    for (var i = 0; i < settings.players.length; i++) {
-      if (round.impostors.contains(i) != citizensWin) {
-        scores[i] = scores[i]! + 1;
-      }
+    final gains = <int, int>{};
+    void award(int player, int points) {
+      scores[player] = scores[player]! + points;
+      gains[player] = (gains[player] ?? 0) + points;
+    }
+
+    switch (winner) {
+      case RoundWinner.citizens:
+        for (var i = 0; i < settings.players.length; i++) {
+          if (!round.impostors.contains(i) && i != round.mrWhite) award(i, 1);
+        }
+      case RoundWinner.impostors:
+        for (final i in round.impostors) {
+          award(i, 1);
+        }
+        if (round.mrWhiteAlive) award(round.mrWhite!, 1);
+      case RoundWinner.mrWhite:
+        award(round.mrWhite!, 2);
+      case RoundWinner.bufon:
+        award(round.bufon!, 3);
     }
     return round.result = RoundResult(
       eliminated: List.unmodifiable(round.eliminated),
       escapeGuessed: escapeGuessed,
-      citizensWin: citizensWin,
+      citizensWin: winner == RoundWinner.citizens,
       impostors: round.impostors,
+      mrWhiteWon: winner == RoundWinner.mrWhite,
+      bufonWon: winner == RoundWinner.bufon,
+      gains: Map.unmodifiable(gains),
     );
   }
 

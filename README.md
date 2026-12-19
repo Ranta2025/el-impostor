@@ -5,6 +5,8 @@ Everybody gets the same secret word except the impostors, who may get a hint. Ta
 people out, and find every impostor before they reach parity.
 
 - 16 categories, four modes (Clásico, Incógnito, Caos, Dibujo), 3–20 players (Dibujo needs 4+)
+- Optional roles: Mr. White (no word, wins alone by guessing) and Bufón (wins alone if voted out), 5+ players each
+- Release notes for every version in Ajustes → Novedades
 - Eight themes and the "Los Sospechosos" characters
 - No internet, no accounts, no payments during play (the network is used only to look for updates and to send bug reports or suggestions; the local game is fully offline)
 

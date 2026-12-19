@@ -15,6 +15,8 @@ GameSettings _settings({
   GameMode mode = GameMode.classic,
   int impostors = 1,
   bool hints = true,
+  bool mrWhite = false,
+  bool bufon = false,
   List<String> categories = const ['comida'],
   int rounds = defaultRounds,
 }) => GameSettings(
@@ -22,6 +24,8 @@ GameSettings _settings({
   mode: mode,
   impostorCount: impostors,
   hintsOn: hints,
+  mrWhite: mrWhite,
+  bufon: bufon,
   categoryIds: categories,
   rounds: rounds,
 );
@@ -431,6 +435,300 @@ void main() {
       final game = Game(_settings(), random: Random(14));
       game.startRound();
       expect(game.startRound, throwsStateError);
+    });
+  });
+
+  group('optional roles (S25)', () {
+    test(
+      'Mr. White and Bufón need 5 players, and both combine with every mode',
+      () {
+        expect(() => _settings(players: 4, mrWhite: true), throwsArgumentError);
+        expect(_settings(players: 5, mrWhite: true).players.length, 5);
+        expect(() => _settings(players: 4, bufon: true), throwsArgumentError);
+        expect(_settings(players: 5, bufon: true).players.length, 5);
+        for (final mode in GameMode.values) {
+          final settings = _settings(
+            players: 5,
+            mode: mode,
+            mrWhite: true,
+            bufon: true,
+          );
+          expect(settings.mrWhite, isTrue, reason: mode.label);
+          expect(settings.bufon, isTrue, reason: mode.label);
+          final round = Game(settings, random: Random(30)).startRound();
+          expect(round.mrWhite, isNotNull, reason: mode.label);
+          expect(round.bufon, isNotNull, reason: mode.label);
+        }
+      },
+    );
+
+    test('clamp keeps citizens (Bufón included) strictly more than impostors plus Mr. White', () {
+      expect(maxImpostorsFor(5, mrWhite: true), 1);
+      expect(maxImpostorsFor(7, mrWhite: true), 2);
+      for (var n = minPlayersMrWhite; n <= maxPlayers; n++) {
+        final settings = _settings(players: n, mrWhite: true, impostors: 3);
+        final citizens = n - settings.impostorCount - 1;
+        expect(
+          citizens,
+          greaterThan(settings.impostorCount + 1),
+          reason: '$n players',
+        );
+      }
+      for (var n = minPlayersMrWhite; n <= 12; n++) {
+        expect(
+          _settings(players: n, mrWhite: true).impostorCount,
+          greaterThanOrEqualTo(1),
+          reason:
+              'Mr. White never leaves a game without impostors ($n players)',
+        );
+      }
+      expect(
+        _settings(players: 5, mrWhite: true, impostors: 3).impostorCount,
+        1,
+      );
+      expect(_settings(players: 5, bufon: true, impostors: 3).impostorCount, 2);
+    });
+
+    test('deal: Mr. White gets nothing; Bufón gets the citizens word; seats are random and distinct', () {
+      final mwSeats = <int>{};
+      final bufonSeats = <int>{};
+      for (var seed = 0; seed < 60; seed++) {
+        final round = Game(
+          _settings(players: 6, mrWhite: true, bufon: true),
+          random: Random(seed),
+        ).startRound();
+        final mw = round.mrWhite;
+        final bufon = round.bufon;
+        expect(mw, isNotNull);
+        expect(bufon, isNotNull);
+        expect(mw, isNot(bufon));
+        expect(round.impostors, isNot(contains(mw)));
+        expect(round.impostors, isNot(contains(bufon)));
+        mwSeats.add(mw!);
+        bufonSeats.add(bufon!);
+        final mwCard = round.cardFor(mw);
+        expect(mwCard.isMrWhite, isTrue);
+        expect(mwCard.isImpostor, isFalse);
+        expect(mwCard.text, isNull);
+        expect(mwCard.categoryName, isNull);
+        final bufonCard = round.cardFor(bufon);
+        expect(bufonCard.isBufon, isTrue);
+        expect(bufonCard.isImpostor, isFalse);
+        expect(bufonCard.text, round.word.word);
+        expect(bufonCard.categoryName, round.category.name);
+        for (var i = 0; i < 6; i++) {
+          if (i == mw || i == bufon || round.impostors.contains(i)) continue;
+          expect(round.cardFor(i).text, round.word.word, reason: 'P$i');
+        }
+      }
+      expect(mwSeats.length, greaterThan(1));
+      expect(bufonSeats.length, greaterThan(1));
+    });
+
+    test('Dibujo: Mr. White sees no category either', () {
+      final round = Game(
+        _settings(players: 5, mode: GameMode.drawing, mrWhite: true),
+        random: Random(21),
+      ).startRound();
+      final card = round.cardFor(round.mrWhite!);
+      expect(card.isMrWhite, isTrue);
+      expect(card.text, isNull);
+      expect(card.categoryName, isNull);
+    });
+
+    test('Mr. White counts with impostors for parity', () {
+      final game = Game(
+        _settings(players: 5, mrWhite: true),
+        random: Random(20),
+      );
+      final round = game.startRound();
+      final imp = round.impostors.single;
+      final mw = round.mrWhite!;
+      final citizens = [
+        for (var i = 0; i < 5; i++)
+          if (i != imp && i != mw) i,
+      ];
+      expect(game.eliminate(citizens[0]), VoteOutcome.impostorsWin);
+      final result = round.result!;
+      expect(result.citizensWin, isFalse);
+      expect(result.mrWhiteWon, isFalse);
+      for (var i = 0; i < 5; i++) {
+        expect(game.scores[i], i == imp || i == mw ? 1 : 0, reason: 'P$i');
+      }
+    });
+
+    test('citizens only win when every impostor and Mr. White are out', () {
+      final game = Game(
+        _settings(players: 6, mrWhite: true),
+        random: Random(23),
+      );
+      final round = game.startRound();
+      final imp = round.impostors.single;
+      final mw = round.mrWhite!;
+      expect(game.eliminate(imp), VoteOutcome.impostorCaught);
+      expect(game.finishEscape(guessed: false), isNull);
+      expect(round.result, isNull);
+      expect(game.eliminate(mw), VoteOutcome.mrWhiteCaught);
+      final result = game.finishEscape(guessed: false)!;
+      expect(result.citizensWin, isTrue);
+      expect(result.mrWhiteWon, isFalse);
+      for (var i = 0; i < 6; i++) {
+        expect(game.scores[i], i != imp && i != mw ? 1 : 0, reason: 'P$i');
+      }
+    });
+
+    test(
+      'Mr. White caught: correct guess is a solo win worth +2 only for him',
+      () {
+        final game = Game(
+          _settings(players: 6, mrWhite: true),
+          random: Random(24),
+        );
+        final round = game.startRound();
+        final mw = round.mrWhite!;
+        expect(game.eliminate(mw), VoteOutcome.mrWhiteCaught);
+        final result = game.finishEscape(guessed: true)!;
+        expect(result.mrWhiteWon, isTrue);
+        expect(result.citizensWin, isFalse);
+        expect(result.gains, {mw: 2});
+        for (var i = 0; i < 6; i++) {
+          expect(game.scores[i], i == mw ? 2 : 0, reason: 'P$i');
+        }
+      },
+    );
+
+    test('Mr. White caught: a miss eliminates him and the round continues while impostors remain', () {
+      final game = Game(
+        _settings(players: 6, mrWhite: true),
+        random: Random(25),
+      );
+      final round = game.startRound();
+      final mw = round.mrWhite!;
+      expect(game.eliminate(mw), VoteOutcome.mrWhiteCaught);
+      expect(game.finishEscape(guessed: false), isNull);
+      expect(round.result, isNull);
+      expect(round.eliminated, [mw]);
+      expect(game.scores.values.every((s) => s == 0), isTrue);
+    });
+
+    test('impostors win with a surviving Mr. White gives him +1 too', () {
+      final game = Game(
+        _settings(players: 6, mrWhite: true),
+        random: Random(26),
+      );
+      final round = game.startRound();
+      final imp = round.impostors.single;
+      final mw = round.mrWhite!;
+      game.eliminate(imp);
+      final result = game.finishEscape(guessed: true)!;
+      expect(result.citizensWin, isFalse);
+      expect(result.mrWhiteWon, isFalse);
+      for (var i = 0; i < 6; i++) {
+        expect(game.scores[i], i == imp || i == mw ? 1 : 0, reason: 'P$i');
+      }
+    });
+
+    test(
+      'Mr. White eliminated earlier does not score when impostors later win',
+      () {
+        final game = Game(
+          _settings(players: 6, mrWhite: true),
+          random: Random(27),
+        );
+        final round = game.startRound();
+        final mw = round.mrWhite!;
+        final imp = round.impostors.single;
+        game.eliminate(mw);
+        expect(game.finishEscape(guessed: false), isNull);
+        final citizens = [
+          for (var i = 0; i < 6; i++)
+            if (i != mw && i != imp) i,
+        ];
+        expect(game.eliminate(citizens[0]), VoteOutcome.continues);
+        expect(game.eliminate(citizens[1]), VoteOutcome.continues);
+        expect(game.eliminate(citizens[2]), VoteOutcome.impostorsWin);
+        for (var i = 0; i < 6; i++) {
+          expect(game.scores[i], i == imp ? 1 : 0, reason: 'P$i');
+        }
+      },
+    );
+
+    test('Bufón is a citizen for parity; voted out he wins alone with +3', () {
+      final game = Game(_settings(players: 5, bufon: true), random: Random(28));
+      final round = game.startRound();
+      final bufon = round.bufon!;
+      final imp = round.impostors.single;
+      final others = [
+        for (var i = 0; i < 5; i++)
+          if (i != bufon && i != imp) i,
+      ];
+      expect(game.eliminate(others[0]), VoteOutcome.continues);
+      expect(game.eliminate(others[1]), VoteOutcome.continues);
+      expect(game.eliminate(others[2]), VoteOutcome.impostorsWin);
+      expect(round.result!.citizensWin, isFalse);
+
+      final solo = Game(_settings(players: 6, bufon: true), random: Random(29));
+      final soloRound = solo.startRound();
+      final soloBufon = soloRound.bufon!;
+      expect(solo.eliminate(soloBufon), VoteOutcome.bufonWins);
+      final result = soloRound.result!;
+      expect(result.bufonWon, isTrue);
+      expect(result.citizensWin, isFalse);
+      expect(result.gains, {soloBufon: 3});
+      for (var i = 0; i < 6; i++) {
+        expect(solo.scores[i], i == soloBufon ? 3 : 0, reason: 'P$i');
+      }
+    });
+
+    test('roles off keeps the old deal and outcomes unchanged', () {
+      final round = Game(
+        _settings(players: 6),
+        random: Random(30),
+      ).startRound();
+      expect(round.mrWhite, isNull);
+      expect(round.bufon, isNull);
+      for (var i = 0; i < 6; i++) {
+        final card = round.cardFor(i);
+        expect(card.isMrWhite, isFalse);
+        expect(card.isBufon, isFalse);
+      }
+    });
+
+    test('no third consecutive impostor still holds with roles on', () {
+      for (var seed = 0; seed < 40; seed++) {
+        final game = Game(
+          _settings(players: 7, rounds: 6, mrWhite: true, bufon: true),
+          random: Random(seed),
+        );
+        final history = <Set<int>>[];
+        for (var r = 0; r < 6; r++) {
+          final round = game.startRound();
+          history.add(round.impostors);
+          while (round.result == null) {
+            if (round.awaitingEscapeGuess) {
+              game.finishEscape(guessed: false);
+              continue;
+            }
+            final alive = [
+              for (var i = 0; i < 7; i++)
+                if (!round.eliminated.contains(i)) i,
+            ];
+            final target = alive.firstWhere(
+              (i) => !round.impostors.contains(i),
+            );
+            game.eliminate(target);
+          }
+        }
+        for (var r = 2; r < history.length; r++) {
+          expect(
+            history[r]
+                .intersection(history[r - 1])
+                .intersection(history[r - 2]),
+            isEmpty,
+            reason: 'seed $seed round ${r + 1}',
+          );
+        }
+      }
     });
   });
 }

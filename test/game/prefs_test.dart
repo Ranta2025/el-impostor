@@ -96,4 +96,31 @@ void main() {
       expect([for (final p in (await AppPrefs.load()).players) p.name], ['Lu']);
     },
   );
+
+  test('Mr. White and Bufón default off and persist (S25)', () async {
+    final prefs = await AppPrefs.load();
+    expect(prefs.mrWhite, isFalse);
+    expect(prefs.bufon, isFalse);
+    await prefs.setMrWhite(true);
+    await prefs.setBufon(true);
+    final reloaded = await AppPrefs.load();
+    expect(reloaded.mrWhite, isTrue);
+    expect(reloaded.bufon, isTrue);
+    await reloaded.setMrWhite(false);
+    final again = await AppPrefs.load();
+    expect(again.mrWhite, isFalse);
+    expect(again.bufon, isTrue);
+  });
+
+  test('older saves without role switches load both roles off (S25)', () async {
+    SharedPreferences.setMockInitialValues({
+      'theme': 'mazo',
+      'animations': false,
+      'mode': 'classic',
+      'recent_words': ['pizza'],
+    });
+    final older = await AppPrefs.load();
+    expect(older.mrWhite, isFalse);
+    expect(older.bufon, isFalse);
+  });
 }

@@ -199,4 +199,92 @@ void main() {
       expect(field.controller!.text.length, lessThanOrEqualTo(16));
     },
   );
+
+  testWidgets(
+    'PARTIDA muestra Mr. White y Bufón apagados por defecto y los persiste (S25)',
+    (tester) async {
+      final prefs = await testPrefs();
+      await pumpImpostorApp(tester, prefs);
+
+      expect(find.text('Mr. White'), findsOneWidget);
+      expect(find.text('Sin palabra: gana solo si adivina'), findsOneWidget);
+      expect(find.text('Bufón'), findsOneWidget);
+      expect(find.text('Gana si lo votan'), findsOneWidget);
+      expect(prefs.mrWhite, isFalse);
+      expect(prefs.bufon, isFalse);
+
+      await tester.ensureVisible(find.text('Mr. White'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mr. White'));
+      await tester.pumpAndSettle();
+      expect(prefs.mrWhite, isTrue);
+
+      await tester.ensureVisible(find.text('Bufón'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bufón'));
+      await tester.pumpAndSettle();
+      expect(prefs.bufon, isTrue);
+
+      final reloaded = await AppPrefs.load();
+      expect(reloaded.mrWhite, isTrue);
+      expect(reloaded.bufon, isTrue);
+
+      await tester.pumpWidget(const SizedBox());
+      await pumpImpostorApp(tester, reloaded);
+      expect(
+        find.text('Mr. White necesita al menos 5 jugadores'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'los roles piden jugadores suficientes y deshabilitan Repartir cartas (S25)',
+    (tester) async {
+      final prefs = await testPrefs();
+      await prefs.setMrWhite(true);
+      await pumpImpostorApp(tester, prefs);
+
+      for (final name in ['Sofía', 'Nacho', 'Vale', 'Lu']) {
+        await addPlayer(tester, name);
+      }
+      expect(
+        find.text('Mr. White necesita al menos 5 jugadores'),
+        findsOneWidget,
+      );
+      expect(find.text('Sumá al menos 3 jugadores'), findsNothing);
+      await tester.tap(find.text('Repartir cartas'));
+      await tester.pumpAndSettle();
+      expect(find.text('ESTA CARTA ES PARA'), findsNothing);
+
+      await addPlayer(tester, 'Tomi');
+      expect(
+        find.text('Mr. White necesita al menos 5 jugadores'),
+        findsNothing,
+      );
+      await tester.ensureVisible(find.text('Bufón'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bufón'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bufón necesita al menos 5 jugadores'), findsNothing);
+      await tester.ensureVisible(find.text('Repartir cartas'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Repartir cartas'));
+      await tester.pumpAndSettle();
+      expect(find.text('ESTA CARTA ES PARA'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Bufón con 4 jugadores muestra su mínimo (S25)', (tester) async {
+    final prefs = await testPrefs();
+    await prefs.setBufon(true);
+    await pumpImpostorApp(tester, prefs);
+    for (final name in ['Sofía', 'Nacho', 'Vale', 'Lu']) {
+      await addPlayer(tester, name);
+    }
+    expect(find.text('Bufón necesita al menos 5 jugadores'), findsOneWidget);
+    await tester.tap(find.text('Repartir cartas'));
+    await tester.pumpAndSettle();
+    expect(find.text('ESTA CARTA ES PARA'), findsNothing);
+  });
 }

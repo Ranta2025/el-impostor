@@ -29,22 +29,56 @@ class _HomeScreenState extends State<HomeScreen> {
   late GameMode _mode;
   int _impostorCount = 1;
   bool _hintsOn = true;
+  bool _mrWhite = false;
+  bool _bufon = false;
 
   @override
   void initState() {
     super.initState();
     _mode = widget.prefs.mode;
+    _mrWhite = widget.prefs.mrWhite;
+    _bufon = widget.prefs.bufon;
+    _clampImpostors();
+  }
+
+  int get _impostorLimit => maxImpostorsFor(_players.length, mrWhite: _mrWhite);
+  int get _impostorFloor => _impostorLimit == 0 ? 0 : 1;
+
+  void _clampImpostors() {
+    _impostorCount = _impostorCount.clamp(_impostorFloor, _impostorLimit);
   }
 
   String? get _blockReason {
     if (_mode == GameMode.drawing && _players.length < minPlayersFor(_mode)) {
       return 'Dibujo necesita al menos ${minPlayersFor(_mode)} jugadores';
     }
+    if (_mrWhite && _players.length < minPlayersMrWhite) {
+      return 'Mr. White necesita al menos $minPlayersMrWhite jugadores';
+    }
+    if (_bufon && _players.length < minPlayersBufon) {
+      return 'Bufón necesita al menos $minPlayersBufon jugadores';
+    }
     if (_players.length < minPlayers) {
       return 'Sumá al menos $minPlayers jugadores';
     }
     if (_categoryIds.isEmpty) return 'Elegí al menos una categoría';
     return null;
+  }
+
+  void _setMrWhite(bool on) {
+    setState(() {
+      _mrWhite = on;
+      _clampImpostors();
+    });
+    widget.prefs.setMrWhite(on);
+  }
+
+  void _setBufon(bool on) {
+    setState(() {
+      _bufon = on;
+      _clampImpostors();
+    });
+    widget.prefs.setBufon(on);
   }
 
   Suspect _suggestSuspect() {
@@ -80,10 +114,7 @@ class _HomeScreenState extends State<HomeScreen> {
               _players[index] = Player(name: name, suspect: suspect);
             }
             widget.prefs.setPlayers(_players);
-            _impostorCount = _impostorCount.clamp(
-              1,
-              maxImpostorsFor(_players.length),
-            );
+            _clampImpostors();
           });
         },
         onRemove: index == null
@@ -92,10 +123,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 setState(() {
                   _players.removeAt(index);
                   widget.prefs.setPlayers(_players);
-                  _impostorCount = _impostorCount.clamp(
-                    1,
-                    maxImpostorsFor(_players.length),
-                  );
+                  _clampImpostors();
                 });
               },
       ),
@@ -137,6 +165,8 @@ class _HomeScreenState extends State<HomeScreen> {
       mode: _mode,
       impostorCount: _impostorCount,
       hintsOn: _hintsOn,
+      mrWhite: _mrWhite,
+      bufon: _bufon,
     );
     final game = widget.createGame(settings, widget.prefs.recentWords);
     Navigator.of(context).push(
@@ -154,7 +184,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
     final reason = _blockReason;
-    final maxImpostors = maxImpostorsFor(_players.length);
+    final maxImpostors = _impostorLimit;
+    final minImpostors = _impostorFloor;
     final chaos = _mode == GameMode.chaos;
     final incognito = _mode == GameMode.incognito;
 
@@ -322,7 +353,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                           count: _impostorCount,
                                           chaos: chaos,
                                           maxImpostors: maxImpostors,
-                                          onDecrement: _impostorCount > 1
+                                          onDecrement:
+                                              _impostorCount > minImpostors
                                               ? () => setState(
                                                   () => _impostorCount--,
                                                 )
@@ -343,6 +375,33 @@ class _HomeScreenState extends State<HomeScreen> {
                                           incognito: incognito,
                                           onChanged: (on) =>
                                               setState(() => _hintsOn = on),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                SizedBox(
+                                  height: 106,
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Expanded(
+                                        child: _RoleTile(
+                                          label: 'Mr. White',
+                                          subtitle: 'Sin palabra: gana solo si adivina',
+                                          value: _mrWhite,
+                                          onChanged: _setMrWhite,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 9),
+                                      Expanded(
+                                        child: _RoleTile(
+                                          label: 'Bufón',
+                                          subtitle: 'Gana si lo votan',
+                                          value: _bufon,
+                                          onChanged: _setBufon,
                                         ),
                                       ),
                                     ],
@@ -852,6 +911,70 @@ class _HintTile extends StatelessWidget {
                 semanticLabel: 'Pista al impostor',
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RoleTile extends StatelessWidget {
+  const _RoleTile({
+    required this.label,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ImpostorScope.of(context).palette;
+    return GlassPanel(
+      borderRadius: 22,
+      padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+      onTap: () => onChanged(!value),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ExcludeSemantics(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.2,
+                color: p.foreground,
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Expanded(
+            child: Text(
+              subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                height: 1.2,
+                fontWeight: FontWeight.w600,
+                color: p.dim,
+              ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: ToggleSwitch(
+              value: value,
+              onChanged: onChanged,
+              semanticLabel: label,
+            ),
           ),
         ],
       ),

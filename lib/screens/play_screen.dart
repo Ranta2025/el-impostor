@@ -338,7 +338,10 @@ class _PlayScreenState extends State<PlayScreen>
     if (_phase != _Phase.vote || accused == null || !_takeLock()) return;
     _selectedAccused = null;
     final outcome = _game.eliminate(accused);
-    if (outcome == VoteOutcome.impostorsWin) _rememberWord();
+    if (outcome == VoteOutcome.impostorsWin ||
+        outcome == VoteOutcome.bufonWins) {
+      _rememberWord();
+    }
     setState(() {
       _accused = accused;
       _phase = outcome == VoteOutcome.continues
@@ -1153,6 +1156,9 @@ class _PlayScreenState extends State<PlayScreen>
     final players = _game.settings.players;
     final out = players[_accused!];
     final wasImpostor = _round.impostors.contains(_accused);
+    final wasMrWhite = _round.mrWhite == _accused;
+    final wasBufon = _round.bufon == _accused;
+    final special = wasImpostor || wasMrWhite || wasBufon;
     final left = _round.impostorsLeft;
     final leftText = left == 1
         ? 'Todavía queda 1 impostor.'
@@ -1176,8 +1182,9 @@ class _PlayScreenState extends State<PlayScreen>
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: (wasImpostor ? p.accent : p.foreground)
-                            .withValues(alpha: 0.35),
+                        color: (special ? p.accent : p.foreground).withValues(
+                          alpha: 0.35,
+                        ),
                         spreadRadius: 5,
                       ),
                     ],
@@ -1185,7 +1192,9 @@ class _PlayScreenState extends State<PlayScreen>
                   child: Center(
                     child: SuspectAvatar(
                       suspect: out.suspect,
-                      expression: wasImpostor
+                      expression: wasBufon
+                          ? Expression.happy
+                          : special
                           ? Expression.impostor
                           : Expression.closed,
                       size: 116,
@@ -1195,12 +1204,18 @@ class _PlayScreenState extends State<PlayScreen>
               ),
               const SizedBox(height: 18),
               Text(
-                wasImpostor ? '¡ERA IMPOSTOR!' : '¡ERA INOCENTE!',
+                wasImpostor
+                    ? '¡ERA IMPOSTOR!'
+                    : wasBufon
+                    ? '¡ERA EL BUFÓN!'
+                    : wasMrWhite
+                    ? '¡ERA MR. WHITE!'
+                    : '¡ERA INOCENTE!',
                 textAlign: TextAlign.center,
                 style: titleStyle(
                   p,
                   size: 40,
-                  color: wasImpostor ? p.accent : p.foreground,
+                  color: special ? p.accent : p.foreground,
                 ),
               ),
               const SizedBox(height: 10),
@@ -1249,7 +1264,18 @@ class _PlayScreenState extends State<PlayScreen>
     if (result == null) return _buildEscapeGuess(context, p);
     final players = _game.settings.players;
     final accused = players[_accused!];
-    final headline = result.citizensWin
+    final mrWhiteWon = result.mrWhiteWon;
+    final bufonWon = result.bufonWon;
+    final soloWinner = mrWhiteWon
+        ? _round.mrWhite
+        : bufonWon
+        ? _round.bufon
+        : null;
+    final headline = mrWhiteWon
+        ? '¡GANÓ MR. WHITE!'
+        : bufonWon
+        ? '¡GANÓ EL BUFÓN!'
+        : result.citizensWin
         ? '¡LO ATRAPARON!'
         : result.escapeGuessed
         ? '¡ADIVINÓ LA PALABRA!'
@@ -1257,11 +1283,9 @@ class _PlayScreenState extends State<PlayScreen>
         ? '¡SE ESCAPARON!'
         : '¡SE ESCAPÓ!';
     final impostors = _round.impostors.toList()..sort();
-    final winners = {
-      for (var i = 0; i < players.length; i++)
-        if (result.citizensWin != _round.impostors.contains(i)) i,
-    };
-    final badgeSize = impostors.length > 1 ? 96.0 : 132.0;
+    final badgePlayers = soloWinner != null ? [soloWinner] : impostors;
+    final winners = result.gains.keys.toSet();
+    final badgeSize = badgePlayers.length > 1 ? 96.0 : 132.0;
 
     final content = Column(
       children: [
@@ -1278,8 +1302,14 @@ class _PlayScreenState extends State<PlayScreen>
                 spacing: 10,
                 runSpacing: 8,
                 children: [
-                  for (final impostor in impostors)
-                    _ImpostorBadge(player: players[impostor], size: badgeSize),
+                  for (final index in badgePlayers)
+                    _ImpostorBadge(
+                      player: players[index],
+                      size: badgeSize,
+                      expression: bufonWon
+                          ? Expression.happy
+                          : Expression.impostor,
+                    ),
                 ],
               ),
               const SizedBox(height: 14),
@@ -1289,16 +1319,39 @@ class _PlayScreenState extends State<PlayScreen>
                 style: titleStyle(p, size: 40, color: p.accent),
               ),
               const SizedBox(height: 6),
-              Text(
-                _impostorSentence(players, impostors),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: p.foreground,
+              if (mrWhiteWon)
+                Text(
+                  '${players[soloWinner!].name} adivinó la palabra y ganó solo con ${result.gains[soloWinner]} puntos.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: p.foreground,
+                  ),
+                )
+              else if (bufonWon)
+                Text(
+                  '¡ERA EL BUFÓN!',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: p.foreground,
+                  ),
+                )
+              else
+                Text(
+                  _impostorSentence(players, impostors),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: p.foreground,
+                  ),
                 ),
-              ),
-              if (!result.citizensWin && !result.escapeGuessed)
+              if (!result.citizensWin &&
+                  !result.escapeGuessed &&
+                  soloWinner == null)
                 Padding(
                   padding: const EdgeInsets.only(top: 3),
                   child: Text(
@@ -1359,7 +1412,12 @@ class _PlayScreenState extends State<PlayScreen>
               ],
               const Spacer(),
               const SizedBox(height: 14),
-              _Podium(players: players, scores: _game.scores, winners: winners),
+              _Podium(
+                players: players,
+                scores: _game.scores,
+                winners: winners,
+                gains: result.gains,
+              ),
             ],
           ),
         ),
@@ -1404,6 +1462,7 @@ class _PlayScreenState extends State<PlayScreen>
   Widget _buildEscapeGuess(BuildContext context, ImpostorPalette p) {
     final players = _game.settings.players;
     final accused = players[_accused!];
+    final isMrWhite = _round.mrWhite == _accused;
 
     return _FillScroll(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
@@ -1413,17 +1472,37 @@ class _PlayScreenState extends State<PlayScreen>
         const SizedBox(height: 16),
         Center(child: _ImpostorBadge(player: accused, size: 150)),
         const SizedBox(height: 14),
-        Center(child: Text(accused.name, style: titleStyle(p, size: 42))),
-        const SizedBox(height: 6),
-        Text(
-          '¡Era impostor! Si adivina la palabra, ganan los impostores.',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: p.soft,
+        if (isMrWhite) ...[
+          Text(
+            '¡ERA MR. WHITE!',
+            textAlign: TextAlign.center,
+            style: titleStyle(p, size: 36, color: p.accent),
           ),
-        ),
+          const SizedBox(height: 6),
+          Center(child: Text(accused.name, style: titleStyle(p, size: 26))),
+          const SizedBox(height: 6),
+          Text(
+            'Si adivina la palabra, gana solo.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: p.soft,
+            ),
+          ),
+        ] else ...[
+          Center(child: Text(accused.name, style: titleStyle(p, size: 42))),
+          const SizedBox(height: 6),
+          Text(
+            '¡Era impostor! Si adivina la palabra, ganan los impostores.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: p.soft,
+            ),
+          ),
+        ],
         const Spacer(),
         const SizedBox(height: 16),
         GlassPanel(
@@ -1709,6 +1788,124 @@ class _RevealedCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
+    if (card.isMrWhite) {
+      return HoloFrame(
+        borderRadius: 24,
+        borderWidth: 3,
+        faceColor: p.cardInk,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: _FitCardContent(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SuspectAvatar(
+                suspect: player.suspect,
+                expression: Expression.impostor,
+                size: 86,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Sos MR. WHITE',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 32,
+                  height: 1,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -1,
+                  color: p.accent,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'No tenés palabra. Escuchá a los demás y disimulá.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 16,
+                  height: 1.3,
+                  fontWeight: FontWeight.w800,
+                  color: p.card,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (card.isBufon) {
+      return HoloFrame(
+        borderRadius: 24,
+        borderWidth: 3,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: _FitCardContent(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: p.cardInk,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  (card.categoryName ?? '').toUpperCase(),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.4,
+                    color: p.card,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              SizedBox(
+                width: double.infinity,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    card.text ?? '',
+                    style: TextStyle(
+                      fontSize: 48,
+                      height: 0.95,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -2,
+                      color: p.cardInk,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Sos el BUFÓN',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 24,
+                  height: 1,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.6,
+                  color: p.cardInk,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Tenés la palabra, pero ganás si te votan para afuera.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.25,
+                  fontWeight: FontWeight.w700,
+                  color: p.cardInk.withValues(alpha: 0.78),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     if (!card.showsImpostorLabel) {
       return HoloFrame(
         borderRadius: 24,
@@ -1734,7 +1931,7 @@ class _RevealedCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(99),
                 ),
                 child: Text(
-                  card.categoryName.toUpperCase(),
+                  (card.categoryName ?? '').toUpperCase(),
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
@@ -1829,7 +2026,7 @@ class _RevealedCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'TU PISTA · ${card.categoryName.toUpperCase()}',
+                      'TU PISTA · ${(card.categoryName ?? '').toUpperCase()}',
                       style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
@@ -1876,7 +2073,7 @@ class _RevealedCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      card.categoryName.toUpperCase(),
+                      (card.categoryName ?? '').toUpperCase(),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -2092,10 +2289,15 @@ class _QueueItem extends StatelessWidget {
 }
 
 class _ImpostorBadge extends StatelessWidget {
-  const _ImpostorBadge({required this.player, required this.size});
+  const _ImpostorBadge({
+    required this.player,
+    required this.size,
+    this.expression = Expression.impostor,
+  });
 
   final Player player;
   final double size;
+  final Expression expression;
 
   @override
   Widget build(BuildContext context) {
@@ -2112,7 +2314,7 @@ class _ImpostorBadge extends StatelessWidget {
       child: Center(
         child: SuspectAvatar(
           suspect: player.suspect,
-          expression: Expression.impostor,
+          expression: expression,
           size: size * 0.78,
         ),
       ),
@@ -2168,11 +2370,13 @@ class _Podium extends StatelessWidget {
     required this.players,
     required this.scores,
     required this.winners,
+    this.gains = const {},
   });
 
   final List<Player> players;
   final Map<int, int> scores;
   final Set<int> winners;
+  final Map<int, int> gains;
 
   @override
   Widget build(BuildContext context) {
@@ -2195,13 +2399,18 @@ class _Podium extends StatelessWidget {
       for (final slot in displayOrder)
         if (slot < top.length) top[slot],
     ];
-    Widget tileFor(int slot) => _PodiumTile(
-      rank: rankOf(top[slot].score),
-      player: players[top[slot].index],
-      score: top[slot].score,
-      wonRound: winners.contains(top[slot].index),
-      palette: p,
-    );
+    Widget tileFor(int slot) {
+      final index = top[slot].index;
+      final gain = gains[index] ?? (winners.contains(index) ? 1 : 0);
+      return _PodiumTile(
+        rank: rankOf(top[slot].score),
+        player: players[index],
+        score: top[slot].score,
+        gain: gain,
+        palette: p,
+      );
+    }
+
     if (shown.length == 1) {
       final only = displayOrder.firstWhere((slot) => slot < top.length);
       return Center(child: SizedBox(width: 150, child: tileFor(only)));
@@ -2221,14 +2430,14 @@ class _PodiumTile extends StatelessWidget {
     required this.rank,
     required this.player,
     required this.score,
-    required this.wonRound,
+    required this.gain,
     required this.palette,
   });
 
   final int rank;
   final Player player;
   final int score;
-  final bool wonRound;
+  final int gain;
   final ImpostorPalette palette;
 
   @override
@@ -2263,9 +2472,9 @@ class _PodiumTile extends StatelessWidget {
           ),
           SizedBox(
             height: 18,
-            child: wonRound
+            child: gain > 0
                 ? Text(
-                    '+1',
+                    '+$gain',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w900,
