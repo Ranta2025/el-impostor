@@ -103,7 +103,7 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T31 | S24 | worker mxut1lvd-2-nvjw + inline fix | drawing mode: mode option, canvas with one stroke per turn and player colors, 2 laps, vote/result with drawing | a535ade ✅ (101 tests, analyze clean; strokes relative to a square canvas so vote/result copies are not cropped)
 - T32 | S24 | inline | publish 0.1.5+6 with Dibujo | c715d2d ✅ (v0.1.5, APK 50,859,980 bytes, sha256 db56adad…c30e0a; draft-then-publish flow worked)
 - T33 | S25 | worker | optional Mr. White and Bufón roles (engine, prefs, home switches, play flow, results) | pending
-- T34 | S26 | worker | bundled changelog, NOVEDADES section and full changelog screen | pending
+- T34 | S26 | worker mxuu4rgw-4-6t7m | bundled changelog, NOVEDADES section and full changelog screen | af002b1 ✅ (109 tests with parallel tree, analyze clean)
 - T36 | S27 | inline/worker after T34 | app-level update controller; panel shows live state after navigating away; single in-flight check/download | pending
 - T35 | S25,S26,S27 | inline | publish 0.1.6+7 | pending
 
