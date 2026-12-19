@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -133,9 +134,12 @@ Future<void> voteOut(WidgetTester tester, Game game, int player) async {
 
 /// Stand-in for the GitHub updater so widget tests never touch the network.
 class FakeUpdater implements Updater {
-  FakeUpdater({this.latest, this.error, this.installStarts = true});
+  FakeUpdater({this.latest, this.error, this.installStarts = true, this.hold});
 
   UpdateInfo? latest;
+
+  /// When set, fetchLatest waits for it so tests can see the loading state.
+  Completer<void>? hold;
   UpdateException? error;
   bool installStarts;
   final installed = <UpdateInfo>[];
@@ -146,6 +150,7 @@ class FakeUpdater implements Updater {
 
   @override
   Future<UpdateInfo> fetchLatest() async {
+    if (hold != null) await hold!.future;
     if (error != null) throw error!;
     return latest ??
         UpdateInfo.parse(

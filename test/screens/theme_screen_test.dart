@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impostor_app/app.dart';
 import 'package:impostor_app/feedback/feedback.dart';
@@ -87,6 +89,37 @@ void main() {
       await tester.tap(find.text('Buscar actualizaciones'));
       await tester.pumpAndSettle();
       expect(find.text('Ya tenés la última versión.'), findsOneWidget);
+    });
+
+    testWidgets('muestra que está buscando mientras espera a GitHub (S22)', (
+      tester,
+    ) async {
+      final hold = Completer<void>();
+      await openSettings(tester, FakeUpdater(hold: hold));
+      expect(find.text('Buscando actualizaciones…'), findsNothing);
+
+      await tester.tap(find.text('Buscar actualizaciones'));
+      await tester.pump();
+      expect(find.text('Buscando actualizaciones…'), findsOneWidget);
+      expect(find.text('Buscando…'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byType(LinearProgressIndicator),
+            )
+            .value,
+        isNull,
+      );
+      await tester.tap(find.text('Buscando…'));
+      await tester.pump();
+
+      hold.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Buscando actualizaciones…'), findsNothing);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.text('Ya tenés la última versión.'), findsOneWidget);
+      expect(find.text('Buscar actualizaciones'), findsOneWidget);
     });
 
     testWidgets('ofrece la versión nueva y la instala', (tester) async {

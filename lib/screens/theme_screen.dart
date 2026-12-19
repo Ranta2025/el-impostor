@@ -451,6 +451,7 @@ class _UpdatesPanelState extends State<_UpdatesPanel> {
   UpdateInfo? _available;
   String? _message;
   bool _busy = false;
+  bool _checking = false;
   double? _progress;
 
   @override
@@ -483,6 +484,7 @@ class _UpdatesPanelState extends State<_UpdatesPanel> {
       if (mounted) {
         setState(() {
           _busy = false;
+          _checking = false;
           _progress = null;
         });
       }
@@ -490,6 +492,7 @@ class _UpdatesPanelState extends State<_UpdatesPanel> {
   }
 
   Future<void> _check() => _run(() async {
+    setState(() => _checking = true);
     final latest = await widget.updater.fetchLatest();
     final installed = _installed ?? await widget.updater.currentVersion();
     if (!mounted) return;
@@ -565,12 +568,23 @@ class _UpdatesPanelState extends State<_UpdatesPanel> {
               ),
             ),
           ],
-          if (progress != null) ...[
+          if (_checking) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Buscando actualizaciones…',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: p.soft,
+              ),
+            ),
+          ],
+          if (progress != null || _checking) ...[
             const SizedBox(height: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(99),
               child: LinearProgressIndicator(
-                value: progress < 0 ? null : progress,
+                value: progress == null || progress < 0 ? null : progress,
                 minHeight: 6,
                 color: p.accent,
                 backgroundColor: p.foreground.withValues(alpha: 0.15),
@@ -579,7 +593,9 @@ class _UpdatesPanelState extends State<_UpdatesPanel> {
           ],
           const SizedBox(height: 12),
           PillButton(
-            label: available == null
+            label: _checking
+                ? 'Buscando…'
+                : available == null
                 ? 'Buscar actualizaciones'
                 : 'Descargar e instalar',
             ghost: available == null,
