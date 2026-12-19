@@ -85,7 +85,7 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T28 | S23 | inline | Cloudflare Worker relay (validation, rate limit, GitHub issue creation) + tests | pending
 - T29 | S23 | inline | deploy relay and set GITHUB_TOKEN secret (fine-grained token, outside app) | pending
 - T30 | S21,S22,S23 | inline | rebuild and publish 0.1.4+5 with retries, loading and feedback form | pending (upload paused at user request, L23)
-- T31 | S24 | worker | drawing mode: mode option, canvas with one stroke per turn and player colors, 2 laps, vote/result with drawing | pending
+- T31 | S24 | worker mxut1lvd-2-nvjw + inline fix | drawing mode: mode option, canvas with one stroke per turn and player colors, 2 laps, vote/result with drawing | a535ade ✅ (101 tests, analyze clean; strokes relative to a square canvas so vote/result copies are not cropped)
 - T32 | S24 | inline | publish 0.1.5+6 with Dibujo | pending
 
 ## Log
