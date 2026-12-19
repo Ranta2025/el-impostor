@@ -325,4 +325,169 @@ void main() {
       },
     );
   });
+
+  group('PlatformUpdater.fetchLatest (S21)', () {
+    late HttpServer server;
+
+    setUp(() async {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) async {
+        request.response.statusCode = HttpStatus.internalServerError;
+        await request.response.close();
+      });
+    });
+
+    tearDown(() async {
+      await server.close(force: true);
+    });
+
+    Future<HttpServer> serve(
+      Future<void> Function(HttpRequest request) handler,
+    ) async {
+      await server.close(force: true);
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen(handler);
+      return server;
+    }
+
+    PlatformUpdater updaterFor(
+      HttpServer target, {
+      void Function(Duration delay)? onPause,
+    }) {
+      return PlatformUpdater(
+        client: HttpClient(),
+        manifestUrl: Uri.parse('http://127.0.0.1:${target.port}/update.json'),
+        retryPause: (delay) async {
+          onPause?.call(delay);
+        },
+      );
+    }
+
+    Future<void> sendManifest(HttpRequest request, String body) async {
+      request.response
+        ..statusCode = HttpStatus.ok
+        ..write(body);
+      await request.response.close();
+    }
+
+    Matcher throwsUpdateMessage(String message) {
+      return throwsA(
+        isA<UpdateException>().having((e) => e.message, 'message', message),
+      );
+    }
+
+    test('retries a 503 and then returns the manifest', () async {
+      var requests = 0;
+      final pauses = <Duration>[];
+      final s = await serve((request) async {
+        requests++;
+        if (requests == 1) {
+          request.response.statusCode = HttpStatus.serviceUnavailable;
+          await request.response.close();
+          return;
+        }
+        await sendManifest(request, _manifest({}));
+      });
+
+      final info = await updaterFor(s, onPause: pauses.add).fetchLatest();
+
+      expect(info.versionName, '0.2.0');
+      expect(info.versionCode, 2);
+      expect(requests, 2);
+      expect(pauses, [const Duration(seconds: 2)]);
+    });
+
+    test('retries when the connection drops mid-response', () async {
+      final body = utf8.encode(_manifest({}));
+      var requests = 0;
+      final s = await serve((request) async {
+        requests++;
+        if (requests == 1) {
+          final socket = await request.response.detachSocket(
+            writeHeaders: false,
+          );
+          socket.write(
+            'HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n',
+          );
+          socket.add(body.sublist(0, body.length ~/ 2));
+          await socket.flush();
+          socket.destroy();
+          return;
+        }
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..add(body);
+        await request.response.close();
+      });
+
+      final info = await updaterFor(s).fetchLatest();
+
+      expect(info.versionCode, 2);
+      expect(requests, 2);
+    });
+
+    test('gives up after 3 attempts when the server keeps failing', () async {
+      var requests = 0;
+      final s = await serve((request) async {
+        requests++;
+        request.response.statusCode = HttpStatus.serviceUnavailable;
+        await request.response.close();
+      });
+
+      await expectLater(
+        updaterFor(s).fetchLatest(),
+        throwsUpdateMessage('No se pudo buscar. Probá de nuevo.'),
+      );
+      expect(requests, 3);
+    });
+
+    test('does not retry a 404 when no version is published', () async {
+      var requests = 0;
+      final s = await serve((request) async {
+        requests++;
+        request.response.statusCode = HttpStatus.notFound;
+        await request.response.close();
+      });
+
+      await expectLater(
+        updaterFor(s).fetchLatest(),
+        throwsUpdateMessage('Todavía no hay versiones publicadas.'),
+      );
+      expect(requests, 1);
+    });
+
+    test('does not retry an invalid manifest', () async {
+      var requests = 0;
+      final s = await serve((request) async {
+        requests++;
+        await sendManifest(request, 'no es json');
+      });
+
+      await expectLater(
+        updaterFor(s).fetchLatest(),
+        throwsUpdateMessage('La información de la versión nueva no es válida.'),
+      );
+      expect(requests, 1);
+    });
+
+    test('retries a refused connection three times then reports it', () async {
+      final probe = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final port = probe.port;
+      await probe.close(force: true);
+      final pauses = <Duration>[];
+      final updater = PlatformUpdater(
+        client: HttpClient(),
+        manifestUrl: Uri.parse('http://127.0.0.1:$port/update.json'),
+        retryPause: (delay) async {
+          pauses.add(delay);
+        },
+      );
+
+      await expectLater(
+        updater.fetchLatest(),
+        throwsUpdateMessage('No se pudo buscar. Revisá tu conexión.'),
+      );
+      expect(pauses, [const Duration(seconds: 2), const Duration(seconds: 4)]);
+    });
+  });
 }

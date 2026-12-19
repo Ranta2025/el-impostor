@@ -86,6 +86,12 @@ class UpdateException implements Exception {
   String toString() => message;
 }
 
+class _RetryableCheckFailure implements Exception {
+  const _RetryableCheckFailure(this.error);
+
+  final UpdateException error;
+}
+
 /// Downloads [url] into [target] and only keeps it when its SHA-256 matches
 /// [expectedSha256] (S14, S19).
 ///
@@ -278,6 +284,8 @@ Future<bool> _fileSha256Matches(File file, String expectedSha256) async {
 
 const _networkTimeout = Duration(seconds: 15);
 const _idleTimeout = Duration(seconds: 30);
+const _checkTimeout = Duration(seconds: 30);
+const _checkRetryDelays = [Duration(seconds: 2), Duration(seconds: 4)];
 
 class _DigestSink implements Sink<Digest> {
   late Digest value;
@@ -303,11 +311,18 @@ abstract class Updater {
 }
 
 class PlatformUpdater implements Updater {
-  PlatformUpdater({HttpClient? client})
-    : _client = client ?? (HttpClient()..connectionTimeout = _networkTimeout);
+  PlatformUpdater({
+    HttpClient? client,
+    Uri? manifestUrl,
+    Future<void> Function(Duration)? retryPause,
+  }) : _client = client ?? (HttpClient()..connectionTimeout = _checkTimeout),
+       _manifestUrl = manifestUrl ?? updateManifestUrl,
+       _retryPause = retryPause ?? ((delay) => Future<void>.delayed(delay));
 
   static const _channel = MethodChannel('impostor/updater');
   final HttpClient _client;
+  final Uri _manifestUrl;
+  final Future<void> Function(Duration) _retryPause;
 
   @override
   Future<AppVersion> currentVersion() async {
@@ -320,28 +335,48 @@ class PlatformUpdater implements Updater {
 
   @override
   Future<UpdateInfo> fetchLatest() async {
-    try {
-      final request = await _client
-          .getUrl(updateManifestUrl)
-          .timeout(_networkTimeout);
-      final response = await request.close().timeout(_networkTimeout);
-      if (response.statusCode != HttpStatus.ok) {
-        await response.drain<void>();
-        throw const UpdateException('Todavía no hay versiones publicadas.');
+    for (var attempt = 1; attempt <= _maxAttempts; attempt++) {
+      try {
+        return await _fetchLatestOnce();
+      } on _RetryableCheckFailure catch (failure) {
+        if (attempt >= _maxAttempts) throw failure.error;
+        await _retryPause(_checkRetryDelays[attempt - 1]);
       }
-      final body = await response
-          .transform(utf8.decoder)
-          .join()
-          .timeout(_networkTimeout);
-      return UpdateInfo.parse(body);
+    }
+    throw StateError('fetchLatest attempts exhausted');
+  }
+
+  Future<UpdateInfo> _fetchLatestOnce() async {
+    try {
+      final request = await _client.getUrl(_manifestUrl).timeout(_checkTimeout);
+      final response = await request.close().timeout(_checkTimeout);
+      if (response.statusCode == HttpStatus.ok) {
+        final body = await response
+            .transform(utf8.decoder)
+            .join()
+            .timeout(_checkTimeout);
+        return UpdateInfo.parse(body);
+      }
+      await response.drain<void>().timeout(_checkTimeout);
+      if (response.statusCode == HttpStatus.tooManyRequests ||
+          response.statusCode >= 500) {
+        throw const _RetryableCheckFailure(
+          UpdateException('No se pudo buscar. Probá de nuevo.'),
+        );
+      }
+      throw const UpdateException('Todavía no hay versiones publicadas.');
     } on SocketException {
-      throw const UpdateException('No se pudo buscar. Revisá tu conexión.');
+      throw const _RetryableCheckFailure(
+        UpdateException('No se pudo buscar. Revisá tu conexión.'),
+      );
     } on TimeoutException {
-      throw const UpdateException(
-        'La búsqueda tardó demasiado. Probá de nuevo.',
+      throw const _RetryableCheckFailure(
+        UpdateException('La búsqueda tardó demasiado. Probá de nuevo.'),
       );
     } on HttpException {
-      throw const UpdateException('No se pudo buscar. Probá de nuevo.');
+      throw const _RetryableCheckFailure(
+        UpdateException('No se pudo buscar. Probá de nuevo.'),
+      );
     } on HandshakeException {
       throw const UpdateException('No se pudo conectar de forma segura.');
     } on FormatException {
