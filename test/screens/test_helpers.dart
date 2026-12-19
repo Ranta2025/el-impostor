@@ -169,16 +169,23 @@ class FakeUpdater implements Updater {
   }
 }
 
-/// Stand-in for the GitHub feedback launcher so widget tests never open a browser.
+/// Stand-in for the relay so widget tests never touch the network.
 class FakeFeedback implements FeedbackLauncher {
   FakeFeedback({this.error});
 
   FeedbackException? error;
-  final calls = <(FeedbackKind, AppVersion)>[];
+  final reports = <FeedbackReport>[];
+  int nextNumber = 42;
 
   @override
-  Future<void> open(FeedbackKind kind, AppVersion version) async {
+  Future<FeedbackReceipt> submit(FeedbackReport report) async {
     if (error != null) throw error!;
-    calls.add((kind, version));
+    reports.add(report);
+    return FeedbackReceipt(
+      number: nextNumber,
+      url: Uri.parse(
+        'https://github.com/Ranta2025/el-impostor/issues/$nextNumber',
+      ),
+    );
   }
 }

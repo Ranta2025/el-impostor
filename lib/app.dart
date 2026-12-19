@@ -39,8 +39,7 @@ class _ImpostorAppState extends State<ImpostorApp> {
   late bool _animations;
   late final Random _fallbackRandom;
   late final Updater _updater = widget.updater ?? PlatformUpdater();
-  late final FeedbackLauncher _feedback =
-      widget.feedback ?? const PlatformFeedback();
+  late final FeedbackLauncher _feedback = widget.feedback ?? PlatformFeedback();
 
   @override
   void initState() {

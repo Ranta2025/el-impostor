@@ -184,66 +184,127 @@ void main() {
     });
   });
 
-  group('sugerencias y errores (S20)', () {
-    Future<void> openFeedback(
+  group('sugerencias y errores (S23)', () {
+    Future<FakeFeedback> openForm(
       WidgetTester tester,
-      FakeFeedback feedback,
-    ) async {
+      FeedbackKind kind, {
+      FakeFeedback? feedback,
+    }) async {
+      final fake = feedback ?? FakeFeedback();
       await pumpImpostorApp(
         tester,
         await testPrefs(),
         updater: FakeUpdater(),
-        feedback: feedback,
+        feedback: fake,
       );
       await tester.tap(find.byTooltip('Ajustes y tema'));
       await tester.pumpAndSettle();
       expect(find.text('AYUDA'), findsOneWidget);
       expect(find.text('¿Un error o una idea?'), findsOneWidget);
-      await tester.ensureVisible(find.text('Reportar un error'));
+      final button = find.text(
+        kind == FeedbackKind.bug ? 'Reportar un error' : 'Sugerir una mejora',
+      );
+      await tester.ensureVisible(button);
       await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      return fake;
     }
 
-    testWidgets('Reportar un error abre un issue con la versión instalada', (
+    testWidgets('abre el formulario de error y no envía texto vacío', (
       tester,
     ) async {
-      final feedback = FakeFeedback();
-      await openFeedback(tester, feedback);
-      await tester.tap(find.text('Reportar un error'));
+      final feedback = await openForm(tester, FeedbackKind.bug);
+      expect(find.text('Reportar un error'), findsOneWidget);
+      expect(find.text('¿QUÉ PASÓ?'), findsOneWidget);
+      await tester.ensureVisible(find.text('Enviar reporte'));
       await tester.pumpAndSettle();
-      expect(feedback.calls.single.$1, FeedbackKind.bug);
-      expect(feedback.calls.single.$2.name, '0.1.0');
-      expect(feedback.calls.single.$2.code, 1);
+      await tester.tap(find.text('Enviar reporte'));
+      await tester.pump();
+      expect(find.text('Contá un poco más qué pasó.'), findsOneWidget);
+      expect(feedback.reports, isEmpty);
+    });
+
+    testWidgets('envía lo escrito con la versión y muestra el issue creado', (
+      tester,
+    ) async {
+      final feedback = await openForm(tester, FeedbackKind.bug);
+      await tester.enterText(
+        find.byKey(const ValueKey('feedback-main')),
+        'Se cierra al votar con 5 jugadores',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('feedback-extra')),
+        'Debería volver a la ronda',
+      );
+      await tester.ensureVisible(find.text('Enviar reporte'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Enviar reporte'));
+      await tester.pumpAndSettle();
+      final report = feedback.reports.single;
+      expect(report.kind, FeedbackKind.bug);
+      expect(report.message, 'Se cierra al votar con 5 jugadores');
+      expect(report.extra, 'Debería volver a la ronda');
+      expect(report.version.name, '0.1.0');
+      expect(report.version.code, 1);
+      expect(find.text('¡Gracias!'), findsOneWidget);
       expect(
-        find.text('Se abrió GitHub en el navegador. Publicá el issue ahí.'),
+        find.text('Tu reporte quedó como issue #42 en GitHub.'),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(find.text('Volver a Ajustes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Volver a Ajustes'));
+      await tester.pumpAndSettle();
+      expect(find.text('¿Un error o una idea?'), findsOneWidget);
+    });
+
+    testWidgets('la sugerencia de mejora usa su propio formulario', (
+      tester,
+    ) async {
+      final feedback = await openForm(tester, FeedbackKind.improvement);
+      expect(find.text('¿QUÉ TE GUSTARÍA MEJORAR?'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('feedback-main')),
+        'Más categorías',
+      );
+      await tester.ensureVisible(find.text('Enviar sugerencia'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Enviar sugerencia'));
+      await tester.pumpAndSettle();
+      expect(feedback.reports.single.kind, FeedbackKind.improvement);
+      expect(feedback.reports.single.message, 'Más categorías');
+      expect(
+        find.text('Tu sugerencia quedó como issue #42 en GitHub.'),
         findsOneWidget,
       );
     });
 
-    testWidgets('Sugerir una mejora abre un issue de idea', (tester) async {
-      final feedback = FakeFeedback();
-      await openFeedback(tester, feedback);
-      await tester.ensureVisible(find.text('Sugerir una mejora'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Sugerir una mejora'));
-      await tester.pumpAndSettle();
-      expect(feedback.calls.single.$1, FeedbackKind.improvement);
-      expect(feedback.calls.single.$2.name, '0.1.0');
-    });
-
-    testWidgets('muestra el error sin romper la pantalla', (tester) async {
-      final feedback = FakeFeedback(
-        error: const FeedbackException(
-          'No se pudo abrir GitHub. Probá de nuevo.',
+    testWidgets('muestra el error sin perder el texto escrito', (tester) async {
+      final feedback = await openForm(
+        tester,
+        FeedbackKind.bug,
+        feedback: FakeFeedback(
+          error: const FeedbackException(
+            'No se pudo enviar. Revisá tu conexión.',
+          ),
         ),
       );
-      await openFeedback(tester, feedback);
-      await tester.tap(find.text('Reportar un error'));
+      await tester.enterText(
+        find.byKey(const ValueKey('feedback-main')),
+        'Se cierra al votar',
+      );
+      await tester.ensureVisible(find.text('Enviar reporte'));
       await tester.pumpAndSettle();
-      expect(feedback.calls, isEmpty);
+      await tester.tap(find.text('Enviar reporte'));
+      await tester.pumpAndSettle();
+      expect(feedback.reports, isEmpty);
       expect(
-        find.text('No se pudo abrir GitHub. Probá de nuevo.'),
+        find.text('No se pudo enviar. Revisá tu conexión.'),
         findsOneWidget,
       );
+      expect(find.text('Se cierra al votar'), findsOneWidget);
+      expect(find.text('Enviar reporte'), findsOneWidget);
     });
   });
 }

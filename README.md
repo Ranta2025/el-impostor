@@ -6,7 +6,7 @@ people out, and find every impostor before they reach parity.
 
 - 16 categories, three modes (Clásico, Incógnito, Caos), 3–20 players
 - Eight themes and the "Los Sospechosos" characters
-- No internet, no accounts, no payments during play (the app only uses the network to look for updates; bug reports and suggestions open a prefilled GitHub issue in the browser)
+- No internet, no accounts, no payments during play (the network is used only to look for updates and to send bug reports or suggestions; the local game is fully offline)
 
 ## Install
 
@@ -16,9 +16,13 @@ actualizaciones** inside the app. On slow or unstable connections the download r
 bytes already saved (HTTP Range requests) instead of starting over, retries dropped connections,
 reuses an already verified APK and checks its SHA-256 before opening the installer.
 
-**Ajustes → Ayuda** has "Reportar un error" and "Sugerir una mejora": each opens GitHub's
-new-issue page in the browser with the app version and device already filled in, ready to publish
-as an issue in this repository. It needs a GitHub account and no token lives in the app.
+**Ajustes → Ayuda** has "Reportar un error" and "Sugerir una mejora". Each opens a form where
+the player writes what happened or the idea; on send, the app posts it with its version and
+device to the small Cloudflare Worker in `relay/`, which validates it, limits abuse and creates
+the issue in this repository. No GitHub account is needed in the app and no token lives in the
+APK: `GITHUB_TOKEN` is a secret stored only in Cloudflare (use a fine-grained token restricted
+to Issues: read and write on this repository). Deploy with
+`cd relay && wrangler deploy` and `wrangler secret put GITHUB_TOKEN`.
 
 ## Develop
 

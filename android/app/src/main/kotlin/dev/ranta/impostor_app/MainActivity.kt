@@ -1,6 +1,5 @@
 package dev.ranta.impostor_app
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -32,19 +31,6 @@ class MainActivity : FlutterActivity() {
                     "deviceInfo" -> result.success(
                         "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"
                     )
-                    "openUrl" -> {
-                        val url = call.argument<String>("url")
-                        val uri = url?.let { Uri.parse(it) }
-                        if (uri == null ||
-                            uri.scheme != "https" ||
-                            uri.host != "github.com" ||
-                            !uri.path.orEmpty().startsWith("/Ranta2025/el-impostor/issues/new")
-                        ) {
-                            result.error("bad_args", "issue url is required", null)
-                        } else {
-                            result.success(openUrl(uri))
-                        }
-                    }
                     "installApk" -> {
                         val path = call.argument<String>("path")
                         if (path == null) {
@@ -56,16 +42,6 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
-    }
-
-    /** Opens a prefilled GitHub issue in the browser. */
-    private fun openUrl(uri: Uri): String = try {
-        startActivity(Intent(Intent.ACTION_VIEW, uri))
-        "started"
-    } catch (e: ActivityNotFoundException) {
-        "error"
-    } catch (e: Exception) {
-        "error"
     }
 
     /** Opens the system installer, or the permission screen the first time. */
