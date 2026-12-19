@@ -52,3 +52,7 @@ app.*.map.json
 *.jks
 *.keystore
 dist/
+
+# Local relay secret (never commit)
+.relay-token
+relay/.wrangler/

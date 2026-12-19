@@ -1,0 +1,11 @@
+name = "impostor-feedback"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[vars]
+REPO = "Ranta2025/el-impostor"
+
+[[kv_namespaces]]
+binding = "FEEDBACK_KV"
+id = "ca74e30797394b7d81df2a6a427da8d7"
