@@ -44,6 +44,8 @@ Status: T1–T9 done; T10–T14 pending (L8).
 
 - **S22 — Visible loading while checking.** "cuando toque el boton de buscar actualizacion se queda ahi hasta que sale la respuesta y no sabes si esta haciendo algo, que salga algo como cargando" — while "Buscar actualizaciones" waits for GitHub, the panel shows "Buscando actualizaciones…" with an animated progress bar and the button reads "Buscando…" (disabled); both disappear when the answer or the error arrives.
 
+- **S23 — Feedback form with relay.** "mira lo de los bugs y las ideas esta muy forzado ahi donde esta dejalo en su lugar y ponle una interfaz donde el usuario escriba lo necesario y cuando envie por detras arme todo y lo mande es mas comodo para el usuario asi" — the Ayuda section stays in Ajustes with "Reportar un error" and "Sugerir una mejora"; each opens a form screen where the player writes what happened (or the idea) and optionally what they expected (or why it helps). On "Enviar", the app posts kind, texts, app version and device to a relay (Cloudflare Worker). The relay validates and rate-limits submissions, builds the issue title and body, and creates the issue in Ranta2025/el-impostor with a GitHub token kept only as a Cloudflare secret (never in the APK). No GitHub account is needed in the app. The app shows a loading state while sending, shows errors inline, never auto-retries a submission (to avoid duplicate issues), and on success shows the created issue number. Replaces the S20 prefilled-browser launch.
+
 ## Tasks
 
 - T1 | S1,S2 | inline | scaffold Flutter Android project, analysis and test setup | c6bc49d ✅
@@ -72,6 +74,10 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T24 | S19,S20 | inline | publish 0.1.3+4 | a9aec9b ✅ (v0.1.3, APK 50.8 MB, sha256 16358835…182087); release order fixed a2cb789, d633bcf
 - T25 | S21 | worker mxtqrqrd-1-hyq2 | resilient update check (retries + longer timeout) | 55c25e5 ✅ (91 tests, analyze clean)
 - T26 | S22 | inline | loading state for the update check | b9ba9d1 ✅ (theme_screen 10/10, analyze clean)
+- T27 | S23 | inline | feedback form screen + relay HTTP client | pending
+- T28 | S23 | inline | Cloudflare Worker relay (validation, rate limit, GitHub issue creation) + tests | pending
+- T29 | S23 | inline | deploy relay and set GITHUB_TOKEN secret (fine-grained token, outside app) | pending
+- T30 | S21,S22,S23 | inline | rebuild and publish 0.1.4+5 with retries, loading and feedback form | pending (upload paused at user request, L23)
 
 ## Log
 
@@ -97,3 +103,5 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - L20 (user): "en el telefono tenia la 0.1.1 y estaban publicados la 0.1.2 y la 0.1.3 y se mareaba y no encontraba mira a ver si eso influye". Evidence: several releases do not matter (app reads only releases/latest/download/update.json, verified redirect to v0.1.3, and compares versionCode). Cause: release.sh published update.json before the 14-17 min APK upload, so latest pointed to a missing APK (404). Fix: draft release, APK first, manifest, then publish.
 - L21 (user): "porque le daba en buscar actualizacion y no encontraba"; asked which message: "No se pudo buscar / tardó demasiado". Cause: fetchLatest has a 15 s budget for 3 TLS hops (github.com → github.com/download → release-assets.githubusercontent.com) and no retry.
 - L22 (user): "tambien incluye ya en el arreglo que cuando toque el boton de buscar actualizacion se queda ahi hasta que sale la respuesta y no sabes si esta haciendo algo, que salga algo como cargando".
+- L23 (user): "es que la conexion esta muy lenta no la subas todavia espera" — paused the 0.1.4 APK upload (draft release v0.1.4 with only update.json; latest published remains 0.1.3). Network measured 34 KB/s to GitHub upload, repeated HTTP 408.
+- L24 (user): "mira lo de los bugs y las ideas esta muy forzado ahi donde esta dejalo en su lugar y ponle una interfaz donde el usuario escriba lo necesario y cuando envie por detras arme todo y lo mande es mas comodo para el usuario asi"; chose "Relay con backend". Decision: form + Cloudflare Worker relay (wrangler already logged in) with fine-grained GitHub token confined to the Worker; no token in the APK.
