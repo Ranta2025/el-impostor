@@ -70,7 +70,7 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T22 | S19 | inline | resumable Range download, auto-resume and verified APK reuse | 45f6620 ✅ (10/10 updater tests)
 - T23 | S20 | inline | feedback panel opening prefilled GitHub issues | 7566cc2 ✅ (84 tests, analyze clean)
 - T24 | S19,S20 | inline | publish 0.1.3+4 | a9aec9b ✅ (v0.1.3, APK 50.8 MB, sha256 16358835…182087); release order fixed a2cb789, d633bcf
-- T25 | S21 | worker | resilient update check (retries + longer timeout) | pending
+- T25 | S21 | worker mxtqrqrd-1-hyq2 | resilient update check (retries + longer timeout) | 55c25e5 ✅ (91 tests, analyze clean)
 - T26 | S22 | inline | loading state for the update check | b9ba9d1 ✅ (theme_screen 10/10, analyze clean)
 
 ## Log
