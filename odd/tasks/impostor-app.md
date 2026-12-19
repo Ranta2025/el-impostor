@@ -102,9 +102,9 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T30 | S21,S22,S23 | inline | rebuild and publish 0.1.4+5 with retries, loading and feedback form | pending (upload paused at user request, L23)
 - T31 | S24 | worker mxut1lvd-2-nvjw + inline fix | drawing mode: mode option, canvas with one stroke per turn and player colors, 2 laps, vote/result with drawing | a535ade ✅ (101 tests, analyze clean; strokes relative to a square canvas so vote/result copies are not cropped)
 - T32 | S24 | inline | publish 0.1.5+6 with Dibujo | c715d2d ✅ (v0.1.5, APK 50,859,980 bytes, sha256 db56adad…c30e0a; draft-then-publish flow worked)
-- T33 | S25 | worker | optional Mr. White and Bufón roles (engine, prefs, home switches, play flow, results) | pending
+- T33 | S25 | worker mxuu4qec-3-pkp4 + inline fix | optional Mr. White and Bufón roles (engine, prefs, home switches, play flow, results) | 2bfed1d ✅ (Mr. White min raised to 5, L30)
 - T34 | S26 | worker mxuu4rgw-4-6t7m | bundled changelog, NOVEDADES section and full changelog screen | af002b1 ✅ (109 tests with parallel tree, analyze clean)
-- T36 | S27 | inline/worker after T34 | app-level update controller; panel shows live state after navigating away; single in-flight check/download | pending
+- T36 | S27 | worker mxuucw2m-5-y5on + inline cleanup | app-level update controller; panel shows live state after navigating away; single in-flight check/download | c4fcc88 ✅ (139 tests, analyze clean; scope controller made required)
 - T35 | S25,S26,S27 | inline | publish 0.1.6+7 | pending
 
 ## Log
