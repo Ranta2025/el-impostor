@@ -46,6 +46,13 @@ Status: T1–T9 done; T10–T14 pending (L8).
 
 - **S23 — Feedback form with relay.** "mira lo de los bugs y las ideas esta muy forzado ahi donde esta dejalo en su lugar y ponle una interfaz donde el usuario escriba lo necesario y cuando envie por detras arme todo y lo mande es mas comodo para el usuario asi" — the Ayuda section stays in Ajustes with "Reportar un error" and "Sugerir una mejora"; each opens a form screen where the player writes what happened (or the idea) and optionally what they expected (or why it helps). On "Enviar", the app posts kind, texts, app version and device to a relay (Cloudflare Worker). The relay validates and rate-limits submissions, builds the issue title and body, and creates the issue in Ranta2025/el-impostor with a GitHub token kept only as a Cloudflare secret (never in the APK). No GitHub account is needed in the app. The app shows a loading state while sending, shows errors inline, never auto-retries a submission (to avoid duplicate issues), and on success shows the created issue number. Replaces the S20 prefilled-browser launch.
 
+- **S24 — Drawing mode ("Dibujo").** "vamos a meterle mas modos de juego uno que se me ocurre es el que es dibujando , busca informacion de ese y de otros modos mas que sean divertidos para mejorar la app"; "vamos a implementar ese primero en proximas actualizaciones ponemos los demas" (L26–L27). Based on A Fake Artist Goes to New York, adapted to one phone and the existing elimination rules:
+  - MODO gets a fourth option "Dibujo" next to "Clásico", "Incógnito", "Caos"; it needs at least 4 players (with fewer, "Repartir cartas" stays disabled and the home explains "Dibujo necesita al menos 4 jugadores"). Mode choice persists like the others.
+  - Deal is the same peek-up handoff: citizens see the category and the word; the impostor sees "Sos el IMPOSTOR" and only the category (plus the hint when "PISTA AL IMPOSTOR" is on). Impostor count follows the existing stepper/clamp.
+  - Drawing phase replaces the spoken clue round: one shared canvas everyone can see; players draw in the speaking order (activeOrder), each turn is ONE continuous stroke (finger down → up) in that player's own color (from their character); before confirming the player can "Borrar trazo" and redo; "Listo, sigue <name>" passes the turn. The canvas goes around twice ("Vuelta 1 de 2", "Vuelta 2 de 2"), then "Ir a votar".
+  - Vote, elimination reveal, ÚLTIMA CHANCE guess and win rules are the existing ones (S10, S16); the vote screen shows the drawing. If the round continues after an elimination, "Otra vuelta de dibujo" adds one more lap on the same canvas with the remaining players.
+  - Result screen shows the final drawing with the secret word. Strokes are in-memory only for the round.
+
 ## Tasks
 
 - T1 | S1,S2 | inline | scaffold Flutter Android project, analysis and test setup | c6bc49d ✅
@@ -78,6 +85,8 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T28 | S23 | inline | Cloudflare Worker relay (validation, rate limit, GitHub issue creation) + tests | pending
 - T29 | S23 | inline | deploy relay and set GITHUB_TOKEN secret (fine-grained token, outside app) | pending
 - T30 | S21,S22,S23 | inline | rebuild and publish 0.1.4+5 with retries, loading and feedback form | pending (upload paused at user request, L23)
+- T31 | S24 | worker | drawing mode: mode option, canvas with one stroke per turn and player colors, 2 laps, vote/result with drawing | pending
+- T32 | S24 | inline | publish 0.1.5+6 with Dibujo | pending
 
 ## Log
 
@@ -106,3 +115,5 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - L23 (user): "es que la conexion esta muy lenta no la subas todavia espera" — paused the 0.1.4 APK upload (draft release v0.1.4 with only update.json; latest published remains 0.1.3). Network measured 34 KB/s to GitHub upload, repeated HTTP 408.
 - L24 (user): "mira lo de los bugs y las ideas esta muy forzado ahi donde esta dejalo en su lugar y ponle una interfaz donde el usuario escriba lo necesario y cuando envie por detras arme todo y lo mande es mas comodo para el usuario asi"; chose "Relay con backend". Decision: form + Cloudflare Worker relay (wrangler already logged in) with fine-grained GitHub token confined to the Worker; no token in the APK.
 - L25 (user): "si me salio lo de method eso" — phone reached the Worker URL with method_not_allowed; workers.dev TLS reset only affects this PC connection. Published v0.1.4+5 (draft uploads succeeded; published after GITHUB_TOKEN secret configured). Vercel proxy attempt discarded.
+- L26 (user): "vamos a meterle mas modos de juego uno que se me ocurre es el que es dibujando , busca informacion de ese y de otros modos mas que sean divertidos para mejorar la app". Research (explore mxustu0r-1-cotu): Fake Artist rules (one stroke per player, two laps, vote, caught fake may guess the word), candidates Mr. White, Bufón (Jester), Preguntas, Contrarreloj, Camaleón, Infiltrado, Spyfall, Onda. User first picked Dibujo + Mr. White/Bufón + Preguntas in one release.
+- L27 (user): "vamos a implementar ese primero en proximas actualizaciones ponemos los demas" — Dibujo now; Mr. White, Bufón and Preguntas deferred to later updates.
