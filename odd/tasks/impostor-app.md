@@ -40,6 +40,8 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - **S19 — Resumable slow-network updates.** "la conexion en cuba es relativamente lenta queria hacerle como hice en otro proyecto que descargue por tramos asi si falla no empieza de cero" — the updater keeps a `.part` file and resumes with HTTP `Range` from the bytes already downloaded; a dropped connection retries automatically a few times and later taps continue from the partial instead of restarting; a server that ignores `Range` restarts cleanly; the final APK is still verified by SHA-256; an already verified APK in cache (for example after granting the install permission) is reused without downloading again.
 - **S20 — In-app suggestions and bug reports.** "tambien incluirle a la app un apartado donde cualquiera pueda sugerir mejoras y notificar bugs y se guardan como issues en el repo" — settings shows "Reportar un error" and "Sugerir una mejora"; each opens GitHub's new-issue page in the browser with title, body template, app version and device already filled in, and the player publishes it as an issue in Ranta2025/el-impostor. No GitHub token is embedded in the app; publishing needs a GitHub account (decided L19).
 
+- **S21 — Update check survives slow links.** "porque le daba en buscar actualizacion y no encontraba" → the message was "No se pudo buscar / tardó demasiado" (L21). "Buscar actualizaciones" retries transient failures by itself (connection errors, timeouts, dropped responses, HTTP 5xx and 429) up to 3 attempts with a short pause, and gives each attempt 30 s instead of 15 s; the existing Spanish error messages are shown only after the last attempt fails. A 404 still means no published version and is not retried; an invalid manifest is not retried.
+
 ## Tasks
 
 - T1 | S1,S2 | inline | scaffold Flutter Android project, analysis and test setup | c6bc49d ✅
@@ -63,6 +65,10 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T19 | S17 | inline | nocturne redesign: tokens/background/components, home/categories/theme, play screens, icon/splash | pending
 - T20 | S18 | inline | rewrite every catalog hint as a shared vague clue | c8534c3 ✅ (76 tests)
 - T21 | S17,S18 | inline | publish 0.1.2+3 with the redesign and the new hints | 8fb3d9f ✅ (v0.1.2, APK 50.6 MB, sha256 98eb09af…0f5808)
+- T22 | S19 | inline | resumable Range download, auto-resume and verified APK reuse | 45f6620 ✅ (10/10 updater tests)
+- T23 | S20 | inline | feedback panel opening prefilled GitHub issues | 7566cc2 ✅ (84 tests, analyze clean)
+- T24 | S19,S20 | inline | publish 0.1.3+4 | a9aec9b ✅ (v0.1.3, APK 50.8 MB, sha256 16358835…182087); release order fixed a2cb789, d633bcf
+- T25 | S21 | worker | resilient update check (retries + longer timeout) | pending
 
 ## Log
 
@@ -86,3 +92,4 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - L18 (user): "ahora vamos a arreglar una cosa porque ejemplo en palabras que salen que las pistas estan muy obvias ejemplo shrek salio ogro batman murcielago, una uqe vi bien avengers grupo, revisa todo y que las pistas no esten tan a la cara que te guie pero no tan asi a la palabra que entonces se vuelve facil , cuando lo hagas subelo como actualizacion"; then "nono menos evidente, shrek princesa vez que se puede confundir con otro". 354 hints rewritten as shared vague clues; 349 shared by 2+ words in their category, 5 vague singletons (Fotógrafo, Mago, Escalada, Alemania, Detective).
 - L19 (user): "vamos a arreglarle unas cosas en el tema de las descargas de github la conexion en cuba es relativamente lenta queria hacerle como hice en otro proyecto que descargue por tramos asi si falla no empieza de cero y tambien incluirle a la app un apartado donde cualquiera pueda sugerir mejoras y notificar bugs y se guardan como issues en el repo". Decision: Range-resumable `.part` + SHA-256; feedback opens a prefilled GitHub new-issue URL (no token in the app; GitHub account required).
 - L20 (user): "en el telefono tenia la 0.1.1 y estaban publicados la 0.1.2 y la 0.1.3 y se mareaba y no encontraba mira a ver si eso influye". Evidence: several releases do not matter (app reads only releases/latest/download/update.json, verified redirect to v0.1.3, and compares versionCode). Cause: release.sh published update.json before the 14-17 min APK upload, so latest pointed to a missing APK (404). Fix: draft release, APK first, manifest, then publish.
+- L21 (user): "porque le daba en buscar actualizacion y no encontraba"; asked which message: "No se pudo buscar / tardó demasiado". Cause: fetchLatest has a 15 s budget for 3 TLS hops (github.com → github.com/download → release-assets.githubusercontent.com) and no retry.
