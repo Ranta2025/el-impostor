@@ -31,6 +31,7 @@ void main() {
       expect(releaseNotes.first.bullets, [
         'Nuevos roles opcionales en PARTIDA: Mr. White (no tiene palabra y puede ganar solo si adivina) y Bufón (gana solo si lo votan).',
         'Nueva sección Novedades en Ajustes con lo que trae cada versión.',
+        'Si salís de Ajustes durante una descarga, al volver la ves seguir y no se empieza otra.',
       ]);
       expect(releaseNotes[1].bullets, [
         'Nuevo modo Dibujo: cada uno hace un trazo por turno, en dos vueltas, y el impostor solo ve la categoría.',

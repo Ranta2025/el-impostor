@@ -23,6 +23,36 @@ class _InstalledVersionUpdater extends FakeUpdater {
       AppVersion(name: version, code: 1);
 }
 
+class _HeldDownloadUpdater implements Updater {
+  _HeldDownloadUpdater({required this.latest});
+
+  final UpdateInfo latest;
+  final downloadGate = Completer<void>();
+  void Function(double)? onProgress;
+  int downloads = 0;
+  UpdateInfo? installed;
+
+  @override
+  Future<AppVersion> currentVersion() async =>
+      const AppVersion(name: '0.1.0', code: 1);
+
+  @override
+  Future<UpdateInfo> fetchLatest() async => latest;
+
+  @override
+  Future<bool> downloadAndInstall(
+    UpdateInfo info, {
+    void Function(double)? onProgress,
+  }) async {
+    downloads++;
+    this.onProgress = onProgress;
+    installed = info;
+    onProgress?.call(0.4);
+    await downloadGate.future;
+    return true;
+  }
+}
+
 void main() {
   testWidgets('elegir un tema repinta la app y persiste en AppPrefs', (
     tester,
@@ -191,6 +221,55 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Buscar actualizaciones'), findsOneWidget);
+    });
+
+    testWidgets('una descarga sigue y se ve al volver a Ajustes (S27)', (
+      tester,
+    ) async {
+      final updater = _HeldDownloadUpdater(
+        latest: UpdateInfo.parse(
+          '{"versionName":"0.2.0","versionCode":2,"apkUrl":"https://github.com/Ranta2025/el-impostor/releases/download/v0.2.0/el-impostor.apk","sha256":"${'b' * 64}","notes":"Más categorías"}',
+        ),
+      );
+      await pumpImpostorApp(tester, await testPrefs(), updater: updater);
+      await tester.tap(find.byTooltip('Ajustes y tema'));
+      await tester.pumpAndSettle();
+      final check = find.text('Buscar actualizaciones');
+      await tester.ensureVisible(check);
+      await tester.pumpAndSettle();
+      await tester.tap(check);
+      await tester.pumpAndSettle();
+      final install = find.text('Descargar e instalar');
+      await tester.ensureVisible(install);
+      await tester.pumpAndSettle();
+      await tester.tap(install);
+      await tester.pump();
+      expect(find.text('Descargando… 40%'), findsOneWidget);
+
+      final back = find.byTooltip('Volver');
+      await tester.ensureVisible(back);
+      await tester.pumpAndSettle();
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+      expect(find.text('Tema'), findsNothing);
+
+      await tester.tap(find.byTooltip('Ajustes y tema'));
+      await tester.pumpAndSettle();
+      final downloading = find.text('Descargando… 40%');
+      expect(downloading, findsOneWidget);
+      expect(find.text('Descargar e instalar'), findsNothing);
+      await tester.ensureVisible(downloading);
+      await tester.pumpAndSettle();
+      await tester.tap(downloading);
+      await tester.pump();
+      expect(updater.downloads, 1);
+
+      updater.downloadGate.complete();
+      await tester.pumpAndSettle();
+      expect(updater.downloads, 1);
+      expect(updater.installed?.versionName, '0.2.0');
+      expect(find.text('Abriendo el instalador…'), findsOneWidget);
+      expect(find.text('Descargar e instalar'), findsOneWidget);
     });
   });
 

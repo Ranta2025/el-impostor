@@ -10,6 +10,7 @@ import 'screens/home_screen.dart';
 import 'theme/app_theme.dart';
 import 'theme/palettes.dart';
 import 'ui/scope.dart';
+import 'update/update_controller.dart';
 import 'update/updater.dart';
 
 export 'ui/scope.dart' show GameFactory, ImpostorScope;
@@ -39,6 +40,7 @@ class _ImpostorAppState extends State<ImpostorApp> {
   late bool _animations;
   late final Random _fallbackRandom;
   late final Updater _updater = widget.updater ?? PlatformUpdater();
+  late final UpdateController _updateController = UpdateController(_updater);
   late final FeedbackLauncher _feedback = widget.feedback ?? PlatformFeedback();
 
   @override
@@ -47,6 +49,13 @@ class _ImpostorAppState extends State<ImpostorApp> {
     _palette = ImpostorPalette.byId(widget.prefs.themeId);
     _animations = widget.prefs.animations;
     _fallbackRandom = widget.random ?? Random();
+    unawaited(_updateController.loadInstalled());
+  }
+
+  @override
+  void dispose() {
+    _updateController.dispose();
+    super.dispose();
   }
 
   @override
@@ -85,6 +94,7 @@ class _ImpostorAppState extends State<ImpostorApp> {
       setThemeId: _setThemeId,
       setAnimations: _setAnimations,
       updater: _updater,
+      updateController: _updateController,
       feedback: _feedback,
       child: MaterialApp(
         debugShowCheckedModeBanner: false,

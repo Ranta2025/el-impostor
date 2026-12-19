@@ -4,6 +4,7 @@ import '../feedback/feedback.dart';
 import '../game/game.dart';
 import '../game/prefs.dart';
 import '../theme/palettes.dart';
+import '../update/update_controller.dart';
 import '../update/updater.dart';
 
 typedef GameFactory = Game Function(
@@ -11,7 +12,8 @@ typedef GameFactory = Game Function(
   List<String> recentWords,
 );
 
-/// App-wide palette, animations toggle, preferences and updater (S4, S9, S14).
+/// App-wide palette, animations toggle, preferences, updater and update state
+/// (S4, S9, S14, S27).
 class ImpostorScope extends InheritedWidget {
   const ImpostorScope({
     super.key,
@@ -21,6 +23,7 @@ class ImpostorScope extends InheritedWidget {
     required this.setThemeId,
     required this.setAnimations,
     required this.updater,
+    required this.updateController,
     required this.feedback,
     required super.child,
   });
@@ -31,6 +34,7 @@ class ImpostorScope extends InheritedWidget {
   final ValueChanged<String> setThemeId;
   final ValueChanged<bool> setAnimations;
   final Updater updater;
+  final UpdateController updateController;
   final FeedbackLauncher feedback;
 
   static ImpostorScope of(BuildContext context) {

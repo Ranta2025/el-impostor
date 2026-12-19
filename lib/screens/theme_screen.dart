@@ -6,6 +6,7 @@ import '../screens/changelog_screen.dart';
 import '../screens/feedback_screen.dart';
 import '../theme/palettes.dart';
 import '../ui/aurora_background.dart';
+import '../update/update_controller.dart';
 import '../update/updater.dart';
 import '../ui/scope.dart';
 import '../ui/widgets.dart';
@@ -122,7 +123,7 @@ class ThemeScreen extends StatelessWidget {
                     const SizedBox(height: 18),
                     Text('ACTUALIZACIONES', style: kickerStyle(p)),
                     const SizedBox(height: 8),
-                    _UpdatesPanel(updater: scope.updater),
+                    _UpdatesPanel(controller: scope.updateController),
                     const SizedBox(height: 18),
                     Text('AYUDA', style: kickerStyle(p)),
                     const SizedBox(height: 8),
@@ -552,175 +553,122 @@ class _ChangelogPanelState extends State<_ChangelogPanel> {
   }
 }
 
-/// Installed version plus the GitHub update check (S14).
-class _UpdatesPanel extends StatefulWidget {
-  const _UpdatesPanel({required this.updater});
+/// Installed version plus the GitHub update check, backed by app state
+/// (S14, S22, S27).
+class _UpdatesPanel extends StatelessWidget {
+  const _UpdatesPanel({required this.controller});
 
-  final Updater updater;
-
-  @override
-  State<_UpdatesPanel> createState() => _UpdatesPanelState();
-}
-
-class _UpdatesPanelState extends State<_UpdatesPanel> {
-  AppVersion? _installed;
-  UpdateInfo? _available;
-  String? _message;
-  bool _busy = false;
-  bool _checking = false;
-  double? _progress;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.updater.currentVersion().then(
-      (v) {
-        if (mounted) setState(() => _installed = v);
-      },
-      onError: (Object _) {
-        if (mounted) {
-          setState(() => _message = 'No se pudo leer la versión instalada.');
-        }
-      },
-    );
-  }
-
-  Future<void> _run(Future<void> Function() action) async {
-    setState(() {
-      _busy = true;
-      _message = null;
-    });
-    try {
-      await action();
-    } on UpdateException catch (e) {
-      if (mounted) setState(() => _message = e.message);
-    } catch (_) {
-      if (mounted) setState(() => _message = 'Algo salió mal. Probá de nuevo.');
-    } finally {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _checking = false;
-          _progress = null;
-        });
-      }
-    }
-  }
-
-  Future<void> _check() => _run(() async {
-    setState(() => _checking = true);
-    final latest = await widget.updater.fetchLatest();
-    final installed = _installed ?? await widget.updater.currentVersion();
-    if (!mounted) return;
-    setState(() {
-      _installed = installed;
-      _available = latest.isNewerThan(installed) ? latest : null;
-      _message = _available == null ? 'Ya tenés la última versión.' : null;
-    });
-  });
-
-  Future<void> _install() => _run(() async {
-    final started = await widget.updater.downloadAndInstall(
-      _available!,
-      onProgress: (value) {
-        if (mounted) setState(() => _progress = value);
-      },
-    );
-    if (!mounted) return;
-    setState(() {
-      _message = started ? 'Abriendo el instalador…' : 'Permití "Instalar apps desconocidas" para El Impostor y tocá de nuevo Descargar e instalar.';
-    });
-  });
+  final UpdateController controller;
 
   @override
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
-    final available = _available;
-    final progress = _progress;
-    return GlassPanel(
-      borderRadius: 20,
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            _installed == null ? 'Versión…' : 'Versión ${_installed!.name}',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-              color: p.foreground,
-            ),
-          ),
-          if (available != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              'Hay una versión nueva: ${available.versionName}',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w900,
-                color: p.accent,
-              ),
-            ),
-            if (available.notes.isNotEmpty) ...[
-              const SizedBox(height: 4),
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final installed = controller.installed;
+        final available = controller.available;
+        final message = controller.message;
+        final checking = controller.checking;
+        final downloading = controller.downloading;
+        final progress = controller.progress;
+        final busy = checking || downloading;
+        final percent = progress != null && progress >= 0
+            ? (progress * 100).round()
+            : null;
+        final label = checking
+            ? 'Buscando…'
+            : downloading
+            ? (percent == null ? 'Descargando…' : 'Descargando… $percent%')
+            : available == null
+            ? 'Buscar actualizaciones'
+            : 'Descargar e instalar';
+        return GlassPanel(
+          borderRadius: 20,
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               Text(
-                available.notes,
+                installed == null ? 'Versión…' : 'Versión ${installed.name}',
                 style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: p.soft,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: p.foreground,
                 ),
               ),
+              if (available != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Hay una versión nueva: ${available.versionName}',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900,
+                    color: p.accent,
+                  ),
+                ),
+                if (available.notes.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    available.notes,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: p.soft,
+                    ),
+                  ),
+                ],
+              ],
+              if (message != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  message,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: p.soft,
+                  ),
+                ),
+              ],
+              if (checking) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Buscando actualizaciones…',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: p.soft,
+                  ),
+                ),
+              ],
+              if (progress != null || checking || downloading) ...[
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    value: progress == null || progress < 0 ? null : progress,
+                    minHeight: 6,
+                    color: p.accent,
+                    backgroundColor: p.foreground.withValues(alpha: 0.15),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              PillButton(
+                label: label,
+                ghost: available == null,
+                expand: true,
+                height: 50,
+                onPressed: busy
+                    ? null
+                    : (available == null
+                          ? controller.check
+                          : controller.install),
+              ),
             ],
-          ],
-          if (_message != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _message!,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: p.soft,
-              ),
-            ),
-          ],
-          if (_checking) ...[
-            const SizedBox(height: 8),
-            Text(
-              'Buscando actualizaciones…',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: p.soft,
-              ),
-            ),
-          ],
-          if (progress != null || _checking) ...[
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(99),
-              child: LinearProgressIndicator(
-                value: progress == null || progress < 0 ? null : progress,
-                minHeight: 6,
-                color: p.accent,
-                backgroundColor: p.foreground.withValues(alpha: 0.15),
-              ),
-            ),
-          ],
-          const SizedBox(height: 12),
-          PillButton(
-            label: _checking
-                ? 'Buscando…'
-                : available == null
-                ? 'Buscar actualizaciones'
-                : 'Descargar e instalar',
-            ghost: available == null,
-            expand: true,
-            height: 50,
-            onPressed: _busy ? null : (available == null ? _check : _install),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:impostor_app/app.dart';
 import 'package:impostor_app/theme/palettes.dart';
 import 'package:impostor_app/ui/drawing_canvas.dart';
+import 'package:impostor_app/update/update_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../screens/test_helpers.dart';
@@ -12,6 +13,9 @@ void main() {
     (tester) async {
       final prefs = await testPrefs();
       List<Offset>? captured;
+      final updater = FakeUpdater();
+      final controller = UpdateController(updater);
+      addTearDown(controller.dispose);
       await tester.pumpWidget(
         ImpostorScope(
           palette: ImpostorPalette.aurora_,
@@ -19,7 +23,8 @@ void main() {
           prefs: prefs,
           setThemeId: (_) {},
           setAnimations: (_) {},
-          updater: FakeUpdater(),
+          updater: updater,
+          updateController: controller,
           feedback: FakeFeedback(),
           child: MaterialApp(
             home: Scaffold(

@@ -23,6 +23,7 @@ const List<ReleaseNote> releaseNotes = [
     bullets: [
       'Nuevos roles opcionales en PARTIDA: Mr. White (no tiene palabra y puede ganar solo si adivina) y Bufón (gana solo si lo votan).',
       'Nueva sección Novedades en Ajustes con lo que trae cada versión.',
+      'Si salís de Ajustes durante una descarga, al volver la ves seguir y no se empieza otra.',
     ],
   ),
   ReleaseNote(
