@@ -53,6 +53,19 @@ Status: T1–T9 done; T10–T14 pending (L8).
   - Vote, elimination reveal, ÚLTIMA CHANCE guess and win rules are the existing ones (S10, S16); the vote screen shows the drawing. If the round continues after an elimination, "Otra vuelta de dibujo" adds one more lap on the same canvas with the remaining players.
   - Result screen shows the final drawing with the secret word. Strokes are in-memory only for the round.
 
+- **S25 — Optional roles "Mr. White" and "Bufón".** "puedes seguir con el siguiente modo" (L28); next item from L26/L27. PARTIDA gets two switches, off by default and persisted: "Mr. White" and "Bufón". They combine with every mode (Clásico, Incógnito, Caos, Dibujo).
+  - Mr. White (needs at least 4 players): one extra player who receives no word, no category and no hint; the peek shows "Sos MR. WHITE" and "No tenés palabra. Escuchá a los demás y disimulá." He plays on the impostors' side: he counts with the impostors for parity, and if the impostors win while he is still in, he scores +1 with them. Citizens only win when every impostor AND Mr. White are out. When Mr. White is voted out he gets "ÚLTIMA CHANCE": guessing the word makes him win the round ALONE (+2 points for him only, nobody else scores); a miss eliminates him and the round continues by the existing rules.
+  - Bufón (needs at least 5 players): one citizen is secretly the Bufón; he receives the same word as the citizens and the peek shows "Sos el BUFÓN" and "Tenés la palabra, pero ganás si te votan para afuera." While alive he counts as a citizen for parity. If he is voted out, the reveal shows "¡ERA EL BUFÓN!", the round ends immediately and he wins ALONE (+3 points for him only, nobody else scores).
+  - Player limits: the impostor stepper/clamp must keep citizens (Bufón included) strictly more than impostors plus Mr. White at the start; with too few players for an enabled role, "Repartir cartas" stays disabled and the home says "Mr. White necesita al menos 4 jugadores" or "Bufón necesita al menos 5 jugadores".
+  - The speaking/drawing order includes Mr. White and the Bufón like anyone else; results and Marcador show the new outcomes ("¡GANÓ MR. WHITE!", "¡GANÓ EL BUFÓN!").
+- **S26 — In-app release notes ("Novedades").** "porque instalas nuevas versiones pero deja un logar donde te salga lo que se ha incluido en cada actualizacion para que el usuario tenga mas conocimiento" (L28). Ajustes gets a "NOVEDADES" section above "ACTUALIZACIONES" showing the installed version's title and its bullet list, plus "Ver todas las novedades", which opens a screen listing every version newest first with its date and bullets. The notes are bundled in the app (work offline). A test fails when the newest changelog entry does not match the `version:` name in pubspec.yaml, so every release must add its notes. Entries (Spanish, newest first):
+  - 0.1.6 — Mr. White y Bufón: "Nuevos roles opcionales en PARTIDA: Mr. White (no tiene palabra y puede ganar solo si adivina) y Bufón (gana solo si lo votan).", "Nueva sección Novedades en Ajustes con lo que trae cada versión."
+  - 0.1.5 — Modo Dibujo (2026-12-19): "Nuevo modo Dibujo: cada uno hace un trazo por turno, en dos vueltas, y el impostor solo ve la categoría.", "El dibujo se ve en la votación y en el resultado."
+  - 0.1.4 — Conexiones lentas y ayuda (2026-12-19): "Buscar actualizaciones muestra que está cargando y reintenta sola si la conexión falla.", "Reportá errores o sugerí mejoras desde Ajustes → Ayuda, sin cuenta."
+  - 0.1.3 — Descargas por tramos (2026-12-18): "Si se corta la descarga de una actualización, sigue desde donde quedó."
+  - 0.1.2 — Nuevo diseño (2026-12-18): "Diseño nuevo con 8 temas: 6 oscuros con neón y 2 claros.", "Pistas más sutiles que guían sin delatar la palabra."
+  - 0.1.1 — Primera versión (2026-12-18): "16 categorías, modos Clásico, Incógnito y Caos.", "Eliminación por votos, última chance del impostor y marcador.", "Jugadores guardados y actualizaciones desde la app."
+
 ## Tasks
 
 - T1 | S1,S2 | inline | scaffold Flutter Android project, analysis and test setup | c6bc49d ✅
@@ -87,6 +100,9 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T30 | S21,S22,S23 | inline | rebuild and publish 0.1.4+5 with retries, loading and feedback form | pending (upload paused at user request, L23)
 - T31 | S24 | worker mxut1lvd-2-nvjw + inline fix | drawing mode: mode option, canvas with one stroke per turn and player colors, 2 laps, vote/result with drawing | a535ade ✅ (101 tests, analyze clean; strokes relative to a square canvas so vote/result copies are not cropped)
 - T32 | S24 | inline | publish 0.1.5+6 with Dibujo | c715d2d ✅ (v0.1.5, APK 50,859,980 bytes, sha256 db56adad…c30e0a; draft-then-publish flow worked)
+- T33 | S25 | worker | optional Mr. White and Bufón roles (engine, prefs, home switches, play flow, results) | pending
+- T34 | S26 | worker | bundled changelog, NOVEDADES section and full changelog screen | pending
+- T35 | S25,S26 | inline | publish 0.1.6+7 | pending
 
 ## Log
 
@@ -117,3 +133,4 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - L25 (user): "si me salio lo de method eso" — phone reached the Worker URL with method_not_allowed; workers.dev TLS reset only affects this PC connection. Published v0.1.4+5 (draft uploads succeeded; published after GITHUB_TOKEN secret configured). Vercel proxy attempt discarded.
 - L26 (user): "vamos a meterle mas modos de juego uno que se me ocurre es el que es dibujando , busca informacion de ese y de otros modos mas que sean divertidos para mejorar la app". Research (explore mxustu0r-1-cotu): Fake Artist rules (one stroke per player, two laps, vote, caught fake may guess the word), candidates Mr. White, Bufón (Jester), Preguntas, Contrarreloj, Camaleón, Infiltrado, Spyfall, Onda. User first picked Dibujo + Mr. White/Bufón + Preguntas in one release.
 - L27 (user): "vamos a implementar ese primero en proximas actualizaciones ponemos los demas" — Dibujo now; Mr. White, Bufón and Preguntas deferred to later updates.
+- L28 (user): "puedes seguir con el siguiente modo , ahora incluye tambien , porque instalas nuevas versiones pero deja un logar donde te salga lo que se ha incluido en cada actualizacion para que el usuario tenga mas conocimiento". Decision: next = Mr. White + Bufón as optional roles (S25); changelog bundled in-app with a pubspec-version guard test (S26); two workers in parallel with disjoint surfaces; publish both as 0.1.6+7.
