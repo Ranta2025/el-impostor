@@ -76,6 +76,19 @@ Status: T1–T9 done; T10–T14 pending (L8).
   - Result screen shows "LA PREGUNTA ERA" with the citizens' question instead of the secret word.
   - Changelog 0.1.7 "Modo Preguntas" with bullets "Nuevo modo Preguntas: todos responden una pregunta y el impostor recibe otra parecida sin saberlo.", "Más de 70 pares de preguntas para responder corto y en voz alta.".
 
+- **S29 — Role switch subtitles are not cut.** "en la interfaz grafica en el cuadrado de mister white no sale el texto completo adivida sale a la mitad lo corta arregla eso tambien" (L32). The dim subtitles under the "Mr. White" and "Bufón" switches in PARTIDA must show the full text ("Sin palabra: gana solo si adivina", "Gana si lo votan") on a 360 dp wide phone, wrapping to a second line instead of being cut with an ellipsis.
+- **S30 — Help panel for modes and roles.** "agrega en una parte no se al lado de partida en el panel principal un boton con un signo de pregunta que cuandot lo tocas abre un panel con la descripcion de cada modo y de cada cosa porque buffon y mr white no sabes si no lo has jugado que de una descripcion de todos los modos que hay" (L32). Next to the "PARTIDA" kicker on the home screen, a "?" icon button (tooltip and semantics "Cómo se juega") opens a scrollable bottom sheet titled "Cómo se juega" with one entry per item, in this order and with these texts:
+  - "Clásico": "Todos reciben la misma palabra menos el impostor, que sabe que lo es. Cada uno dice una palabra relacionada y después votan a quién sacar."
+  - "Incógnito": "El impostor recibe otra palabra parecida y no sabe que es el impostor. Va a hablar convencido, así que escuchen bien."
+  - "Caos": "Cada ronda la cantidad de impostores es sorpresa: puede haber uno solo o varios."
+  - "Dibujo": "Cada uno hace un solo trazo por turno, en dos vueltas, y entre todos dibujan la palabra. El impostor solo ve la categoría. Necesita 4 jugadores o más."
+  - "Preguntas": "Todos responden en voz alta la misma pregunta, menos el impostor, que recibe otra parecida sin saberlo. Después se revela la pregunta y votan."
+  - "Mr. White (opcional)": "No recibe palabra y juega del lado de los impostores. Si lo votan para afuera y adivina la palabra, gana solo. Necesita 5 jugadores o más."
+  - "Bufón (opcional)": "Tiene la palabra como los inocentes, pero quiere que lo voten. Si lo sacan, gana solo. Necesita 5 jugadores o más."
+  - "Pista al impostor": "El impostor recibe una palabra que lo orienta sin delatar la secreta."
+  - "Cómo se gana": "Los inocentes ganan si sacan a todos los impostores (y a Mr. White si está). Los impostores ganan si llegan a ser tantos como los inocentes. Un impostor atrapado tiene una última chance: si adivina la palabra, ganan los impostores."
+  The sheet closes with a "Entendido" button or by swiping down; it does not change any setting.
+
 ## Tasks
 
 - T1 | S1,S2 | inline | scaffold Flutter Android project, analysis and test setup | c6bc49d ✅
@@ -114,7 +127,8 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T34 | S26 | worker mxuu4rgw-4-6t7m | bundled changelog, NOVEDADES section and full changelog screen | af002b1 ✅ (109 tests with parallel tree, analyze clean)
 - T36 | S27 | worker mxuucw2m-5-y5on + inline cleanup | app-level update controller; panel shows live state after navigating away; single in-flight check/download | c4fcc88 ✅ (139 tests, analyze clean; scope controller made required)
 - T37 | S28 | worker | Preguntas mode: question bank + validator, deal, answer round, reveal, vote/elimination without last chance, new pair per continued round, result, changelog 0.1.7 | pending
-- T38 | S28 | inline | publish 0.1.7+8 | pending
+- T39 | S29,S30 | worker (same as T37, home_screen.dart owner) | full role subtitles + "Cómo se juega" help sheet | pending
+- T38 | S28,S29,S30 | inline | publish 0.1.7+8 | pending
 - T35 | S25,S26,S27 | inline | publish 0.1.6+7 | abeccd1 ✅ (v0.1.6, sha256 e69a2beb…f332d3)
 
 ## Log
@@ -150,3 +164,4 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - L29 (user): "una cosa cuando estoy descargando la nueva version y salgo del panel a inicio y vuelvo en la interfaz no sigue la descarga y cuando das buscar se queda ahi , cerre la aplicacion entre y di buscar y encontro y siguio donde se quedo , arregla eos para cuando salga y entre a la interfaz no se pierda eso". Verified in code: `_UpdatesPanelState` (lib/screens/theme_screen.dart) owns `_busy/_checking/_progress/_available`; disposal on navigation hides the still-running download. Scheduled after T34 because that worker edits theme_screen.dart; changelog 0.1.6 bullets must mention this fix.
 - L30 (review): T33 worker mxuu4qec-3-pkp4 reported that 4 players + Mr. White clamps impostors to 0 (1 impostor + Mr. White = 2 vs 2 citizens is already parity). Spec bug: Mr. White minimum raised from 4 to 5 players.
 - L31 (user): "sigue" — continue with the next deferred item: Preguntas mode (S28).
+- L32 (user): "en la interfaz grafica en el cuadrado de mister white no sale el texto completo adivida sale a la mitad lo corta arregla eso tambien , ahora agrega en una parte no se al lado de partida en el panel principal un boton con un signo de pregunta que cuandot lo tocas abre un panel con la descripcion de cada modo y de cada cosa porque buffon y mr white no sabes si no lo has jugado que de una descripcion de todos los modos que hay". Routed to the running T37 worker because both touch lib/screens/home_screen.dart.
