@@ -66,6 +66,8 @@ Status: T1–T9 done; T10–T14 pending (L8).
   - 0.1.2 — Nuevo diseño (2026-12-18): "Diseño nuevo con 8 temas: 6 oscuros con neón y 2 claros.", "Pistas más sutiles que guían sin delatar la palabra."
   - 0.1.1 — Primera versión (2026-12-18): "16 categorías, modos Clásico, Incógnito y Caos.", "Eliminación por votos, última chance del impostor y marcador.", "Jugadores guardados y actualizaciones desde la app."
 
+- **S27 — Update download survives leaving Ajustes.** "cuando estoy descargando la nueva version y salgo del panel a inicio y vuelvo en la interfaz no sigue la descarga y cuando das buscar se queda ahi , cerre la aplicacion entre y di buscar y encontro y siguio donde se quedo , arregla eos para cuando salga y entre a la interfaz no se pierda eso" (L29). Cause: the check/download state lived in `_UpdatesPanelState`; leaving Ajustes disposed it while the download kept running unseen, a second check competed with it on the slow link, and a second "Descargar e instalar" could write the same `.part` file concurrently. Fix: the update state (installed version, available update, message, checking, downloading, progress) lives in one app-level controller shared through ImpostorScope; the panel only displays it. Returning to Ajustes shows the same state and live progress; while downloading the button reads "Descargando… N%" (or "Descargando…" when the size is unknown) and is disabled; only one check and one download run at a time (a second request reuses the running one); when the download finishes while the player is elsewhere, the installer still opens and the result message is kept for when they return.
+
 ## Tasks
 
 - T1 | S1,S2 | inline | scaffold Flutter Android project, analysis and test setup | c6bc49d ✅
@@ -102,7 +104,8 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T32 | S24 | inline | publish 0.1.5+6 with Dibujo | c715d2d ✅ (v0.1.5, APK 50,859,980 bytes, sha256 db56adad…c30e0a; draft-then-publish flow worked)
 - T33 | S25 | worker | optional Mr. White and Bufón roles (engine, prefs, home switches, play flow, results) | pending
 - T34 | S26 | worker | bundled changelog, NOVEDADES section and full changelog screen | pending
-- T35 | S25,S26 | inline | publish 0.1.6+7 | pending
+- T36 | S27 | inline/worker after T34 | app-level update controller; panel shows live state after navigating away; single in-flight check/download | pending
+- T35 | S25,S26,S27 | inline | publish 0.1.6+7 | pending
 
 ## Log
 
@@ -134,3 +137,4 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - L26 (user): "vamos a meterle mas modos de juego uno que se me ocurre es el que es dibujando , busca informacion de ese y de otros modos mas que sean divertidos para mejorar la app". Research (explore mxustu0r-1-cotu): Fake Artist rules (one stroke per player, two laps, vote, caught fake may guess the word), candidates Mr. White, Bufón (Jester), Preguntas, Contrarreloj, Camaleón, Infiltrado, Spyfall, Onda. User first picked Dibujo + Mr. White/Bufón + Preguntas in one release.
 - L27 (user): "vamos a implementar ese primero en proximas actualizaciones ponemos los demas" — Dibujo now; Mr. White, Bufón and Preguntas deferred to later updates.
 - L28 (user): "puedes seguir con el siguiente modo , ahora incluye tambien , porque instalas nuevas versiones pero deja un logar donde te salga lo que se ha incluido en cada actualizacion para que el usuario tenga mas conocimiento". Decision: next = Mr. White + Bufón as optional roles (S25); changelog bundled in-app with a pubspec-version guard test (S26); two workers in parallel with disjoint surfaces; publish both as 0.1.6+7.
+- L29 (user): "una cosa cuando estoy descargando la nueva version y salgo del panel a inicio y vuelvo en la interfaz no sigue la descarga y cuando das buscar se queda ahi , cerre la aplicacion entre y di buscar y encontro y siguio donde se quedo , arregla eos para cuando salga y entre a la interfaz no se pierda eso". Verified in code: `_UpdatesPanelState` (lib/screens/theme_screen.dart) owns `_busy/_checking/_progress/_available`; disposal on navigation hides the still-running download. Scheduled after T34 because that worker edits theme_screen.dart; changelog 0.1.6 bullets must mention this fix.
