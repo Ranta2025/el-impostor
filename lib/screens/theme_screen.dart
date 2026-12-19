@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../content/changelog.dart';
 import '../feedback/feedback.dart';
+import '../screens/changelog_screen.dart';
 import '../screens/feedback_screen.dart';
 import '../theme/palettes.dart';
 import '../ui/aurora_background.dart';
@@ -113,6 +115,10 @@ class ThemeScreen extends StatelessWidget {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 18),
+                    Text('NOVEDADES', style: kickerStyle(p)),
+                    const SizedBox(height: 8),
+                    _ChangelogPanel(updater: scope.updater),
                     const SizedBox(height: 18),
                     Text('ACTUALIZACIONES', style: kickerStyle(p)),
                     const SizedBox(height: 8),
@@ -429,6 +435,118 @@ class _ThemeTile extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Installed version's release notes plus the full changelog (S26).
+class _ChangelogPanel extends StatefulWidget {
+  const _ChangelogPanel({required this.updater});
+
+  final Updater updater;
+
+  @override
+  State<_ChangelogPanel> createState() => _ChangelogPanelState();
+}
+
+class _ChangelogPanelState extends State<_ChangelogPanel> {
+  String? _installedName;
+  bool _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.updater.currentVersion().then(
+      (v) {
+        if (mounted) {
+          setState(() {
+            _installedName = v.name;
+            _loaded = true;
+          });
+        }
+      },
+      onError: (Object _) {
+        if (mounted) setState(() => _loaded = true);
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ImpostorScope.of(context).palette;
+    final newest = releaseNotes.first;
+    final installed = _installedName == null
+        ? null
+        : releaseNoteFor(_installedName!);
+    final note = installed ?? newest;
+    final fallback = _loaded && installed == null;
+    return GlassPanel(
+      borderRadius: 20,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (fallback) ...[
+            Text(
+              'Lo último:',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: p.accent,
+              ),
+            ),
+            const SizedBox(height: 4),
+          ],
+          Text(
+            note.title,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w900,
+              color: p.foreground,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final bullet in note.bullets)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '•',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w900,
+                      color: p.accent,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      bullet,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1.35,
+                        color: p.soft,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 8),
+          PillButton(
+            label: 'Ver todas las novedades',
+            ghost: true,
+            expand: true,
+            height: 44,
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const ChangelogScreen()),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -1,0 +1,81 @@
+/// One release's notes shown in Ajustes and the Novedades screen (S26).
+class ReleaseNote {
+  const ReleaseNote({
+    required this.version,
+    required this.title,
+    required this.bullets,
+    this.date,
+  });
+
+  final String version;
+  final String title;
+
+  /// ISO date (`YYYY-MM-DD`), when the release has one.
+  final String? date;
+  final List<String> bullets;
+}
+
+/// Bundled release notes, newest first (S26). Every release adds its entry.
+const List<ReleaseNote> releaseNotes = [
+  ReleaseNote(
+    version: '0.1.6',
+    title: 'Mr. White y Bufón',
+    bullets: [
+      'Nuevos roles opcionales en PARTIDA: Mr. White (no tiene palabra y puede ganar solo si adivina) y Bufón (gana solo si lo votan).',
+      'Nueva sección Novedades en Ajustes con lo que trae cada versión.',
+    ],
+  ),
+  ReleaseNote(
+    version: '0.1.5',
+    title: 'Modo Dibujo',
+    date: '2026-12-19',
+    bullets: [
+      'Nuevo modo Dibujo: cada uno hace un trazo por turno, en dos vueltas, y el impostor solo ve la categoría.',
+      'El dibujo se ve en la votación y en el resultado.',
+    ],
+  ),
+  ReleaseNote(
+    version: '0.1.4',
+    title: 'Conexiones lentas y ayuda',
+    date: '2026-12-19',
+    bullets: [
+      'Buscar actualizaciones muestra que está cargando y reintenta sola si la conexión falla.',
+      'Reportá errores o sugerí mejoras desde Ajustes → Ayuda, sin cuenta.',
+    ],
+  ),
+  ReleaseNote(
+    version: '0.1.3',
+    title: 'Descargas por tramos',
+    date: '2026-12-18',
+    bullets: [
+      'Si se corta la descarga de una actualización, sigue desde donde quedó.',
+    ],
+  ),
+  ReleaseNote(
+    version: '0.1.2',
+    title: 'Nuevo diseño',
+    date: '2026-12-18',
+    bullets: [
+      'Diseño nuevo con 8 temas: 6 oscuros con neón y 2 claros.',
+      'Pistas más sutiles que guían sin delatar la palabra.',
+    ],
+  ),
+  ReleaseNote(
+    version: '0.1.1',
+    title: 'Primera versión',
+    date: '2026-12-18',
+    bullets: [
+      '16 categorías, modos Clásico, Incógnito y Caos.',
+      'Eliminación por votos, última chance del impostor y marcador.',
+      'Jugadores guardados y actualizaciones desde la app.',
+    ],
+  ),
+];
+
+/// Entry for [version], or null when that version has no notes.
+ReleaseNote? releaseNoteFor(String version) {
+  for (final note in releaseNotes) {
+    if (note.version == version) return note;
+  }
+  return null;
+}

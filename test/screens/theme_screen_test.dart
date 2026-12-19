@@ -13,6 +13,16 @@ import 'test_helpers.dart';
 Color? scaffoldBackground(WidgetTester tester) =>
     tester.widget<Scaffold>(find.byType(Scaffold).last).backgroundColor;
 
+class _InstalledVersionUpdater extends FakeUpdater {
+  _InstalledVersionUpdater(this.version);
+
+  final String version;
+
+  @override
+  Future<AppVersion> currentVersion() async =>
+      AppVersion(name: version, code: 1);
+}
+
 void main() {
   testWidgets('elegir un tema repinta la app y persiste en AppPrefs', (
     tester,
@@ -181,6 +191,84 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Buscar actualizaciones'), findsOneWidget);
+    });
+  });
+
+  group('novedades (S26)', () {
+    testWidgets('sin entrada de la versión instalada muestra lo último', (
+      tester,
+    ) async {
+      await pumpImpostorApp(tester, await testPrefs(), updater: FakeUpdater());
+      await tester.tap(find.byTooltip('Ajustes y tema'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('NOVEDADES'), findsOneWidget);
+      expect(find.text('Lo último:'), findsOneWidget);
+      expect(find.text('Mr. White y Bufón'), findsOneWidget);
+      expect(
+        find.text(
+          'Nueva sección Novedades en Ajustes con lo que trae cada versión.',
+        ),
+        findsOneWidget,
+      );
+      // NOVEDADES sits above ACTUALIZACIONES.
+      expect(
+        tester.getTopLeft(find.text('NOVEDADES')).dy,
+        lessThan(tester.getTopLeft(find.text('ACTUALIZACIONES')).dy),
+      );
+    });
+
+    testWidgets('muestra la entrada de la versión instalada', (tester) async {
+      await pumpImpostorApp(
+        tester,
+        await testPrefs(),
+        updater: _InstalledVersionUpdater('0.1.5'),
+      );
+      await tester.tap(find.byTooltip('Ajustes y tema'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Lo último:'), findsNothing);
+      expect(find.text('Modo Dibujo'), findsOneWidget);
+      expect(
+        find.text('El dibujo se ve en la votación y en el resultado.'),
+        findsOneWidget,
+      );
+      expect(find.text('Mr. White y Bufón'), findsNothing);
+    });
+
+    testWidgets('Ver todas las novedades lista todo y Volver regresa', (
+      tester,
+    ) async {
+      await pumpImpostorApp(tester, await testPrefs(), updater: FakeUpdater());
+      await tester.tap(find.byTooltip('Ajustes y tema'));
+      await tester.pumpAndSettle();
+
+      final all = find.text('Ver todas las novedades');
+      await tester.ensureVisible(all);
+      await tester.pumpAndSettle();
+      await tester.tap(all);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Novedades'), findsOneWidget);
+      for (final version in [
+        '0.1.6',
+        '0.1.5',
+        '0.1.4',
+        '0.1.3',
+        '0.1.2',
+        '0.1.1',
+      ]) {
+        expect(find.text('Versión $version'), findsOneWidget);
+      }
+      expect(find.text('2026-12-19'), findsNWidgets(2));
+      expect(find.text('2026-12-18'), findsNWidgets(3));
+      final newest = tester.getTopLeft(find.text('Versión 0.1.6')).dy;
+      final oldest = tester.getTopLeft(find.text('Versión 0.1.1')).dy;
+      expect(newest, lessThan(oldest));
+
+      await tester.tap(find.byTooltip('Volver'));
+      await tester.pumpAndSettle();
+      expect(find.text('NOVEDADES'), findsOneWidget);
     });
   });
 
