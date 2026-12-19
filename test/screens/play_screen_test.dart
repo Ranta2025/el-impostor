@@ -1,9 +1,19 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:impostor_app/content/catalog.dart';
+import 'package:impostor_app/game/game.dart';
 import 'package:impostor_app/game/prefs.dart';
+import 'package:impostor_app/ui/drawing_canvas.dart';
 
 import 'test_helpers.dart';
+
+DrawingCanvas _canvas(WidgetTester tester) =>
+    tester.widget<DrawingCanvas>(find.byKey(const ValueKey('drawing-canvas')));
+
+int _strokeCount(WidgetTester tester) {
+  final canvas = _canvas(tester);
+  return canvas.strokes.length + (canvas.pendingStroke == null ? 0 : 1);
+}
 
 void main() {
   testWidgets(
@@ -338,6 +348,160 @@ void main() {
       await tiny.up();
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Listo, pasar a Vale'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Dibujo: un trazo por turno, dos vueltas, votación y ronda extra en el mismo lienzo (S24)',
+    (tester) async {
+      final started = await startGame(
+        tester,
+        const ['Sofía', 'Nacho', 'Vale', 'Lu'],
+        seed: 7,
+        mode: GameMode.drawing,
+      );
+      final game = started.game;
+      final round = game.current!;
+      final players = game.settings.players;
+      final order = round.activeOrder;
+      expect(game.settings.mode, GameMode.drawing);
+
+      await dealAll(tester, game);
+      expect(find.text('Vuelta 1 de 2'), findsOneWidget);
+      expect(find.text('Dibuja: ${players[order[0]].name}'), findsOneWidget);
+      expect(_strokeCount(tester), 0);
+
+      // Touches outside the canvas do not draw.
+      await tester.drag(find.text('Vuelta 1 de 2'), const Offset(60, 20));
+      await tester.pump();
+      expect(_strokeCount(tester), 0);
+      expect(_canvas(tester).pendingStroke, isNull);
+
+      // First stroke in the player's character colour.
+      await drawStroke(tester);
+      final first = _canvas(tester);
+      expect(first.pendingStroke, isNotNull);
+      expect(first.pendingStroke!.player, order[0]);
+      expect(first.pendingStroke!.color, players[order[0]].suspect.color);
+      final firstPoints = first.pendingStroke!.points.length;
+
+      // A second touch in the same turn adds nothing until "Borrar trazo".
+      await drawStroke(
+        tester,
+        start: const Offset(20, 10),
+        delta: const Offset(-40, -20),
+      );
+      expect(_canvas(tester).pendingStroke!.points.length, firstPoints);
+      expect(_canvas(tester).strokes, isEmpty);
+
+      await tester.tap(find.text('Borrar trazo'));
+      await tester.pump();
+      expect(_strokeCount(tester), 0);
+      expect(_canvas(tester).pendingStroke, isNull);
+
+      await drawStroke(tester);
+      expect(_strokeCount(tester), 1);
+      await tester.tap(find.text('Listo, sigue ${players[order[1]].name}'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dibuja: ${players[order[1]].name}'), findsOneWidget);
+      expect(_canvas(tester).strokes.length, 1);
+      expect(_canvas(tester).pendingStroke, isNull);
+
+      // Finish lap 1.
+      for (var turn = 1; turn < order.length; turn++) {
+        await drawStroke(tester);
+        final last = turn == order.length - 1;
+        final label = last
+            ? 'Listo, sigue ${players[order.first].name}'
+            : 'Listo, sigue ${players[order[turn + 1]].name}';
+        expect(find.text(label), findsOneWidget);
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Vuelta 2 de 2'), findsOneWidget);
+      expect(find.text('Dibuja: ${players[order[0]].name}'), findsOneWidget);
+      expect(_canvas(tester).strokes.length, order.length);
+
+      // Finish lap 2; the last turn opens the vote.
+      for (var turn = 0; turn < order.length; turn++) {
+        await drawStroke(tester);
+        final last = turn == order.length - 1;
+        if (last) {
+          expect(find.text('Ir a votar'), findsOneWidget);
+          await tester.tap(find.text('Ir a votar'));
+        } else {
+          final label = 'Listo, sigue ${players[order[turn + 1]].name}';
+          expect(find.text(label), findsOneWidget);
+          await tester.tap(find.text(label));
+        }
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.text('¿Quién es el impostor?'), findsOneWidget);
+      expect(find.byKey(const ValueKey('drawing-canvas')), findsOneWidget);
+      expect(_canvas(tester).strokes.length, order.length * 2);
+      expect(_canvas(tester).onStrokeComplete, isNull);
+      // The vote screen drawing is read-only.
+      final beforeVoteDrag = _canvas(tester).strokes.length;
+      await drawStroke(tester);
+      expect(_canvas(tester).strokes.length, beforeVoteDrag);
+
+      // Vote out a citizen: the round continues with one more lap.
+      final citizen = List.generate(
+        4,
+        (i) => i,
+      ).firstWhere((i) => !round.impostors.contains(i));
+      await voteOut(tester, game, citizen);
+      expect(find.text('¡ERA INOCENTE!'), findsOneWidget);
+      expect(find.text('Otra vuelta de dibujo'), findsOneWidget);
+      expect(find.text('Otra ronda de pistas'), findsNothing);
+      await tester.tap(find.text('Otra vuelta de dibujo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Vuelta 3 de 3'), findsOneWidget);
+      final remaining = round.activeOrder;
+      expect(remaining, isNot(contains(citizen)));
+      expect(remaining.length, 3);
+      expect(
+        find.text('Dibuja: ${players[remaining[0]].name}'),
+        findsOneWidget,
+      );
+      expect(_canvas(tester).strokes.length, order.length * 2);
+
+      // Exactly one extra lap with the remaining players.
+      for (var turn = 0; turn < remaining.length; turn++) {
+        await drawStroke(tester);
+        final last = turn == remaining.length - 1;
+        if (last) {
+          expect(find.text('Ir a votar'), findsOneWidget);
+          await tester.tap(find.text('Ir a votar'));
+        } else {
+          final label = 'Listo, sigue ${players[remaining[turn + 1]].name}';
+          expect(find.text(label), findsOneWidget);
+          await tester.tap(find.text(label));
+        }
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('¿Quién es el impostor?'), findsOneWidget);
+      expect(
+        _canvas(tester).strokes.length,
+        order.length * 2 + remaining.length,
+      );
+
+      // Catch the last impostor and fail the guess: the result keeps the
+      // drawing next to the secret word.
+      await voteOut(tester, game, round.impostors.single);
+      expect(find.text('ÚLTIMA CHANCE'), findsOneWidget);
+      await tester.tap(find.text('No acertó'));
+      await tester.pumpAndSettle();
+      expect(find.text('¡LO ATRAPARON!'), findsOneWidget);
+      expect(find.text('LA PALABRA ERA'), findsOneWidget);
+      expect(find.text(round.word.word), findsOneWidget);
+      expect(find.byKey(const ValueKey('drawing-canvas')), findsOneWidget);
+      expect(
+        _canvas(tester).strokes.length,
+        order.length * 2 + remaining.length,
+      );
+      expect(_canvas(tester).onStrokeComplete, isNull);
     },
   );
 }

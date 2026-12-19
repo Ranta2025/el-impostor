@@ -69,6 +69,25 @@ void main() {
       expect(_settings(players: 20).players.length, 20);
       expect(_settings().rounds, 5);
     });
+
+    test('Dibujo needs at least 4 players; other modes keep 3 (S24)', () {
+      expect(
+        () => _settings(players: 3, mode: GameMode.drawing),
+        throwsArgumentError,
+      );
+      expect(_settings(players: 4, mode: GameMode.drawing).players.length, 4);
+      for (final mode in [
+        GameMode.classic,
+        GameMode.incognito,
+        GameMode.chaos,
+      ]) {
+        expect(
+          _settings(players: 3, mode: mode).players.length,
+          3,
+          reason: mode.label,
+        );
+      }
+    });
   });
 
   group('dealing', () {
@@ -102,6 +121,39 @@ void main() {
       final i = round.impostors.single;
       expect(round.cardFor(i).text, isNull);
       expect(round.cardFor(i).showsImpostorLabel, isTrue);
+    });
+
+    test('Dibujo: citizens get the word; the impostor only the category and optional hint (S24)', () {
+      final withHint = Game(
+        _settings(players: 4, mode: GameMode.drawing),
+        random: Random(21),
+      ).startRound();
+      for (var i = 0; i < 4; i++) {
+        final card = withHint.cardFor(i);
+        expect(card.categoryName, 'Comida');
+        if (withHint.impostors.contains(i)) {
+          expect(card.isImpostor, isTrue);
+          expect(card.showsImpostorLabel, isTrue);
+          expect(card.text, withHint.word.hint);
+          expect(
+            normalizeWord(card.text!),
+            isNot(contains(normalizeWord(withHint.word.word))),
+          );
+        } else {
+          expect(card.isImpostor, isFalse);
+          expect(card.text, withHint.word.word);
+        }
+      }
+
+      final noHint = Game(
+        _settings(players: 4, mode: GameMode.drawing, hints: false),
+        random: Random(22),
+      ).startRound();
+      final card = noHint.cardFor(noHint.impostors.single);
+      expect(card.isImpostor, isTrue);
+      expect(card.showsImpostorLabel, isTrue);
+      expect(card.text, isNull);
+      expect(card.categoryName, 'Comida');
     });
 
     test('incognito: the impostor gets a different word of the same category and no label', () {

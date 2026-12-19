@@ -26,11 +26,20 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   late final List<Player> _players = [...widget.prefs.players];
   Set<String> _categoryIds = {'comida', 'cine', 'futbol'};
-  GameMode _mode = GameMode.classic;
+  late GameMode _mode;
   int _impostorCount = 1;
   bool _hintsOn = true;
 
+  @override
+  void initState() {
+    super.initState();
+    _mode = widget.prefs.mode;
+  }
+
   String? get _blockReason {
+    if (_mode == GameMode.drawing && _players.length < minPlayersFor(_mode)) {
+      return 'Dibujo necesita al menos ${minPlayersFor(_mode)} jugadores';
+    }
     if (_players.length < minPlayers) {
       return 'Sumá al menos $minPlayers jugadores';
     }
@@ -110,13 +119,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _cycleMode() {
-    setState(() {
-      _mode = switch (_mode) {
-        GameMode.classic => GameMode.incognito,
-        GameMode.incognito => GameMode.chaos,
-        GameMode.chaos => GameMode.classic,
-      };
-    });
+    final next = switch (_mode) {
+      GameMode.classic => GameMode.incognito,
+      GameMode.incognito => GameMode.chaos,
+      GameMode.chaos => GameMode.drawing,
+      GameMode.drawing => GameMode.classic,
+    };
+    setState(() => _mode = next);
+    widget.prefs.setMode(next);
   }
 
   void _startGame() {
@@ -586,6 +596,8 @@ String _modeDescription(GameMode mode) {
       return 'El impostor ve una palabra falsa.';
     case GameMode.chaos:
       return 'Los impostores se sortean cada ronda.';
+    case GameMode.drawing:
+      return 'Dibujan la palabra entre todos.';
   }
 }
 

@@ -54,6 +54,7 @@ Future<StartedGame> startGame(
   List<String> names, {
   int seed = 13,
   int impostors = 1,
+  GameMode mode = GameMode.classic,
 }) async {
   final prefs = await testPrefs();
   late Game created;
@@ -67,6 +68,10 @@ Future<StartedGame> startGame(
   );
   for (final name in names) {
     await addPlayer(tester, name);
+  }
+  for (var i = 0; i < mode.index; i++) {
+    await tester.tap(find.text(GameMode.values[i].label));
+    await tester.pumpAndSettle();
   }
   for (var i = 1; i < impostors; i++) {
     final more = find.bySemanticsLabel('Más impostores');
@@ -96,17 +101,38 @@ Future<void> peekCard(WidgetTester tester) async {
 /// Passes the phone around until every player has seen their card.
 Future<void> dealAll(WidgetTester tester, Game game) async {
   final players = game.settings.players;
+  final lastLabel = game.settings.mode == GameMode.drawing
+      ? 'Empezar a dibujar'
+      : 'Empezar ronda de pistas';
   for (var i = 0; i < players.length; i++) {
     await peekCard(tester);
     await tester.tap(
       find.text(
         i < players.length - 1
             ? 'Listo, pasar a ${players[i + 1].name}'
-            : 'Empezar ronda de pistas',
+            : lastLabel,
       ),
     );
     await tester.pumpAndSettle();
   }
+}
+
+/// Draws one continuous stroke on the shared Dibujo canvas (S24).
+Future<void> drawStroke(
+  WidgetTester tester, {
+  Offset start = Offset.zero,
+  Offset delta = const Offset(60, 24),
+}) async {
+  final canvas = find.byKey(const ValueKey('drawing-canvas'));
+  final gesture = await tester.startGesture(tester.getCenter(canvas) + start);
+  await tester.pump();
+  const steps = 4;
+  for (var i = 0; i < steps; i++) {
+    await gesture.moveBy(delta / steps.toDouble());
+    await tester.pump();
+  }
+  await gesture.up();
+  await tester.pump();
 }
 
 /// Lets everybody still in the round speak, then opens the vote.
@@ -124,9 +150,12 @@ Future<void> talkAll(WidgetTester tester, Game game) async {
 /// Votes [player] out through the vote screen.
 Future<void> voteOut(WidgetTester tester, Game game, int player) async {
   final name = game.settings.players[player].name;
-  await tester.tap(
-    find.bySemanticsLabel(RegExp('^Votar a ${RegExp.escape(name)}')),
+  final target = find.bySemanticsLabel(
+    RegExp('^Votar a ${RegExp.escape(name)}'),
   );
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
   await tester.pumpAndSettle();
   await tester.tap(find.text('Revelar a $name'));
   await tester.pumpAndSettle();

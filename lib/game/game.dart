@@ -13,7 +13,8 @@ class Player {
 enum GameMode {
   classic('Clásico'),
   incognito('Incógnito'),
-  chaos('Caos');
+  chaos('Caos'),
+  drawing('Dibujo');
 
   const GameMode(this.label);
   final String label;
@@ -22,6 +23,9 @@ enum GameMode {
 const minPlayers = 3;
 const maxPlayers = 20;
 const defaultRounds = 5;
+
+/// Dibujo starts as a fake-artist table and needs a fourth player (S24).
+int minPlayersFor(GameMode mode) => mode == GameMode.drawing ? 4 : minPlayers;
 
 /// Impostors always start outnumbered by citizens (they win at parity, S10);
 /// never more than three.
@@ -38,9 +42,9 @@ class GameSettings {
   }) : players = List.unmodifiable(players),
        categoryIds = List.unmodifiable(categoryIds),
        impostorCount = impostorCount.clamp(1, maxImpostorsFor(players.length)) {
-    if (players.length < minPlayers || players.length > maxPlayers) {
+    if (players.length < minPlayersFor(mode) || players.length > maxPlayers) {
       throw ArgumentError(
-        'Players must be between $minPlayers and $maxPlayers',
+        '${mode.label} needs between ${minPlayersFor(mode)} and $maxPlayers players',
       );
     }
     if (categoryIds.isEmpty) throw ArgumentError('Pick at least one category');

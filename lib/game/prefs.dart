@@ -15,6 +15,7 @@ class AppPrefs {
   static const _animations = 'animations';
   static const _recent = 'recent_words';
   static const _players = 'players';
+  static const _mode = 'mode';
 
   final SharedPreferences _prefs;
 
@@ -24,6 +25,17 @@ class AppPrefs {
   String get themeId => _prefs.getString(_theme) ?? 'aurora';
   bool get animations => _prefs.getBool(_animations) ?? true;
   List<String> get recentWords => _prefs.getStringList(_recent) ?? const [];
+
+  /// Chosen game mode; old saves without it or with an unknown value fall
+  /// back to Clásico (S24).
+  GameMode get mode {
+    final raw = _prefs.getString(_mode);
+    if (raw == null) return GameMode.classic;
+    for (final mode in GameMode.values) {
+      if (mode.name == raw || mode.label == raw) return mode;
+    }
+    return GameMode.classic;
+  }
 
   /// Saved players; entries that do not parse are skipped so a corrupt
   /// value never blocks the app from opening.
@@ -60,6 +72,7 @@ class AppPrefs {
 
   Future<void> setThemeId(String id) => _prefs.setString(_theme, id);
   Future<void> setAnimations(bool on) => _prefs.setBool(_animations, on);
+  Future<void> setMode(GameMode mode) => _prefs.setString(_mode, mode.name);
 
   /// Appends [words] as the newest entries, dropping older duplicates and
   /// keeping only the last [maxRecentWords].

@@ -47,7 +47,7 @@ void main() {
     },
   );
 
-  testWidgets('MODO cicla Clásico, Incógnito y Caos con sus estados', (
+  testWidgets('MODO cicla Clásico, Incógnito, Caos y Dibujo con sus estados', (
     tester,
   ) async {
     final prefs = await testPrefs();
@@ -65,8 +65,47 @@ void main() {
 
     await tester.tap(find.text('Caos'));
     await tester.pumpAndSettle();
+    expect(find.text('Dibujo'), findsOneWidget);
+
+    await tester.tap(find.text('Dibujo'));
+    await tester.pumpAndSettle();
     expect(find.text('Clásico'), findsOneWidget);
   });
+
+  testWidgets(
+    'Dibujo es el cuarto modo, pide 4 jugadores y persiste la elección (S24)',
+    (tester) async {
+      final prefs = await testPrefs();
+      await pumpImpostorApp(tester, prefs);
+      for (final name in ['Sofía', 'Nacho', 'Vale']) {
+        await addPlayer(tester, name);
+      }
+      for (final current in ['Clásico', 'Incógnito', 'Caos']) {
+        await tester.tap(find.text(current));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Dibujo'), findsOneWidget);
+      expect(find.text('Dibujo necesita al menos 4 jugadores'), findsOneWidget);
+      expect(find.text('Sumá al menos 3 jugadores'), findsNothing);
+
+      await tester.tap(find.text('Repartir cartas'));
+      await tester.pumpAndSettle();
+      expect(find.text('ESTA CARTA ES PARA'), findsNothing);
+      expect(prefs.mode, GameMode.drawing);
+      expect((await AppPrefs.load()).mode, GameMode.drawing);
+
+      await addPlayer(tester, 'Lu');
+      expect(find.text('Dibujo necesita al menos 4 jugadores'), findsNothing);
+      await tester.tap(find.text('Repartir cartas'));
+      await tester.pumpAndSettle();
+      expect(find.text('ESTA CARTA ES PARA'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await pumpImpostorApp(tester, await AppPrefs.load());
+      expect(find.text('Dibujo'), findsOneWidget);
+      expect(find.text('JUGADORES · 4'), findsOneWidget);
+    },
+  );
 
   testWidgets('tocar una carta edita el nombre y permite quitar al jugador', (
     tester,

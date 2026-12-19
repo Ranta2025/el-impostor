@@ -12,7 +12,33 @@ void main() {
     expect(prefs.themeId, 'aurora');
     expect(prefs.animations, isTrue);
     expect(prefs.recentWords, isEmpty);
+    expect(prefs.mode, GameMode.classic);
   });
+
+  test(
+    'mode choice survives a reload and old or unknown values load (S24)',
+    () async {
+      final prefs = await AppPrefs.load();
+      await prefs.setMode(GameMode.drawing);
+      expect((await AppPrefs.load()).mode, GameMode.drawing);
+      await prefs.setMode(GameMode.chaos);
+      expect((await AppPrefs.load()).mode, GameMode.chaos);
+
+      SharedPreferences.setMockInitialValues({
+        'theme': 'mazo',
+        'animations': false,
+        'recent_words': ['pizza'],
+      });
+      final older = await AppPrefs.load();
+      expect(older.mode, GameMode.classic);
+      expect(older.themeId, 'mazo');
+      expect(older.animations, isFalse);
+      expect(older.recentWords, ['pizza']);
+
+      SharedPreferences.setMockInitialValues({'mode': 'modo_desconocido'});
+      expect((await AppPrefs.load()).mode, GameMode.classic);
+    },
+  );
 
   test('theme, animations and recent words survive a reload (S9)', () async {
     final prefs = await AppPrefs.load();

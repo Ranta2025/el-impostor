@@ -4,7 +4,7 @@ Free, offline party word game for Android, played on one phone passed around the
 Everybody gets the same secret word except the impostors, who may get a hint. Talk, vote
 people out, and find every impostor before they reach parity.
 
-- 16 categories, three modes (Clásico, Incógnito, Caos), 3–20 players
+- 16 categories, four modes (Clásico, Incógnito, Caos, Dibujo), 3–20 players (Dibujo needs 4+)
 - Eight themes and the "Los Sospechosos" characters
 - No internet, no accounts, no payments during play (the network is used only to look for updates and to send bug reports or suggestions; the local game is fully offline)
 

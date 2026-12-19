@@ -10,10 +10,11 @@ import '../game/game.dart';
 import '../game/prefs.dart';
 import '../theme/palettes.dart';
 import '../ui/aurora_background.dart';
+import '../ui/drawing_canvas.dart';
 import '../ui/scope.dart';
 import '../ui/widgets.dart';
 
-enum _Phase { handoff, clue, vote, eliminated, result, finalPodium }
+enum _Phase { handoff, clue, drawing, vote, eliminated, result, finalPodium }
 
 class PlayScreen extends StatefulWidget {
   const PlayScreen({
@@ -60,6 +61,13 @@ class _PlayScreenState extends State<PlayScreen>
   int? _selectedAccused;
   int? _accused;
 
+  /// Dibujo state (S24): the canvas strokes live only for the current round.
+  int _lap = 0;
+  int _lapTotal = 2;
+  int _drawTurn = 0;
+  List<DrawingStroke> _strokes = [];
+  DrawingStroke? _pendingStroke;
+
   @override
   void initState() {
     super.initState();
@@ -95,6 +103,11 @@ class _PlayScreenState extends State<PlayScreen>
     _secondsLeft = 30;
     _selectedAccused = null;
     _accused = null;
+    _lap = 0;
+    _lapTotal = 2;
+    _drawTurn = 0;
+    _strokes = [];
+    _pendingStroke = null;
   }
 
   void _startTimer() {
@@ -197,6 +210,10 @@ class _PlayScreenState extends State<PlayScreen>
 
   void _enterClue() {
     if (!_takeLock()) return;
+    if (_game.settings.mode == GameMode.drawing) {
+      _startDrawing(continueRound: _phase == _Phase.eliminated);
+      return;
+    }
     _startClue();
   }
 
@@ -207,11 +224,83 @@ class _PlayScreenState extends State<PlayScreen>
         _phase != _Phase.eliminated) {
       return;
     }
+    if (_game.settings.mode == GameMode.drawing) {
+      _startDrawing(continueRound: _phase == _Phase.eliminated);
+      return;
+    }
     _startTimer();
     setState(() {
       _phase = _Phase.clue;
       _speakerIndex = 0;
       _pressing = false;
+    });
+  }
+
+  void _startDrawing({required bool continueRound}) {
+    _timer?.cancel();
+    _timer = null;
+    setState(() {
+      if (continueRound) {
+        _lap++;
+        _lapTotal++;
+      } else {
+        _lap = 0;
+        _lapTotal = 2;
+        _strokes = [];
+      }
+      _pendingStroke = null;
+      _drawTurn = 0;
+      _phase = _Phase.drawing;
+      _pressing = false;
+    });
+  }
+
+  void _onStrokeComplete(List<Offset> points) {
+    if (_phase != _Phase.drawing || _pendingStroke != null) return;
+    final order = _round.activeOrder;
+    if (_drawTurn < 0 || _drawTurn >= order.length) return;
+    final playerIndex = order[_drawTurn];
+    setState(() {
+      _pendingStroke = DrawingStroke(
+        player: playerIndex,
+        color: _game.settings.players[playerIndex].suspect.color,
+        points: points,
+      );
+    });
+  }
+
+  void _clearStroke() {
+    if (_phase != _Phase.drawing || _pendingStroke == null || !_takeLock()) {
+      return;
+    }
+    setState(() => _pendingStroke = null);
+  }
+
+  void _confirmStroke() {
+    if (_phase != _Phase.drawing || _pendingStroke == null || !_takeLock()) {
+      return;
+    }
+    final order = _round.activeOrder;
+    final lastTurn = _drawTurn == order.length - 1;
+    final lastLap = _lap == _lapTotal - 1;
+    final pending = _pendingStroke!;
+    if (lastTurn && lastLap) {
+      setState(() {
+        _strokes = [..._strokes, pending];
+        _pendingStroke = null;
+      });
+      _openVote();
+      return;
+    }
+    setState(() {
+      _strokes = [..._strokes, pending];
+      _pendingStroke = null;
+      if (lastTurn) {
+        _lap++;
+        _drawTurn = 0;
+      } else {
+        _drawTurn++;
+      }
     });
   }
 
@@ -234,7 +323,7 @@ class _PlayScreenState extends State<PlayScreen>
   }
 
   void _openVote() {
-    if (_phase != _Phase.clue) return;
+    if (_phase != _Phase.clue && _phase != _Phase.drawing) return;
     _timer?.cancel();
     _timer = null;
     setState(() {
@@ -485,6 +574,7 @@ class _PlayScreenState extends State<PlayScreen>
                 child: switch (_phase) {
                   _Phase.handoff => _buildHandoff(context, p),
                   _Phase.clue => _buildClue(context, p),
+                  _Phase.drawing => _buildDrawing(context, p),
                   _Phase.vote => _buildVote(context, p),
                   _Phase.eliminated => _buildEliminated(context, p),
                   _Phase.result => _buildResult(context, p),
@@ -522,6 +612,7 @@ class _PlayScreenState extends State<PlayScreen>
     final card = _round.cardFor(_handoffIndex);
     final isLast = _handoffIndex == players.length - 1;
     final nextName = isLast ? null : players[_handoffIndex + 1].name;
+    final isDrawing = _game.settings.mode == GameMode.drawing;
     const liftLabel = 'Levantá la carta para espiar';
 
     return Padding(
@@ -622,6 +713,7 @@ class _PlayScreenState extends State<PlayScreen>
                                 card: card,
                                 player: player,
                                 category: _round.category,
+                                isDrawing: isDrawing,
                               ),
                             ),
                           Positioned.fill(
@@ -704,7 +796,9 @@ class _PlayScreenState extends State<PlayScreen>
             child: _revealedOnce
                 ? PillButton(
                     label: isLast
-                        ? 'Empezar ronda de pistas'
+                        ? (isDrawing
+                              ? 'Empezar a dibujar'
+                              : 'Empezar ronda de pistas')
                         : 'Listo, pasar a $nextName',
                     expand: true,
                     onPressed: isLast ? _enterClue : _advanceHandoff,
@@ -800,6 +894,118 @@ class _PlayScreenState extends State<PlayScreen>
     );
   }
 
+  Widget _buildDrawing(BuildContext context, ImpostorPalette p) {
+    final players = _game.settings.players;
+    final order = _round.activeOrder;
+    final playerIndex = order[_drawTurn];
+    final player = players[playerIndex];
+    final lastTurn = _drawTurn == order.length - 1;
+    final lastLap = _lap == _lapTotal - 1;
+    final nextIndex = !lastTurn
+        ? order[_drawTurn + 1]
+        : (!lastLap ? order.first : null);
+    final confirmLabel = nextIndex == null
+        ? 'Ir a votar'
+        : 'Listo, sigue ${players[nextIndex].name}';
+    final hasStroke = _pendingStroke != null;
+
+    return Column(
+      children: [
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    GlassIconButton(
+                      icon: Icon(Icons.close, size: 18, color: p.foreground),
+                      tooltip: 'Salir de la partida',
+                      onTap: () => Navigator.of(context).maybePop(),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(child: _roundChip(p)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                GlassPanel(
+                  borderRadius: 22,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      SuspectAvatar(
+                        suspect: player.suspect,
+                        expression: Expression.normal,
+                        size: 48,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Vuelta ${_lap + 1} de $_lapTotal',
+                              style: kickerStyle(p),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Dibuja: ${player.name}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: titleStyle(p, size: 24),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: DrawingCanvas(
+                    key: const ValueKey('drawing-canvas'),
+                    strokes: _strokes,
+                    pendingStroke: _pendingStroke,
+                    activeColor: player.suspect.color,
+                    onStrokeComplete: _onStrokeComplete,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: PillButton(
+                  label: 'Borrar trazo',
+                  ghost: true,
+                  height: 54,
+                  onPressed: hasStroke ? _clearStroke : null,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: PillButton(
+                  label: confirmLabel,
+                  height: 54,
+                  onPressed: hasStroke ? _confirmStroke : null,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildVote(BuildContext context, ImpostorPalette p) {
     final players = _game.settings.players;
     final selected = _selectedAccused;
@@ -830,6 +1036,16 @@ class _PlayScreenState extends State<PlayScreen>
                     color: p.soft,
                   ),
                 ),
+                if (_game.settings.mode == GameMode.drawing) ...[
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 160,
+                    child: DrawingCanvas(
+                      key: const ValueKey('drawing-canvas'),
+                      strokes: _strokes,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 18),
                 GridView.builder(
                   shrinkWrap: true,
@@ -1000,7 +1216,9 @@ class _PlayScreenState extends State<PlayScreen>
               ),
               const SizedBox(height: 6),
               Text(
-                'Misma palabra: den otra vuelta de pistas.',
+                _game.settings.mode == GameMode.drawing
+                    ? 'Misma palabra: den otra vuelta de dibujo.'
+                    : 'Misma palabra: den otra vuelta de pistas.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 13,
@@ -1015,7 +1233,9 @@ class _PlayScreenState extends State<PlayScreen>
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
           child: PillButton(
-            label: 'Otra ronda de pistas',
+            label: _game.settings.mode == GameMode.drawing
+                ? 'Otra vuelta de dibujo'
+                : 'Otra ronda de pistas',
             expand: true,
             onPressed: _enterClue,
           ),
@@ -1127,6 +1347,16 @@ class _PlayScreenState extends State<PlayScreen>
                   ],
                 ),
               ),
+              if (_game.settings.mode == GameMode.drawing) ...[
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: 170,
+                  child: DrawingCanvas(
+                    key: const ValueKey('drawing-canvas'),
+                    strokes: _strokes,
+                  ),
+                ),
+              ],
               const Spacer(),
               const SizedBox(height: 14),
               _Podium(players: players, scores: _game.scores, winners: winners),
@@ -1468,11 +1698,13 @@ class _RevealedCard extends StatelessWidget {
     required this.card,
     required this.player,
     required this.category,
+    this.isDrawing = false,
   });
 
   final RoleCard card;
   final Player player;
   final Category category;
+  final bool isDrawing;
 
   @override
   Widget build(BuildContext context) {
@@ -1530,7 +1762,9 @@ class _RevealedCard extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                'Describila con una palabra, sin decirla. ¡Que el impostor no la adivine!',
+                isDrawing
+                    ? 'Dibujala sin decirla. ¡Que el impostor no la adivine!'
+                    : 'Describila con una palabra, sin decirla. ¡Que el impostor no la adivine!',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 13,
@@ -1606,6 +1840,43 @@ class _RevealedCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       card.text!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w900,
+                        color: p.onAccent,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else if (isDrawing)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: p.accent,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'CATEGORÍA',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1,
+                        color: p.onAccent,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      card.categoryName.toUpperCase(),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
