@@ -50,11 +50,13 @@ print(json.dumps({
     "notes": os.environ["NOTES"],
 }, ensure_ascii=False, indent=2))
 PY
-# Create the release first and upload the small manifest before the APK: a
-# single create-with-assets upload drops the whole release if the slow APK
-# upload times out, while this way a retry only repeats
-# `gh release upload "v$name" dist/el-impostor.apk --repo "$repo"`.
-gh release create "v$name" --repo "$repo" --title "El Impostor $name" --notes "$notes"
-gh release upload "v$name" dist/update.json --repo "$repo"
+# Build the release as a draft: drafts are never "latest", so the app keeps
+# seeing the previous update.json until both files are online. The APK goes
+# first because its slow upload may need a retry:
+#   gh release upload "v$name" dist/el-impostor.apk --repo "$repo" --clobber
+# and only then the manifest and the publish step.
+gh release create "v$name" --repo "$repo" --draft --title "El Impostor $name" --notes "$notes"
 gh release upload "v$name" dist/el-impostor.apk --repo "$repo"
+gh release upload "v$name" dist/update.json --repo "$repo"
+gh release edit "v$name" --repo "$repo" --draft=false --latest
 echo "Published v$name ($code) sha256=$sha"
