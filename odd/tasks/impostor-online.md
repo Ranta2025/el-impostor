@@ -79,7 +79,7 @@ Status: planned; implementation starts after 0.1.9 is published (L2). Research: 
 - T3j | S40 | inline | deploy and screenshot-review card flip + categories + motion | deployed; home 1440×1000 reviewed; flip verified by widget/render logic + CSS audit (needs 3 connected players to see live)
 - T4 | S1,S2,S4,S5,S41 | worker mxvklz81-j-nk5a | Android "Jugar online": OnlineClient, controller/session, screens, chat, tests | 78c0db6 ✅ (263 Flutter tests, analyze clean; live Dart client check against production: 3 players, full round, result word received; session persisted; hold-to-reveal card; reconnect backoff 1→10 s)
 - T5 | S4,S6 | merged into T3a/T3b | React PWA hosted as Worker static assets
-- T6 | S1–S7 | pending | stage 1 release: test from Cuban mobile data (app + PWA), publish
+- T6 | S1–S7 | pending | stage 1 release: test from Cuban mobile data (app + PWA); Android 0.2.0 published (sha256 5d98f68a…0c435a)
 - T7 | S3,S6 | pending | stage 2: open-mic voice via Cloudflare Realtime SFU/TURN with data-usage indicator; early reachability test from Cuba
 - T8 | S5 | pending | later: online Dibujo, Preguntas, Camaleón, Dos palabras, Infiltrado, roles, Contrarreloj
 
