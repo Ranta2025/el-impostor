@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
+import { ANDROID_APK_URL } from '../src/screens/HomeScreen';
 import { NAME_STORAGE_KEY } from '../src/prefs';
 import { SESSION_STORAGE_KEY, loadSession, saveSession } from '../src/session';
 import { THEME_STORAGE_KEY } from '../src/theme';
@@ -334,5 +335,17 @@ describe('App screens and session flows (S12)', () => {
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('chicle');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cerrar' }));
     expect(screen.queryByRole('dialog', { name: 'Tema' })).toBeNull();
+  });
+});
+
+describe('android download', () => {
+  it('offers the latest Android APK from the home screen', () => {
+    render(<App />);
+    const link = screen.getByRole('link', { name: /App para Android/i });
+    expect(link.getAttribute('href')).toBe(ANDROID_APK_URL);
+    expect(ANDROID_APK_URL).toBe(
+      'https://github.com/Ranta2025/el-impostor/releases/latest/download/el-impostor.apk',
+    );
+    expect(screen.getByText(/Descargá la última versión/i)).toBeTruthy();
   });
 });

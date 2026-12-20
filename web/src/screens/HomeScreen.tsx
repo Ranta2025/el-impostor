@@ -1,15 +1,20 @@
 import {
   ChevronDownIcon,
+  DownloadIcon,
   EyeOffIcon,
   KeyIcon,
   MaskIcon,
   PaletteIcon,
   PlusIcon,
+  SmartphoneIcon,
   SparkleIcon,
   StarIcon,
   UsersIcon,
 } from '../components/icons';
 import { MAX_NAME_LENGTH, ROOM_CODE_PATTERN } from '../prefs';
+
+export const ANDROID_APK_URL =
+  'https://github.com/Ranta2025/el-impostor/releases/latest/download/el-impostor.apk';
 
 interface HomeScreenProps {
   name: string;
@@ -145,6 +150,22 @@ export function HomeScreen({
               Unirme con código
             </button>
           </div>
+
+          <a
+            className="download-apk panel"
+            href={ANDROID_APK_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span className="download-apk-icon tone-b" aria-hidden="true">
+              <SmartphoneIcon />
+            </span>
+            <span className="download-apk-copy">
+              <strong>App para Android</strong>
+              <span>Descargá la última versión (APK)</span>
+            </span>
+            <DownloadIcon className="download-apk-arrow" />
+          </a>
         </div>
       </div>
     </div>
