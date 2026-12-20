@@ -77,7 +77,7 @@ Status: planned; implementation starts after 0.1.9 is published (L2). Research: 
 - T3h | S38 | inline | deploy and screenshot-review desktop + mobile incl. reduced motion | deployed; 1440×1000 + 390×844 screenshots (after entrance animations) reviewed: web-native hero/nav/cards, icon marks, grid backdrop, ring + floating stars
 - T3i | S40 | worker mxvk4yen-i-0524 | category SVG icons, 3D card flip on hold, extra polished animations | eff9c81 ✅ (16 category icons; 3D flip press/release; web 59 tests, server 69, typecheck clean; CSS 56.42 kB / 10.51 kB gzip, JS 290.38 kB / 88.43 kB gzip)
 - T3j | S40 | inline | deploy and screenshot-review card flip + categories + motion | deployed; home 1440×1000 reviewed; flip verified by widget/render logic + CSS audit (needs 3 connected players to see live)
-- T4 | S1,S2,S4,S5,S41 | worker | Android "Jugar online": OnlineClient, controller/session, screens, chat, tests | pending
+- T4 | S1,S2,S4,S5,S41 | worker mxvklz81-j-nk5a | Android "Jugar online": OnlineClient, controller/session, screens, chat, tests | 78c0db6 ✅ (263 Flutter tests, analyze clean; live Dart client check against production: 3 players, full round, result word received; session persisted; hold-to-reveal card; reconnect backoff 1→10 s)
 - T5 | S4,S6 | merged into T3a/T3b | React PWA hosted as Worker static assets
 - T6 | S1–S7 | pending | stage 1 release: test from Cuban mobile data (app + PWA), publish
 - T7 | S3,S6 | pending | stage 2: open-mic voice via Cloudflare Realtime SFU/TURN with data-usage indicator; early reachability test from Cuba
