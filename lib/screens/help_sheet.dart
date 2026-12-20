@@ -37,6 +37,14 @@ const List<HelpEntry> helpEntries = [
     'Todos ven 16 palabras de un tema, pero solo los inocentes saben cuál es la secreta. El camaleón tiene que deducirla. Si lo atrapan, toca la que cree y la app le dice si acertó.',
   ),
   HelpEntry(
+    'Dos palabras',
+    'Los inocentes ven dos palabras y su pista tiene que servir para las dos a la vez. El impostor ve solo una y tiene que disimular.',
+  ),
+  HelpEntry(
+    'Infiltrado',
+    'Un Maestro sabe la palabra y responde Sí, No o No sé. Los demás tienen 4 minutos para adivinarla. Un infiltrado secreto también la sabe y ayuda sin que se note: si la adivinan, voten quién es.',
+  ),
+  HelpEntry(
     'Mr. White (opcional)',
     'No recibe palabra y juega del lado de los impostores. Si lo votan para afuera y adivina la palabra, gana solo. Necesita 5 jugadores o más.',
   ),

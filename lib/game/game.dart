@@ -17,7 +17,9 @@ enum GameMode {
   chaos('Caos'),
   drawing('Dibujo'),
   questions('Preguntas'),
-  camaleon('Camaleón');
+  camaleon('Camaleón'),
+  dosPalabras('Dos palabras'),
+  infiltrado('Infiltrado');
 
   const GameMode(this.label);
   final String label;
@@ -34,8 +36,9 @@ const minPlayersBufon = 5;
 /// Camaleón shows a 4×4 grid from one category (S32).
 const camaleonGridSize = 16;
 
-/// Dibujo starts as a fake-artist table and needs a fourth player (S24).
-int minPlayersFor(GameMode mode) => mode == GameMode.drawing ? 4 : minPlayers;
+/// Dibujo and Infiltrado need a fourth player (S24, S34).
+int minPlayersFor(GameMode mode) =>
+    mode == GameMode.drawing || mode == GameMode.infiltrado ? 4 : minPlayers;
 
 /// Impostors always start outnumbered by citizens (they win at parity, S10);
 /// never more than three. Mr. White counts with the impostors, so his seat
@@ -46,33 +49,44 @@ int maxImpostorsFor(int players, {bool mrWhite = false}) {
 }
 
 class GameSettings {
-  GameSettings({
+  factory GameSettings({
     required List<Player> players,
     required List<String> categoryIds,
-    this.mode = GameMode.classic,
+    GameMode mode = GameMode.classic,
     int impostorCount = 1,
-    this.hintsOn = true,
-    this.mrWhite = false,
-    this.bufon = false,
-    this.contrarreloj = false,
-    this.rounds = defaultRounds,
-  }) : players = List.unmodifiable(players),
-       categoryIds = List.unmodifiable(categoryIds),
-       impostorCount = impostorCount.clamp(
-         maxImpostorsFor(players.length, mrWhite: mrWhite) == 0 ? 0 : 1,
-         maxImpostorsFor(players.length, mrWhite: mrWhite),
-       ) {
+    bool hintsOn = true,
+    bool mrWhite = false,
+    bool bufon = false,
+    bool contrarreloj = false,
+    int rounds = defaultRounds,
+  }) {
+    // Infiltrado has no impostors, optional roles, hint or vote timer (S34);
+    // its own two roles drive the round instead.
+    final infiltrado = mode == GameMode.infiltrado;
+    final effectiveMrWhite = infiltrado ? false : mrWhite;
+    final effectiveBufon = infiltrado ? false : bufon;
+    final effectiveContrarreloj = infiltrado ? false : contrarreloj;
+    final effectiveHints = infiltrado ? false : hintsOn;
+    final maxImpostors = maxImpostorsFor(
+      players.length,
+      mrWhite: effectiveMrWhite,
+    );
+    final minImpostors = maxImpostors == 0 ? 0 : 1;
+    final effectiveImpostors = infiltrado
+        ? 0
+        : impostorCount.clamp(minImpostors, maxImpostors);
+
     if (players.length < minPlayersFor(mode) || players.length > maxPlayers) {
       throw ArgumentError(
         '${mode.label} needs between ${minPlayersFor(mode)} and $maxPlayers players',
       );
     }
-    if (mrWhite && players.length < minPlayersMrWhite) {
+    if (effectiveMrWhite && players.length < minPlayersMrWhite) {
       throw ArgumentError(
         'Mr. White needs at least $minPlayersMrWhite players',
       );
     }
-    if (bufon && players.length < minPlayersBufon) {
+    if (effectiveBufon && players.length < minPlayersBufon) {
       throw ArgumentError('Bufón needs at least $minPlayersBufon players');
     }
     if (mode != GameMode.questions && categoryIds.isEmpty) {
@@ -85,7 +99,30 @@ class GameSettings {
         'Camaleón needs a category with at least $camaleonGridSize words',
       );
     }
+    return GameSettings._(
+      players: List.unmodifiable(players),
+      categoryIds: List.unmodifiable(categoryIds),
+      mode: mode,
+      impostorCount: effectiveImpostors,
+      hintsOn: effectiveHints,
+      mrWhite: effectiveMrWhite,
+      bufon: effectiveBufon,
+      contrarreloj: effectiveContrarreloj,
+      rounds: rounds,
+    );
   }
+
+  GameSettings._({
+    required this.players,
+    required this.categoryIds,
+    required this.mode,
+    required this.impostorCount,
+    required this.hintsOn,
+    required this.mrWhite,
+    required this.bufon,
+    required this.contrarreloj,
+    required this.rounds,
+  });
 
   final List<Player> players;
   final List<String> categoryIds;
@@ -105,8 +142,11 @@ class RoleCard {
     required this.showsImpostorLabel,
     required this.text,
     required this.categoryName,
+    this.secondWord,
     this.isMrWhite = false,
     this.isBufon = false,
+    this.isMaestro = false,
+    this.isInfiltrado = false,
   });
 
   final bool isImpostor;
@@ -114,9 +154,12 @@ class RoleCard {
   /// False in Incógnito: the impostor thinks they are a citizen.
   final bool showsImpostorLabel;
 
-  /// Secret word, hint or fake word; null for an impostor without hint and
-  /// for Mr. White, who gets no word at all (S25).
+  /// Secret word, hint, fake word or the first Dos palabras word; null for
+  /// an impostor without hint, for Mr. White and for Infiltrado bystanders.
   final String? text;
+
+  /// The second word citizens and Bufón see in Dos palabras (S33).
+  final String? secondWord;
 
   /// Category shown on the card; null for Mr. White (S25).
   final String? categoryName;
@@ -126,12 +169,20 @@ class RoleCard {
 
   /// Bufón receives the citizens' word but wins if voted out (S25).
   final bool isBufon;
+
+  /// Public Maestro who knows the word in Infiltrado (S34).
+  final bool isMaestro;
+
+  /// Secret Infiltrado who also knows the word in Infiltrado (S34).
+  final bool isInfiltrado;
 }
 
 class Round {
   Round({
     required this.number,
     this.word,
+    this.secondWord,
+    this.impostorWord,
     this.category,
     this.questionPair,
     required this.impostors,
@@ -140,12 +191,20 @@ class Round {
     required this.hintsOn,
     this.mrWhite,
     this.bufon,
+    this.maestro,
+    this.infiltrado,
     this.fakeWord,
     this.camaleonGrid,
   });
 
   final int number;
   final WordEntry? word;
+
+  /// Second secret word in Dos palabras (S33).
+  final WordEntry? secondWord;
+
+  /// The one of the two words the impostor sees in Dos palabras (S33).
+  final String? impostorWord;
   final Category? category;
 
   /// The current Preguntas pair; the impostor gets [QuestionPair.impostor]
@@ -158,10 +217,20 @@ class Round {
   final bool hintsOn;
   final int? mrWhite;
   final int? bufon;
+
+  /// Public Maestro who knows the word in Infiltrado (S34).
+  final int? maestro;
+
+  /// Secret Infiltrado who also knows the word in Infiltrado (S34).
+  final int? infiltrado;
   final String? fakeWord;
 
   /// The 16 words shown in Camaleón, including the secret word (S32).
   final List<String>? camaleonGrid;
+
+  /// Both secret words in Dos palabras, in card order (S33).
+  List<String>? get dosPalabras =>
+      secondWord == null ? null : [word!.word, secondWord!.word];
 
   /// Players voted out this round, in voting order (S10).
   final List<int> eliminated = [];
@@ -218,11 +287,38 @@ class Round {
         categoryName: null,
       );
     }
+    if (mode == GameMode.infiltrado) {
+      if (player == maestro) {
+        return RoleCard(
+          isImpostor: false,
+          showsImpostorLabel: false,
+          text: word!.word,
+          categoryName: category?.name,
+          isMaestro: true,
+        );
+      }
+      if (player == infiltrado) {
+        return RoleCard(
+          isImpostor: false,
+          showsImpostorLabel: false,
+          text: word!.word,
+          categoryName: category?.name,
+          isInfiltrado: true,
+        );
+      }
+      return const RoleCard(
+        isImpostor: false,
+        showsImpostorLabel: false,
+        text: null,
+        categoryName: null,
+      );
+    }
     if (player == bufon) {
       return RoleCard(
         isImpostor: false,
         showsImpostorLabel: false,
         text: word!.word,
+        secondWord: secondWord?.word,
         categoryName: category!.name,
         isBufon: true,
       );
@@ -233,6 +329,7 @@ class Round {
         isImpostor: false,
         showsImpostorLabel: false,
         text: word!.word,
+        secondWord: secondWord?.word,
         categoryName: category!.name,
       );
     }
@@ -249,6 +346,14 @@ class Round {
         isImpostor: true,
         showsImpostorLabel: false,
         text: fakeWord,
+        categoryName: category!.name,
+      );
+    }
+    if (mode == GameMode.dosPalabras) {
+      return RoleCard(
+        isImpostor: true,
+        showsImpostorLabel: true,
+        text: impostorWord,
         categoryName: category!.name,
       );
     }
@@ -280,6 +385,12 @@ enum VoteOutcome {
 
   /// The last evil player was voted out in Preguntas (S28).
   citizensWin,
+
+  /// The Infiltrado was voted out: everyone else scores +1 (S34).
+  infiltradoCaught,
+
+  /// Someone else was voted out: only the Infiltrado scores +2 (S34).
+  infiltradoWon,
 }
 
 enum RoundWinner { citizens, impostors, mrWhite, bufon }
@@ -293,6 +404,9 @@ class RoundResult {
     this.mrWhiteWon = false,
     this.bufonWon = false,
     this.timedOut = false,
+    this.infiltradoCaught = false,
+    this.infiltradoWon = false,
+    this.infiltradoTimedOut = false,
     this.gains = const {},
   });
 
@@ -310,6 +424,11 @@ class RoundResult {
 
   /// Contrarreloj reached 0:00 before a vote was confirmed (S31).
   final bool timedOut;
+
+  /// Infiltrado outcome flags (S34).
+  final bool infiltradoCaught;
+  final bool infiltradoWon;
+  final bool infiltradoTimedOut;
 
   /// Points each player earned this round, keyed by player index.
   final Map<int, int> gains;
@@ -332,6 +451,7 @@ class Game {
   final Map<int, int> scores;
   final List<String> usedWords = [];
   final List<String> usedQuestions = [];
+  int? _lastMaestro;
 
   Round? get current => rounds.isEmpty ? null : rounds.last;
   bool get isOver =>
@@ -345,6 +465,8 @@ class Game {
     final questions = settings.mode == GameMode.questions;
     Category? category;
     WordEntry? word;
+    WordEntry? secondWord;
+    String? impostorWord;
     QuestionPair? questionPair;
     List<String>? camaleonGrid;
     if (questions) {
@@ -356,6 +478,15 @@ class Game {
       word = picked.$2;
       camaleonGrid = picked.$3;
       usedWords.add(word.word);
+    } else if (settings.mode == GameMode.dosPalabras) {
+      final picked = _pickDosPalabras();
+      category = picked.$1;
+      word = picked.$2;
+      secondWord = picked.$3;
+      usedWords
+        ..add(word.word)
+        ..add(secondWord.word);
+      impostorWord = _random.nextBool() ? word.word : secondWord.word;
     } else {
       final picked = _pickWord();
       category = picked.$1;
@@ -365,7 +496,9 @@ class Game {
 
     final n = settings.players.length;
     final maxImps = maxImpostorsFor(n, mrWhite: settings.mrWhite);
-    final count = settings.mode == GameMode.chaos
+    final count = settings.mode == GameMode.infiltrado
+        ? 0
+        : settings.mode == GameMode.chaos
         ? (maxImps <= 0 ? 0 : 1 + _random.nextInt(maxImps))
         : settings.impostorCount;
     // Uniform draw, except whoever was impostor in both previous rounds sits
@@ -379,8 +512,27 @@ class Game {
       for (var i = 0; i < n; i++)
         if (!blocked.contains(i)) i,
     ]..shuffle(_random);
-    final impostors = seats.take(count).toSet();
+    final impostors = settings.mode == GameMode.infiltrado
+        ? <int>{}
+        : seats.take(count).toSet();
     final order = List.generate(n, (i) => i)..shuffle(_random);
+
+    int? maestroSeat;
+    int? infiltradoSeat;
+    if (settings.mode == GameMode.infiltrado) {
+      final candidates = [
+        for (var i = 0; i < n; i++)
+          if (i != _lastMaestro) i,
+      ];
+      final pool = candidates.isEmpty ? List.generate(n, (i) => i) : candidates;
+      maestroSeat = pool[_random.nextInt(pool.length)];
+      _lastMaestro = maestroSeat;
+      final rest = [
+        for (var i = 0; i < n; i++)
+          if (i != maestroSeat) i,
+      ];
+      infiltradoSeat = rest[_random.nextInt(rest.length)];
+    }
 
     int? mrWhiteSeat;
     int? bufonSeat;
@@ -405,6 +557,8 @@ class Game {
     final round = Round(
       number: rounds.length + 1,
       word: word,
+      secondWord: secondWord,
+      impostorWord: impostorWord,
       category: category,
       questionPair: questionPair,
       impostors: impostors,
@@ -413,6 +567,8 @@ class Game {
       hintsOn: settings.hintsOn,
       mrWhite: mrWhiteSeat,
       bufon: bufonSeat,
+      maestro: maestroSeat,
+      infiltrado: infiltradoSeat,
       fakeWord: fake,
       camaleonGrid: camaleonGrid,
     );
@@ -432,6 +588,18 @@ class Game {
         player >= settings.players.length ||
         round.eliminated.contains(player)) {
       throw StateError('Player $player cannot be voted out');
+    }
+    if (round.mode == GameMode.infiltrado) {
+      if (player == round.maestro) {
+        throw StateError('The Maestro cannot be voted out');
+      }
+      round.eliminated.add(player);
+      if (player == round.infiltrado) {
+        _finishInfiltrado(round, caught: true);
+        return VoteOutcome.infiltradoCaught;
+      }
+      _finishInfiltrado(round, won: true);
+      return VoteOutcome.infiltradoWon;
     }
     round.eliminated.add(player);
     if (round.bufon == player) {
@@ -501,10 +669,58 @@ class Game {
   /// (S31).
   RoundResult timeOut() {
     final round = current;
-    if (round == null || round.result != null || round.awaitingEscapeGuess) {
+    if (round == null ||
+        round.mode == GameMode.infiltrado ||
+        round.result != null ||
+        round.awaitingEscapeGuess) {
       throw StateError('No vote is open');
     }
     return _finish(round, RoundWinner.impostors, timedOut: true);
+  }
+
+  /// Ends an Infiltrado question phase on 4:00 timeout: nobody scores
+  /// (S34).
+  RoundResult infiltradoTimeOut() {
+    final round = current;
+    if (round == null ||
+        round.mode != GameMode.infiltrado ||
+        round.result != null ||
+        round.awaitingEscapeGuess) {
+      throw StateError('No Infiltrado round is open');
+    }
+    return _finishInfiltrado(round, timedOut: true);
+  }
+
+  RoundResult _finishInfiltrado(
+    Round round, {
+    bool caught = false,
+    bool won = false,
+    bool timedOut = false,
+  }) {
+    final gains = <int, int>{};
+    void award(int player, int points) {
+      scores[player] = scores[player]! + points;
+      gains[player] = (gains[player] ?? 0) + points;
+    }
+
+    final infiltrado = round.infiltrado!;
+    if (caught) {
+      for (var i = 0; i < settings.players.length; i++) {
+        if (i != infiltrado) award(i, 1);
+      }
+    } else if (won) {
+      award(infiltrado, 2);
+    }
+    return round.result = RoundResult(
+      eliminated: List.unmodifiable(round.eliminated),
+      escapeGuessed: false,
+      citizensWin: caught,
+      impostors: const {},
+      infiltradoCaught: caught,
+      infiltradoWon: won,
+      infiltradoTimedOut: timedOut,
+      gains: Map.unmodifiable(gains),
+    );
   }
 
   /// Awards the round's points. Impostors and citizens get +1 each
@@ -588,6 +804,52 @@ class Game {
     }
     if (options.isEmpty) options = pool;
     return options[_random.nextInt(options.length)];
+  }
+
+  /// Picks two different words from the same selected category, avoiding
+  /// recent and already used words when possible (S33).
+  (Category, WordEntry, WordEntry) _pickDosPalabras() {
+    final categories = [
+      for (final c in Catalog.byIds(settings.categoryIds))
+        if (c.words.length >= 2) c,
+    ];
+    final used = usedWords.map(normalizeWord).toSet();
+    final freshPairs = <(Category, WordEntry, WordEntry)>[];
+    final unusedPairs = <(Category, WordEntry, WordEntry)>[];
+    final allPairs = <(Category, WordEntry, WordEntry)>[];
+    for (final c in categories) {
+      for (var i = 0; i < c.words.length; i++) {
+        for (var j = i + 1; j < c.words.length; j++) {
+          final a = c.words[i];
+          final b = c.words[j];
+          final aNorm = normalizeWord(a.word);
+          final bNorm = normalizeWord(b.word);
+          if (aNorm == bNorm) continue;
+          final pair = (c, a, b);
+          allPairs.add(pair);
+          final aUsed = used.contains(aNorm);
+          final bUsed = used.contains(bNorm);
+          if (!aUsed && !bUsed) {
+            unusedPairs.add(pair);
+            if (!_recent.contains(aNorm) && !_recent.contains(bNorm)) {
+              freshPairs.add(pair);
+            }
+          }
+        }
+      }
+    }
+    final pool = freshPairs.isNotEmpty
+        ? freshPairs
+        : unusedPairs.isNotEmpty
+        ? unusedPairs
+        : allPairs;
+    if (pool.isEmpty) {
+      throw StateError('Dos palabras needs a category with two words');
+    }
+    final picked = pool[_random.nextInt(pool.length)];
+    return _random.nextBool()
+        ? (picked.$1, picked.$2, picked.$3)
+        : (picked.$1, picked.$3, picked.$2);
   }
 
   /// Picks one selected category with at least 16 words, one secret word

@@ -18,6 +18,14 @@ class ReleaseNote {
 /// Bundled release notes, newest first (S26). Every release adds its entry.
 const List<ReleaseNote> releaseNotes = [
   ReleaseNote(
+    version: '0.1.9',
+    title: 'Dos palabras e Infiltrado',
+    bullets: [
+      'Nuevo modo Dos palabras: tu pista tiene que servir para dos palabras a la vez, y el impostor ve solo una.',
+      'Nuevo modo Infiltrado: adivinen la palabra preguntando al Maestro y descubran quién ya la sabía.',
+    ],
+  ),
+  ReleaseNote(
     version: '0.1.8',
     title: 'Contrarreloj y Camaleón',
     bullets: [

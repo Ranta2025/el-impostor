@@ -18,11 +18,13 @@ import '../ui/word_grid.dart';
 
 enum _Phase {
   grid,
+  maestro,
   handoff,
   clue,
   drawing,
   answering,
   revealQuestion,
+  infiltradoQuestions,
   vote,
   eliminated,
   result,
@@ -89,6 +91,8 @@ class _PlayScreenState extends State<PlayScreen>
     _round = _game.current ?? _game.startRound();
     if (_game.settings.mode == GameMode.camaleon) {
       _phase = _Phase.grid;
+    } else if (_game.settings.mode == GameMode.infiltrado) {
+      _phase = _Phase.maestro;
     }
   }
 
@@ -110,6 +114,8 @@ class _PlayScreenState extends State<PlayScreen>
     _round = next;
     _phase = _game.settings.mode == GameMode.camaleon
         ? _Phase.grid
+        : _game.settings.mode == GameMode.infiltrado
+        ? _Phase.maestro
         : _Phase.handoff;
     _handoffIndex = 0;
     _pressing = false;
@@ -263,11 +269,51 @@ class _PlayScreenState extends State<PlayScreen>
       _startAnswer();
       return;
     }
+    if (_game.settings.mode == GameMode.infiltrado) {
+      _startInfiltradoQuestions();
+      return;
+    }
     _startTimer();
     setState(() {
       _phase = _Phase.clue;
       _speakerIndex = 0;
       _pressing = false;
+    });
+  }
+
+  void _startInfiltradoQuestions() {
+    _timer?.cancel();
+    _timer = null;
+    setState(() {
+      _phase = _Phase.infiltradoQuestions;
+      _pressing = false;
+      _selectedAccused = null;
+    });
+  }
+
+  void _infiltradoGuessed() {
+    if (_phase != _Phase.infiltradoQuestions ||
+        _game.current?.result != null ||
+        !_takeLock()) {
+      return;
+    }
+    setState(() {
+      _phase = _Phase.vote;
+      _selectedAccused = null;
+      _pressing = false;
+      _voteSerial++;
+    });
+  }
+
+  void _timeOutInfiltrado() {
+    if (_phase != _Phase.infiltradoQuestions || _game.current?.result != null) {
+      return;
+    }
+    _game.infiltradoTimeOut();
+    _rememberWord();
+    setState(() {
+      _selectedAccused = null;
+      _phase = _Phase.result;
     });
   }
 
@@ -380,7 +426,9 @@ class _PlayScreenState extends State<PlayScreen>
   }
 
   void _startHandoff() {
-    if (_phase != _Phase.grid || !_takeLock()) return;
+    if ((_phase != _Phase.grid && _phase != _Phase.maestro) || !_takeLock()) {
+      return;
+    }
     setState(() {
       _phase = _Phase.handoff;
       _handoffIndex = 0;
@@ -426,7 +474,9 @@ class _PlayScreenState extends State<PlayScreen>
     final outcome = _game.eliminate(accused);
     if (outcome == VoteOutcome.impostorsWin ||
         outcome == VoteOutcome.citizensWin ||
-        outcome == VoteOutcome.bufonWins) {
+        outcome == VoteOutcome.bufonWins ||
+        outcome == VoteOutcome.infiltradoCaught ||
+        outcome == VoteOutcome.infiltradoWon) {
       _rememberWord();
     }
     setState(() {
@@ -449,10 +499,15 @@ class _PlayScreenState extends State<PlayScreen>
   }
 
   void _rememberWord() {
-    final key = _game.settings.mode == GameMode.questions
-        ? normalizeWord(_round.questionPair!.citizens)
-        : normalizeWord(_round.word!.word);
-    unawaited(widget.prefs.rememberWords([key]));
+    final keys = switch (_game.settings.mode) {
+      GameMode.questions => [normalizeWord(_round.questionPair!.citizens)],
+      GameMode.dosPalabras => [
+        normalizeWord(_round.word!.word),
+        normalizeWord(_round.secondWord!.word),
+      ],
+      _ => [normalizeWord(_round.word!.word)],
+    };
+    unawaited(widget.prefs.rememberWords(keys));
   }
 
   void _nextRound() {
@@ -666,11 +721,16 @@ class _PlayScreenState extends State<PlayScreen>
                 constraints: const BoxConstraints(maxWidth: 480),
                 child: switch (_phase) {
                   _Phase.grid => _buildGrid(context, p),
+                  _Phase.maestro => _buildMaestro(context, p),
                   _Phase.handoff => _buildHandoff(context, p),
                   _Phase.clue => _buildClue(context, p),
                   _Phase.drawing => _buildDrawing(context, p),
                   _Phase.answering => _buildAnswer(context, p),
                   _Phase.revealQuestion => _buildRevealQuestion(context, p),
+                  _Phase.infiltradoQuestions => _buildInfiltradoQuestions(
+                    context,
+                    p,
+                  ),
                   _Phase.vote => _buildVote(context, p),
                   _Phase.eliminated => _buildEliminated(context, p),
                   _Phase.result => _buildResult(context, p),
@@ -746,6 +806,101 @@ class _PlayScreenState extends State<PlayScreen>
     );
   }
 
+  Widget _buildMaestro(BuildContext context, ImpostorPalette p) {
+    final maestro = _game.settings.players[_round.maestro!];
+    return Column(
+      children: [
+        Expanded(
+          child: _FillScroll(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
+            children: [
+              _roundChip(p),
+              const Spacer(),
+              const SizedBox(height: 14),
+              Center(
+                child: _ImpostorBadge(
+                  player: maestro,
+                  size: 132,
+                  expression: Expression.normal,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                '${maestro.name} es el MAESTRO',
+                textAlign: TextAlign.center,
+                style: titleStyle(p, size: 36),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'El Maestro sabe la palabra y solo responde Sí, No o No sé.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 15,
+                  height: 1.3,
+                  fontWeight: FontWeight.w700,
+                  color: p.soft,
+                ),
+              ),
+              const Spacer(flex: 2),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+          child: PillButton(
+            label: 'Repartir cartas',
+            expand: true,
+            onPressed: _startHandoff,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildInfiltradoQuestions(BuildContext context, ImpostorPalette p) {
+    final category = _round.category!;
+    return Column(
+      children: [
+        Expanded(
+          child: _FillScroll(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
+            children: [
+              _roundChip(p),
+              const Spacer(),
+              const SizedBox(height: 14),
+              Text(
+                'CATEGORÍA',
+                textAlign: TextAlign.center,
+                style: kickerStyle(p, color: p.accent).copyWith(fontSize: 13),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                category.name,
+                textAlign: TextAlign.center,
+                style: titleStyle(p, size: 38),
+              ),
+              const SizedBox(height: 20),
+              VoteCountdown(
+                key: ValueKey('infiltrado-countdown-$_voteSerial'),
+                seconds: 240,
+                onTimeout: _timeOutInfiltrado,
+              ),
+              const Spacer(flex: 2),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+          child: PillButton(
+            label: '¡La adivinaron!',
+            expand: true,
+            onPressed: _infiltradoGuessed,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildHandoff(BuildContext context, ImpostorPalette p) {
     final players = _game.settings.players;
     final alive = _handoffPlayers;
@@ -756,6 +911,7 @@ class _PlayScreenState extends State<PlayScreen>
     final nextName = isLast ? null : players[alive[_handoffIndex + 1]].name;
     final isDrawing = _game.settings.mode == GameMode.drawing;
     final isQuestions = _game.settings.mode == GameMode.questions;
+    final isInfiltrado = _game.settings.mode == GameMode.infiltrado;
     const liftLabel = 'Levantá la carta para espiar';
 
     return Padding(
@@ -944,6 +1100,8 @@ class _PlayScreenState extends State<PlayScreen>
                               ? 'Empezar a dibujar'
                               : isQuestions
                               ? 'Empezar ronda de preguntas'
+                              : isInfiltrado
+                              ? 'Empezar a preguntar'
                               : 'Empezar ronda de pistas')
                         : 'Listo, pasar a $nextName',
                     expand: true,
@@ -1285,9 +1443,12 @@ class _PlayScreenState extends State<PlayScreen>
   Widget _buildVote(BuildContext context, ImpostorPalette p) {
     final players = _game.settings.players;
     final selected = _selectedAccused;
+    final isInfiltrado = _game.settings.mode == GameMode.infiltrado;
     final alive = [
       for (var i = 0; i < players.length; i++)
-        if (!_round.eliminated.contains(i)) i,
+        if (!_round.eliminated.contains(i) &&
+            !(isInfiltrado && i == _round.maestro))
+          i,
     ];
     final twoColumns = alive.length <= 4;
     final avatarSize = twoColumns ? 96.0 : 66.0;
@@ -1302,7 +1463,12 @@ class _PlayScreenState extends State<PlayScreen>
               children: [
                 _roundChip(p),
                 const SizedBox(height: 12),
-                Text('¿Quién es el impostor?', style: titleStyle(p, size: 36)),
+                Text(
+                  isInfiltrado
+                      ? '¿Quién es el infiltrado?'
+                      : '¿Quién es el impostor?',
+                  style: titleStyle(p, size: 36),
+                ),
                 const SizedBox(height: 6),
                 Text(
                   'Decidan en voz alta y marquen al más votado.',
@@ -1558,12 +1724,21 @@ class _PlayScreenState extends State<PlayScreen>
     final accused = _accused == null ? null : players[_accused!];
     final mrWhiteWon = result.mrWhiteWon;
     final bufonWon = result.bufonWon;
+    final isInfiltrado = _game.settings.mode == GameMode.infiltrado;
+    final isDosPalabras = _game.settings.mode == GameMode.dosPalabras;
+    final infiltradoSeat = _round.infiltrado;
     final soloWinner = mrWhiteWon
         ? _round.mrWhite
         : bufonWon
         ? _round.bufon
         : null;
-    final headline = result.timedOut
+    final headline = isInfiltrado
+        ? (result.infiltradoTimedOut
+              ? '¡NADIE LA ADIVINÓ!'
+              : result.infiltradoCaught
+              ? '¡ATRAPARON AL INFILTRADO!'
+              : '¡GANÓ EL INFILTRADO!')
+        : result.timedOut
         ? '¡SE ACABÓ EL TIEMPO!'
         : mrWhiteWon
         ? '¡GANÓ MR. WHITE!'
@@ -1577,7 +1752,16 @@ class _PlayScreenState extends State<PlayScreen>
         ? '¡SE ESCAPARON!'
         : '¡SE ESCAPÓ!';
     final impostors = _round.impostors.toList()..sort();
-    final badgePlayers = soloWinner != null ? [soloWinner] : impostors;
+    final badgePlayers = isInfiltrado
+        ? [infiltradoSeat!]
+        : soloWinner != null
+        ? [soloWinner]
+        : impostors;
+    final badgeExpression = isInfiltrado
+        ? (result.infiltradoWon ? Expression.happy : Expression.impostor)
+        : bufonWon
+        ? Expression.happy
+        : Expression.impostor;
     final winners = result.gains.keys.toSet();
     final badgeSize = badgePlayers.length > 1 ? 96.0 : 132.0;
 
@@ -1600,9 +1784,7 @@ class _PlayScreenState extends State<PlayScreen>
                     _ImpostorBadge(
                       player: players[index],
                       size: badgeSize,
-                      expression: bufonWon
-                          ? Expression.happy
-                          : Expression.impostor,
+                      expression: badgeExpression,
                     ),
                 ],
               ),
@@ -1613,7 +1795,17 @@ class _PlayScreenState extends State<PlayScreen>
                 style: titleStyle(p, size: 40, color: p.accent),
               ),
               const SizedBox(height: 6),
-              if (mrWhiteWon)
+              if (isInfiltrado)
+                Text(
+                  'El infiltrado era ${players[infiltradoSeat!].name}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: p.foreground,
+                  ),
+                )
+              else if (mrWhiteWon)
                 Text(
                   '${players[soloWinner!].name} adivinó la palabra y ganó solo con ${result.gains[soloWinner]} puntos.',
                   textAlign: TextAlign.center,
@@ -1669,7 +1861,9 @@ class _PlayScreenState extends State<PlayScreen>
                 decoration: BoxDecoration(
                   color: p.foreground.withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(
-                    _game.settings.mode == GameMode.questions ? 24 : 99,
+                    (_game.settings.mode == GameMode.questions || isDosPalabras)
+                        ? 24
+                        : 99,
                   ),
                   border: Border.all(color: p.edge),
                 ),
@@ -1688,6 +1882,31 @@ class _PlayScreenState extends State<PlayScreen>
                               fontWeight: FontWeight.w900,
                               color: p.accent,
                             ),
+                          ),
+                        ],
+                      )
+                    : isDosPalabras
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text('LAS PALABRAS ERAN', style: kickerStyle(p)),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 12,
+                            runSpacing: 4,
+                            children: [
+                              for (final word in _round.dosPalabras!)
+                                Text(
+                                  word,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w900,
+                                    color: p.accent,
+                                  ),
+                                ),
+                            ],
                           ),
                         ],
                       )
@@ -1790,6 +2009,14 @@ class _PlayScreenState extends State<PlayScreen>
     final players = _game.settings.players;
     final accused = players[_accused!];
     final isMrWhite = _round.mrWhite == _accused;
+    final isDosPalabras = _game.settings.mode == GameMode.dosPalabras;
+    final escapePrompt = isDosPalabras
+        ? (isMrWhite
+              ? '¿Adivinó alguna de las dos palabras?'
+              : '¿Adivinó la palabra que le faltaba?')
+        : _game.settings.mode == GameMode.camaleon
+        ? '${accused.name} toca en la grilla cuál cree que era la palabra.'
+        : '${accused.name} dice en voz alta cuál cree que era la palabra. ¿Acertó?';
 
     return _FillScroll(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
@@ -1844,9 +2071,7 @@ class _PlayScreenState extends State<PlayScreen>
               ),
               const SizedBox(height: 8),
               Text(
-                _game.settings.mode == GameMode.camaleon
-                    ? '${accused.name} toca en la grilla cuál cree que era la palabra.'
-                    : '${accused.name} dice en voz alta cuál cree que era la palabra. ¿Acertó?',
+                escapePrompt,
                 style: TextStyle(
                   fontSize: 18,
                   height: 1.3,
@@ -2278,6 +2503,342 @@ class _RevealedCard extends StatelessWidget {
                 highlighted: card.text,
                 cellHeight: 28,
                 darkCells: true,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (mode == GameMode.infiltrado) {
+      if (card.isMaestro) {
+        return HoloFrame(
+          borderRadius: 24,
+          borderWidth: 3,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: _FitCardContent(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SuspectAvatar(
+                  suspect: player.suspect,
+                  expression: Expression.normal,
+                  size: 78,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Sos el MAESTRO',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 28,
+                    height: 1,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.8,
+                    color: p.cardInk,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      card.text ?? '',
+                      style: TextStyle(
+                        fontSize: 48,
+                        height: 0.95,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -2,
+                        color: p.cardInk,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      if (card.isInfiltrado) {
+        return HoloFrame(
+          borderRadius: 24,
+          borderWidth: 3,
+          faceColor: p.cardInk,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: _FitCardContent(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SuspectAvatar(
+                  suspect: player.suspect,
+                  expression: Expression.impostor,
+                  size: 74,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Sos el INFILTRADO',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 25,
+                    height: 1,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.8,
+                    color: p.accent,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      card.text ?? '',
+                      style: TextStyle(
+                        fontSize: 44,
+                        height: 0.95,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -2,
+                        color: p.card,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Ayudá a adivinarla sin que se note.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.3,
+                    fontWeight: FontWeight.w800,
+                    color: p.card.withValues(alpha: 0.86),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      return HoloFrame(
+        borderRadius: 24,
+        borderWidth: 3,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: _FitCardContent(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SuspectAvatar(
+                suspect: player.suspect,
+                expression: Expression.closed,
+                size: 66,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'No sabés la palabra',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 26,
+                  height: 1,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.8,
+                  color: p.cardInk,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Preguntale al Maestro cosas de sí o no.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.3,
+                  fontWeight: FontWeight.w800,
+                  color: p.cardInk.withValues(alpha: 0.78),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (mode == GameMode.dosPalabras && !card.isMrWhite) {
+      final words = [
+        card.text ?? '',
+        if (card.secondWord != null) card.secondWord!,
+      ];
+      if (card.isImpostor) {
+        return HoloFrame(
+          borderRadius: 24,
+          borderWidth: 3,
+          faceColor: p.cardInk,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: _FitCardContent(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SuspectAvatar(
+                  suspect: player.suspect,
+                  expression: Expression.impostor,
+                  size: 74,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Sos el IMPOSTOR',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 26,
+                    height: 1,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.8,
+                    color: p.accent,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: p.accent,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'CATEGORÍA',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1,
+                          color: p.onAccent,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        (card.categoryName ?? '').toUpperCase(),
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                          color: p.onAccent,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        card.text ?? '',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w900,
+                          color: p.onAccent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Te falta una. Tu pista tiene que servir también para la que no ves.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.3,
+                    fontWeight: FontWeight.w800,
+                    color: p.card,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      return HoloFrame(
+        borderRadius: 24,
+        borderWidth: 3,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: _FitCardContent(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (card.isBufon) ...[
+                Text(
+                  'Sos el BUFÓN',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 22,
+                    height: 1,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.6,
+                    color: p.cardInk,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'Tenés la palabra, pero ganás si te votan para afuera.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1.2,
+                    fontWeight: FontWeight.w700,
+                    color: p.cardInk.withValues(alpha: 0.78),
+                  ),
+                ),
+                const SizedBox(height: 6),
+              ],
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: p.cardInk,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  (card.categoryName ?? '').toUpperCase(),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.4,
+                    color: p.card,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (final word in words)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        word,
+                        style: TextStyle(
+                          fontSize: 44,
+                          height: 0.95,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -1.8,
+                          color: p.cardInk,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Text(
+                'Tu pista tiene que servir para las dos palabras.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.3,
+                  fontWeight: FontWeight.w800,
+                  color: p.cardInk.withValues(alpha: 0.78),
+                ),
               ),
             ],
           ),

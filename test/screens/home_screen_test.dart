@@ -50,7 +50,7 @@ void main() {
   );
 
   testWidgets(
-    'MODO cicla Clásico, Incógnito, Caos, Dibujo y Preguntas con sus estados',
+    'MODO cicla Clásico, Incógnito, Caos, Dibujo, Preguntas, Camaleón, Dos palabras e Infiltrado',
     (tester) async {
       final prefs = await testPrefs();
       await pumpImpostorApp(tester, prefs);
@@ -80,6 +80,16 @@ void main() {
       expect(find.text('No aplica en Camaleón'), findsOneWidget);
 
       await tester.tap(find.text('Camaleón'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dos palabras'), findsOneWidget);
+      expect(find.text('No aplica en Dos palabras'), findsOneWidget);
+
+      await tester.tap(find.text('Dos palabras'));
+      await tester.pumpAndSettle();
+      expect(find.text('Infiltrado'), findsOneWidget);
+      expect(find.text('No aplica en Infiltrado'), findsNWidgets(5));
+
+      await tester.tap(find.text('Infiltrado'));
       await tester.pumpAndSettle();
       expect(find.text('Clásico'), findsOneWidget);
     },
@@ -395,6 +405,100 @@ void main() {
   );
 
   testWidgets(
+    'Dos palabras es el séptimo modo, atenúa la pista y persiste (S33)',
+    (tester) async {
+      final prefs = await testPrefs();
+      await pumpImpostorApp(tester, prefs);
+      for (final current in [
+        'Clásico',
+        'Incógnito',
+        'Caos',
+        'Dibujo',
+        'Preguntas',
+        'Camaleón',
+      ]) {
+        await tester.tap(find.text(current));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Dos palabras'), findsOneWidget);
+      expect(find.text('No aplica en Dos palabras'), findsOneWidget);
+      expect(find.text('3 mezcladas'), findsOneWidget);
+      expect(prefs.mode, GameMode.dosPalabras);
+      expect((await AppPrefs.load()).mode, GameMode.dosPalabras);
+
+      for (final name in ['Sofía', 'Nacho', 'Vale']) {
+        await addPlayer(tester, name);
+      }
+      await tester.tap(find.text('Repartir cartas'));
+      await tester.pumpAndSettle();
+      expect(find.text('ESTA CARTA ES PARA'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Infiltrado es el octavo modo, pide 4 jugadores, atenúa los controles y conserva roles guardados (S34)',
+    (tester) async {
+      final prefs = await testPrefs();
+      await prefs.setMrWhite(true);
+      await prefs.setBufon(true);
+      await prefs.setContrarreloj(true);
+      await pumpImpostorApp(tester, prefs);
+      for (final current in [
+        'Clásico',
+        'Incógnito',
+        'Caos',
+        'Dibujo',
+        'Preguntas',
+        'Camaleón',
+        'Dos palabras',
+      ]) {
+        await tester.tap(find.text(current));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Infiltrado'), findsOneWidget);
+      expect(find.text('No aplica en Infiltrado'), findsNWidgets(5));
+      expect(
+        find.text('Infiltrado necesita al menos 4 jugadores'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Mr. White necesita al menos 5 jugadores'),
+        findsNothing,
+      );
+      expect(prefs.mrWhite, isTrue);
+      expect(prefs.bufon, isTrue);
+      expect(prefs.contrarreloj, isTrue);
+      final stored = await AppPrefs.load();
+      expect(stored.mode, GameMode.infiltrado);
+      expect(stored.mrWhite, isTrue);
+      expect(stored.bufon, isTrue);
+      expect(stored.contrarreloj, isTrue);
+
+      // Tapping a dimmed control does not change the saved values.
+      await tester.ensureVisible(find.text('Mr. White'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mr. White'));
+      await tester.pumpAndSettle();
+      expect(prefs.mrWhite, isTrue);
+      expect(prefs.bufon, isTrue);
+      expect(prefs.contrarreloj, isTrue);
+
+      await tester.ensureVisible(find.text('JUGADORES · 0'));
+      await tester.pumpAndSettle();
+      for (final name in ['Sofía', 'Nacho', 'Vale', 'Lu']) {
+        await addPlayer(tester, name);
+      }
+      expect(
+        find.text('Infiltrado necesita al menos 4 jugadores'),
+        findsNothing,
+      );
+      await tester.tap(find.text('Repartir cartas'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('es el MAESTRO'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'Contrarreloj arranca apagado, muestra su subtítulo completo y persiste (S31)',
     (tester) async {
       final prefs = await testPrefs();
@@ -418,7 +522,7 @@ void main() {
   );
 
   testWidgets(
-    'el botón ? abre la hoja "Cómo se juega" con las 11 entradas y la cierra (S30, S31, S32)',
+    'el botón ? abre la hoja "Cómo se juega" con las 13 entradas y la cierra (S30, S31, S32, S33, S34)',
     (tester) async {
       final prefs = await testPrefs();
       await pumpImpostorApp(tester, prefs);
@@ -449,6 +553,14 @@ void main() {
         (
           'Camaleón',
           'Todos ven 16 palabras de un tema, pero solo los inocentes saben cuál es la secreta. El camaleón tiene que deducirla. Si lo atrapan, toca la que cree y la app le dice si acertó.',
+        ),
+        (
+          'Dos palabras',
+          'Los inocentes ven dos palabras y su pista tiene que servir para las dos a la vez. El impostor ve solo una y tiene que disimular.',
+        ),
+        (
+          'Infiltrado',
+          'Un Maestro sabe la palabra y responde Sí, No o No sé. Los demás tienen 4 minutos para adivinarla. Un infiltrado secreto también la sabe y ayuda sin que se note: si la adivinan, voten quién es.',
         ),
         (
           'Mr. White (opcional)',

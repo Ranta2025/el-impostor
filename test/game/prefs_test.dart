@@ -161,4 +161,39 @@ void main() {
     expect(reloaded.mode, GameMode.camaleon);
     expect(reloaded.contrarreloj, isFalse);
   });
+
+  test(
+    'Dos palabras and Infiltrado persist like the others (S33, S34)',
+    () async {
+      final prefs = await AppPrefs.load();
+      await prefs.setMode(GameMode.dosPalabras);
+      expect((await AppPrefs.load()).mode, GameMode.dosPalabras);
+      await prefs.setMode(GameMode.infiltrado);
+      expect((await AppPrefs.load()).mode, GameMode.infiltrado);
+      await prefs.setMode(GameMode.classic);
+      expect((await AppPrefs.load()).mode, GameMode.classic);
+    },
+  );
+
+  test(
+    'saved roles and Contrarreloj survive selecting Infiltrado (S34)',
+    () async {
+      final prefs = await AppPrefs.load();
+      await prefs.setMrWhite(true);
+      await prefs.setBufon(true);
+      await prefs.setContrarreloj(true);
+      await prefs.setMode(GameMode.infiltrado);
+      final reloaded = await AppPrefs.load();
+      expect(reloaded.mode, GameMode.infiltrado);
+      expect(reloaded.mrWhite, isTrue);
+      expect(reloaded.bufon, isTrue);
+      expect(reloaded.contrarreloj, isTrue);
+      await reloaded.setMode(GameMode.classic);
+      final classic = await AppPrefs.load();
+      expect(classic.mode, GameMode.classic);
+      expect(classic.mrWhite, isTrue);
+      expect(classic.bufon, isTrue);
+      expect(classic.contrarreloj, isTrue);
+    },
+  );
 }

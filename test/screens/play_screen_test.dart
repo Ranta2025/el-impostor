@@ -1024,4 +1024,320 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'Dos palabras: peek de ambas, pista del impostor, ronda extra y resultado con las dos (S33)',
+    (tester) async {
+      final started = await startGame(
+        tester,
+        const ['Sofía', 'Nacho', 'Vale', 'Lu', 'Tomi'],
+        seed: 111,
+        mode: GameMode.dosPalabras,
+      );
+      final game = started.game;
+      final round = game.current!;
+      final players = game.settings.players;
+      final pair = round.dosPalabras!;
+      final imp = round.impostors.single;
+      final seenByImpostor = round.cardFor(imp).text!;
+      final otherWord = pair.firstWhere((word) => word != seenByImpostor);
+      expect(pair, hasLength(2));
+
+      for (var i = 0; i < players.length; i++) {
+        final gesture = await _liftPeek(tester);
+        if (i == imp) {
+          expect(find.text('Sos el IMPOSTOR'), findsOneWidget);
+          expect(
+            find.textContaining(round.category!.name.toUpperCase()),
+            findsOneWidget,
+          );
+          expect(find.text(seenByImpostor), findsOneWidget);
+          expect(find.text(otherWord), findsNothing);
+          expect(
+            find.text(
+              'Te falta una. Tu pista tiene que servir también para la que no ves.',
+            ),
+            findsOneWidget,
+          );
+          expect(find.textContaining('TU PISTA'), findsNothing);
+        } else {
+          expect(find.text(pair[0]), findsOneWidget);
+          expect(find.text(pair[1]), findsOneWidget);
+          expect(
+            find.text('Tu pista tiene que servir para las dos palabras.'),
+            findsOneWidget,
+          );
+        }
+        await gesture.up();
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.text(
+            i == players.length - 1
+                ? 'Empezar ronda de pistas'
+                : 'Listo, pasar a ${players[i + 1].name}',
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('AHORA HABLA'), findsOneWidget);
+      await talkAll(tester, game);
+
+      final citizen = List.generate(
+        players.length,
+        (i) => i,
+      ).firstWhere((i) => !round.impostors.contains(i));
+      await voteOut(tester, game, citizen);
+      expect(find.text('¡ERA INOCENTE!'), findsOneWidget);
+      expect(find.text('Otra ronda de pistas'), findsOneWidget);
+      await tester.tap(find.text('Otra ronda de pistas'));
+      await tester.pumpAndSettle();
+      await talkAll(tester, game);
+
+      await voteOut(tester, game, imp);
+      expect(find.text('ÚLTIMA CHANCE'), findsOneWidget);
+      expect(find.text('¿Adivinó la palabra que le faltaba?'), findsOneWidget);
+      expect(find.text('Sí, acertó'), findsOneWidget);
+      expect(find.text('No acertó'), findsOneWidget);
+      await tester.tap(find.text('No acertó'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('¡LO ATRAPARON!'), findsOneWidget);
+      expect(find.text('LAS PALABRAS ERAN'), findsOneWidget);
+      expect(find.text(pair[0]), findsOneWidget);
+      expect(find.text(pair[1]), findsOneWidget);
+      for (var i = 0; i < players.length; i++) {
+        expect(game.scores[i], i == imp ? 0 : 1, reason: players[i].name);
+      }
+      final reloaded = await AppPrefs.load();
+      expect(reloaded.recentWords, contains(normalizeWord(pair[0])));
+      expect(reloaded.recentWords, contains(normalizeWord(pair[1])));
+    },
+  );
+
+  testWidgets(
+    'Dos palabras: Mr. White no ve palabras y el Bufón ve las dos con su etiqueta (S33)',
+    (tester) async {
+      final started = await startGame(
+        tester,
+        const ['Sofía', 'Nacho', 'Vale', 'Lu', 'Tomi'],
+        seed: 112,
+        mode: GameMode.dosPalabras,
+        mrWhite: true,
+        bufon: true,
+      );
+      final game = started.game;
+      final round = game.current!;
+      final players = game.settings.players;
+      final pair = round.dosPalabras!;
+      final mw = round.mrWhite!;
+      final bufon = round.bufon!;
+      final imp = round.impostors.single;
+      final seenByImpostor = round.cardFor(imp).text!;
+      final otherWord = pair.firstWhere((word) => word != seenByImpostor);
+
+      for (var i = 0; i < players.length; i++) {
+        final gesture = await _liftPeek(tester);
+        if (i == mw) {
+          expect(find.text('Sos MR. WHITE'), findsOneWidget);
+          expect(find.text(pair[0]), findsNothing);
+          expect(find.text(pair[1]), findsNothing);
+        } else if (i == bufon) {
+          expect(find.text('Sos el BUFÓN'), findsOneWidget);
+          expect(find.text(pair[0]), findsOneWidget);
+          expect(find.text(pair[1]), findsOneWidget);
+          expect(
+            find.text('Tu pista tiene que servir para las dos palabras.'),
+            findsOneWidget,
+          );
+        } else if (i == imp) {
+          expect(find.text('Sos el IMPOSTOR'), findsOneWidget);
+          expect(find.text(seenByImpostor), findsOneWidget);
+          expect(find.text(otherWord), findsNothing);
+        } else {
+          expect(find.text(pair[0]), findsOneWidget);
+          expect(find.text(pair[1]), findsOneWidget);
+        }
+        await gesture.up();
+        await tester.pumpAndSettle();
+        if (i < players.length - 1) {
+          await tester.tap(find.text('Listo, pasar a ${players[i + 1].name}'));
+          await tester.pumpAndSettle();
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'Infiltrado: anuncio del Maestro, peek por rol, 4:00, voto sin Maestro y captura (S34)',
+    (tester) async {
+      final started = await startGame(
+        tester,
+        const ['Sofía', 'Nacho', 'Vale', 'Lu', 'Tomi'],
+        seed: 121,
+        mode: GameMode.infiltrado,
+      );
+      final game = started.game;
+      final round = game.current!;
+      final players = game.settings.players;
+      final maestro = round.maestro!;
+      final infiltrado = round.infiltrado!;
+
+      expect(
+        find.text('${players[maestro].name} es el MAESTRO'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('El Maestro sabe la palabra y solo responde Sí, No o No sé.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Repartir cartas'));
+      await tester.pumpAndSettle();
+
+      for (var i = 0; i < players.length; i++) {
+        final gesture = await _liftPeek(tester);
+        if (i == maestro) {
+          expect(find.text('Sos el MAESTRO'), findsOneWidget);
+          expect(find.text(round.word!.word), findsOneWidget);
+        } else if (i == infiltrado) {
+          expect(find.text('Sos el INFILTRADO'), findsOneWidget);
+          expect(find.text(round.word!.word), findsOneWidget);
+          expect(
+            find.text('Ayudá a adivinarla sin que se note.'),
+            findsOneWidget,
+          );
+        } else {
+          expect(find.text('No sabés la palabra'), findsOneWidget);
+          expect(
+            find.text('Preguntale al Maestro cosas de sí o no.'),
+            findsOneWidget,
+          );
+          expect(find.text(round.word!.word), findsNothing);
+        }
+        await gesture.up();
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.text(
+            i == players.length - 1
+                ? 'Empezar a preguntar'
+                : 'Listo, pasar a ${players[i + 1].name}',
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.text('4:00'), findsOneWidget);
+      expect(find.text(round.category!.name), findsOneWidget);
+      expect(find.text('¡La adivinaron!'), findsOneWidget);
+      await tester.tap(find.text('¡La adivinaron!'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('¿Quién es el infiltrado?'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Votar a ${players[maestro].name}'),
+        findsNothing,
+      );
+      await voteOut(tester, game, infiltrado);
+      expect(find.text('¡ATRAPARON AL INFILTRADO!'), findsOneWidget);
+      expect(find.text('LA PALABRA ERA'), findsOneWidget);
+      expect(find.text(round.word!.word), findsOneWidget);
+      expect(
+        find.text('El infiltrado era ${players[infiltrado].name}'),
+        findsOneWidget,
+      );
+      for (var i = 0; i < players.length; i++) {
+        expect(
+          game.scores[i],
+          i == infiltrado ? 0 : 1,
+          reason: players[i].name,
+        );
+      }
+      final reloaded = await AppPrefs.load();
+      expect(reloaded.recentWords, contains(normalizeWord(round.word!.word)));
+    },
+  );
+
+  testWidgets(
+    'Infiltrado: acusar a otro hace ganar al Infiltrado con +2 (S34)',
+    (tester) async {
+      final started = await startGame(
+        tester,
+        const ['Sofía', 'Nacho', 'Vale', 'Lu'],
+        seed: 122,
+        mode: GameMode.infiltrado,
+      );
+      final game = started.game;
+      final round = game.current!;
+      final players = game.settings.players;
+      final maestro = round.maestro!;
+      final infiltrado = round.infiltrado!;
+      await tester.tap(find.text('Repartir cartas'));
+      await tester.pumpAndSettle();
+      await dealAll(tester, game);
+      await tester.tap(find.text('¡La adivinaron!'));
+      await tester.pumpAndSettle();
+      expect(find.text('¿Quién es el infiltrado?'), findsOneWidget);
+
+      final other = List.generate(
+        players.length,
+        (i) => i,
+      ).firstWhere((i) => i != maestro && i != infiltrado);
+      await voteOut(tester, game, other);
+      expect(find.text('¡GANÓ EL INFILTRADO!'), findsOneWidget);
+      expect(find.text('¡ERA INOCENTE!'), findsNothing);
+      expect(find.text('LA PALABRA ERA'), findsOneWidget);
+      expect(find.text(round.word!.word), findsOneWidget);
+      expect(
+        find.text('El infiltrado era ${players[infiltrado].name}'),
+        findsOneWidget,
+      );
+      for (var i = 0; i < players.length; i++) {
+        expect(
+          game.scores[i],
+          i == infiltrado ? 2 : 0,
+          reason: players[i].name,
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'Infiltrado: al acabarse los 4:00 nadie adivina y nadie suma puntos (S34)',
+    (tester) async {
+      final started = await startGame(
+        tester,
+        const ['Sofía', 'Nacho', 'Vale', 'Lu'],
+        seed: 123,
+        mode: GameMode.infiltrado,
+      );
+      final game = started.game;
+      final round = game.current!;
+      final players = game.settings.players;
+      final infiltrado = round.infiltrado!;
+      await tester.tap(find.text('Repartir cartas'));
+      await tester.pumpAndSettle();
+      await dealAll(tester, game);
+      expect(find.text('4:00'), findsOneWidget);
+
+      for (var i = 0; i < 230; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(find.text('0:10'), findsOneWidget);
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(find.text('¡NADIE LA ADIVINÓ!'), findsOneWidget);
+      expect(find.text('LA PALABRA ERA'), findsOneWidget);
+      expect(find.text(round.word!.word), findsOneWidget);
+      expect(
+        find.text('El infiltrado era ${players[infiltrado].name}'),
+        findsOneWidget,
+      );
+      for (var i = 0; i < players.length; i++) {
+        expect(game.scores[i], 0, reason: players[i].name);
+      }
+      final reloaded = await AppPrefs.load();
+      expect(reloaded.recentWords, contains(normalizeWord(round.word!.word)));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

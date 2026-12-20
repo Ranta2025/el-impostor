@@ -52,14 +52,22 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   String? get _blockReason {
-    if (_mode == GameMode.drawing && _players.length < minPlayersFor(_mode)) {
-      return 'Dibujo necesita al menos ${minPlayersFor(_mode)} jugadores';
+    final modeMinimum = minPlayersFor(_mode);
+    if (_players.length < modeMinimum) {
+      if (_mode == GameMode.drawing) {
+        return 'Dibujo necesita al menos $modeMinimum jugadores';
+      }
+      if (_mode == GameMode.infiltrado) {
+        return 'Infiltrado necesita al menos $modeMinimum jugadores';
+      }
     }
-    if (_mrWhite && _players.length < minPlayersMrWhite) {
-      return 'Mr. White necesita al menos $minPlayersMrWhite jugadores';
-    }
-    if (_bufon && _players.length < minPlayersBufon) {
-      return 'Bufón necesita al menos $minPlayersBufon jugadores';
+    if (_mode != GameMode.infiltrado) {
+      if (_mrWhite && _players.length < minPlayersMrWhite) {
+        return 'Mr. White necesita al menos $minPlayersMrWhite jugadores';
+      }
+      if (_bufon && _players.length < minPlayersBufon) {
+        return 'Bufón necesita al menos $minPlayersBufon jugadores';
+      }
     }
     if (_players.length < minPlayers) {
       return 'Sumá al menos $minPlayers jugadores';
@@ -163,7 +171,9 @@ class _HomeScreenState extends State<HomeScreen> {
       GameMode.chaos => GameMode.drawing,
       GameMode.drawing => GameMode.questions,
       GameMode.questions => GameMode.camaleon,
-      GameMode.camaleon => GameMode.classic,
+      GameMode.camaleon => GameMode.dosPalabras,
+      GameMode.dosPalabras => GameMode.infiltrado,
+      GameMode.infiltrado => GameMode.classic,
     };
     setState(() => _mode = next);
     widget.prefs.setMode(next);
@@ -202,6 +212,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final chaos = _mode == GameMode.chaos;
     final incognito = _mode == GameMode.incognito;
     final camaleon = _mode == GameMode.camaleon;
+    final dosPalabras = _mode == GameMode.dosPalabras;
+    final infiltrado = _mode == GameMode.infiltrado;
 
     return Scaffold(
       backgroundColor: p.background,
@@ -382,6 +394,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                           count: _impostorCount,
                                           chaos: chaos,
                                           maxImpostors: maxImpostors,
+                                          disabledLabel: infiltrado
+                                              ? 'No aplica en Infiltrado'
+                                              : null,
                                           onDecrement:
                                               _impostorCount > minImpostors
                                               ? () => setState(
@@ -403,6 +418,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                           hintsOn: _hintsOn,
                                           incognito: incognito,
                                           camaleon: camaleon,
+                                          dosPalabras: dosPalabras,
+                                          infiltrado: infiltrado,
                                           onChanged: (on) =>
                                               setState(() => _hintsOn = on),
                                         ),
@@ -422,6 +439,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                           label: 'Mr. White',
                                           subtitle: 'Sin palabra: gana solo si adivina',
                                           value: _mrWhite,
+                                          disabled: infiltrado,
                                           onChanged: _setMrWhite,
                                         ),
                                       ),
@@ -431,6 +449,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                           label: 'Bufón',
                                           subtitle: 'Gana si lo votan',
                                           value: _bufon,
+                                          disabled: infiltrado,
                                           onChanged: _setBufon,
                                         ),
                                       ),
@@ -444,6 +463,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     label: 'Contrarreloj',
                                     subtitle: '90 s para debatir y votar',
                                     value: _contrarreloj,
+                                    disabled: infiltrado,
                                     onChanged: _setContrarreloj,
                                   ),
                                 ),
@@ -701,6 +721,10 @@ String _modeDescription(GameMode mode) {
       return 'Todos responden; el impostor, otra parecida.';
     case GameMode.camaleon:
       return '16 palabras; el camaleón adivina la secreta.';
+    case GameMode.dosPalabras:
+      return 'Dos palabras; el impostor ve solo una.';
+    case GameMode.infiltrado:
+      return 'Un maestro y un infiltrado secreto.';
   }
 }
 
@@ -859,6 +883,7 @@ class _ImpostorsTile extends StatelessWidget {
     required this.maxImpostors,
     required this.onDecrement,
     required this.onIncrement,
+    this.disabledLabel,
   });
 
   final int count;
@@ -866,6 +891,7 @@ class _ImpostorsTile extends StatelessWidget {
   final int maxImpostors;
   final VoidCallback? onDecrement;
   final VoidCallback? onIncrement;
+  final String? disabledLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -878,7 +904,24 @@ class _ImpostorsTile extends StatelessWidget {
         children: [
           Text('IMPOSTORES', style: kickerStyle(p)),
           const SizedBox(height: 4),
-          if (chaos)
+          if (disabledLabel != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  disabledLabel!,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: p.dim,
+                  ),
+                ),
+              ),
+            )
+          else if (chaos)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
@@ -926,19 +969,27 @@ class _HintTile extends StatelessWidget {
     required this.hintsOn,
     required this.incognito,
     required this.camaleon,
+    required this.dosPalabras,
+    required this.infiltrado,
     required this.onChanged,
   });
 
   final bool hintsOn;
   final bool incognito;
   final bool camaleon;
+  final bool dosPalabras;
+  final bool infiltrado;
   final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
-    final disabled = incognito || camaleon;
-    final status = incognito
+    final disabled = incognito || camaleon || dosPalabras || infiltrado;
+    final status = infiltrado
+        ? 'No aplica en Infiltrado'
+        : dosPalabras
+        ? 'No aplica en Dos palabras'
+        : incognito
         ? 'No aplica'
         : camaleon
         ? 'No aplica en Camaleón'
@@ -965,7 +1016,9 @@ class _HintTile extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
-                        color: camaleon ? p.dim : p.foreground,
+                        color: (camaleon || dosPalabras || infiltrado)
+                            ? p.dim
+                            : p.foreground,
                       ),
                     ),
                   ),
@@ -990,12 +1043,14 @@ class _RoleTile extends StatelessWidget {
     required this.subtitle,
     required this.value,
     required this.onChanged,
+    this.disabled = false,
   });
 
   final String label;
   final String subtitle;
   final bool value;
   final ValueChanged<bool> onChanged;
+  final bool disabled;
 
   @override
   Widget build(BuildContext context) {
@@ -1003,7 +1058,7 @@ class _RoleTile extends StatelessWidget {
     return GlassPanel(
       borderRadius: 22,
       padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
-      onTap: () => onChanged(!value),
+      onTap: disabled ? null : () => onChanged(!value),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1016,14 +1071,14 @@ class _RoleTile extends StatelessWidget {
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.2,
-                color: p.foreground,
+                color: disabled ? p.dim : p.foreground,
               ),
             ),
           ),
           const SizedBox(height: 2),
           Expanded(
             child: Text(
-              subtitle,
+              disabled ? 'No aplica en Infiltrado' : subtitle,
               style: TextStyle(
                 fontSize: 11,
                 height: 1.2,
@@ -1035,8 +1090,8 @@ class _RoleTile extends StatelessWidget {
           Align(
             alignment: Alignment.centerRight,
             child: ToggleSwitch(
-              value: value,
-              onChanged: onChanged,
+              value: disabled ? false : value,
+              onChanged: disabled ? null : onChanged,
               semanticLabel: label,
             ),
           ),

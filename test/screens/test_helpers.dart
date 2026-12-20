@@ -111,6 +111,8 @@ Future<void> dealAll(WidgetTester tester, Game game) async {
       ? 'Empezar a dibujar'
       : game.settings.mode == GameMode.questions
       ? 'Empezar ronda de preguntas'
+      : game.settings.mode == GameMode.infiltrado
+      ? 'Empezar a preguntar'
       : 'Empezar ronda de pistas';
   for (var i = 0; i < players.length; i++) {
     await peekCard(tester);

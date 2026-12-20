@@ -106,7 +106,7 @@ void main() {
     });
 
     test('Camaleón is the sixth mode, accepts 3 players with categories and needs a category of 16+ words (S32)', () {
-      expect(GameMode.values.last, GameMode.camaleon);
+      expect(GameMode.values[5], GameMode.camaleon);
       expect(GameMode.camaleon.label, 'Camaleón');
       expect(minPlayersFor(GameMode.camaleon), 3);
       final settings = GameSettings(
@@ -129,7 +129,9 @@ void main() {
 
     test('Contrarreloj is off by default and combines with every mode and role (S31)', () {
       expect(_settings().contrarreloj, isFalse);
-      for (final mode in GameMode.values) {
+      for (final mode in GameMode.values.where(
+        (m) => m != GameMode.infiltrado,
+      )) {
         final settings = _settings(
           players: 5,
           mode: mode,
@@ -139,6 +141,14 @@ void main() {
         );
         expect(settings.contrarreloj, isTrue, reason: mode.label);
       }
+      expect(
+        _settings(
+          players: 5,
+          mode: GameMode.infiltrado,
+          contrarreloj: true,
+        ).contrarreloj,
+        isFalse,
+      );
     });
   });
 
@@ -494,7 +504,9 @@ void main() {
         expect(_settings(players: 5, mrWhite: true).players.length, 5);
         expect(() => _settings(players: 4, bufon: true), throwsArgumentError);
         expect(_settings(players: 5, bufon: true).players.length, 5);
-        for (final mode in GameMode.values) {
+        for (final mode in GameMode.values.where(
+          (m) => m != GameMode.infiltrado,
+        )) {
           final settings = _settings(
             players: 5,
             mode: mode,
@@ -507,6 +519,14 @@ void main() {
           expect(round.mrWhite, isNotNull, reason: mode.label);
           expect(round.bufon, isNotNull, reason: mode.label);
         }
+        final infiltrated = _settings(
+          players: 5,
+          mode: GameMode.infiltrado,
+          mrWhite: true,
+          bufon: true,
+        );
+        expect(infiltrated.mrWhite, isFalse);
+        expect(infiltrated.bufon, isFalse);
       },
     );
 
@@ -1050,7 +1070,9 @@ void main() {
     });
 
     test('timeout combines with every mode and cannot settle a closed or pending round', () {
-      for (final mode in GameMode.values) {
+      for (final mode in GameMode.values.where(
+        (m) => m != GameMode.infiltrado,
+      )) {
         final game = Game(
           _settings(players: 5, mode: mode, mrWhite: true, bufon: true),
           random: Random(84),
@@ -1059,6 +1081,12 @@ void main() {
         expect(game.timeOut().timedOut, isTrue, reason: mode.label);
         expect(game.timeOut, throwsStateError, reason: mode.label);
       }
+      final infiltrated = Game(
+        _settings(players: 5, mode: GameMode.infiltrado, contrarreloj: true),
+        random: Random(84),
+      );
+      infiltrated.startRound();
+      expect(infiltrated.timeOut, throwsStateError);
       final pending = Game(
         _settings(players: 6, mode: GameMode.camaleon),
         random: Random(85),
@@ -1210,5 +1238,358 @@ void main() {
         expect(game.scores[mw], 2);
       },
     );
+  });
+
+  group('Dos palabras (S33)', () {
+    test(
+      'is the seventh mode, accepts 3 players and still needs a category',
+      () {
+        expect(GameMode.values[6], GameMode.dosPalabras);
+        expect(GameMode.dosPalabras.label, 'Dos palabras');
+        expect(minPlayersFor(GameMode.dosPalabras), 3);
+        final settings = _settings(
+          players: 3,
+          mode: GameMode.dosPalabras,
+          hints: true,
+        );
+        expect(settings.mode, GameMode.dosPalabras);
+        expect(
+          () => _settings(mode: GameMode.dosPalabras, categories: const []),
+          throwsArgumentError,
+        );
+      },
+    );
+
+    test('deal: two different words from one selected category, citizens and Bufón see both', () {
+      for (var seed = 0; seed < 20; seed++) {
+        final round = Game(
+          _settings(
+            players: 6,
+            mode: GameMode.dosPalabras,
+            hints: true,
+            mrWhite: true,
+            bufon: true,
+            categories: const ['comida', 'cine'],
+          ),
+          random: Random(seed),
+        ).startRound();
+        final pair = round.dosPalabras!;
+        expect(pair, hasLength(2));
+        expect(normalizeWord(pair[0]), isNot(normalizeWord(pair[1])));
+        expect(round.secondWord, isNotNull);
+        expect(round.category!.id, anyOf('comida', 'cine'));
+        final categoryWords = round.category!.words
+            .map((w) => normalizeWord(w.word))
+            .toSet();
+        for (final word in pair) {
+          expect(categoryWords, contains(normalizeWord(word)));
+        }
+        for (var i = 0; i < 6; i++) {
+          final card = round.cardFor(i);
+          if (i == round.mrWhite) {
+            expect(card.isMrWhite, isTrue);
+            expect(card.text, isNull);
+            expect(card.secondWord, isNull);
+            expect(card.categoryName, isNull);
+          } else if (i == round.bufon) {
+            expect(card.isBufon, isTrue);
+            expect(card.isImpostor, isFalse);
+            expect(card.text, pair[0]);
+            expect(card.secondWord, pair[1]);
+            expect(card.categoryName, round.category!.name);
+          } else if (round.impostors.contains(i)) {
+            expect(card.isImpostor, isTrue);
+            expect(card.showsImpostorLabel, isTrue);
+            expect(pair, contains(card.text));
+            expect(card.secondWord, isNull);
+            expect(card.categoryName, round.category!.name);
+            expect(card.text, isNot(round.word!.hint));
+            expect(card.text, isNot(round.secondWord!.hint));
+          } else {
+            expect(card.isImpostor, isFalse);
+            expect(card.text, pair[0]);
+            expect(card.secondWord, pair[1]);
+            expect(card.categoryName, round.category!.name);
+          }
+        }
+      }
+    });
+
+    test('the impostor receives a random one of the two words', () {
+      final seen = <String>{};
+      for (var seed = 0; seed < 60; seed++) {
+        final round = Game(
+          _settings(players: 5, mode: GameMode.dosPalabras),
+          random: Random(seed),
+        ).startRound();
+        final card = round.cardFor(round.impostors.single);
+        seen.add(card.text!);
+      }
+      expect(seen.length, greaterThan(2));
+      for (final word in seen) {
+        expect(word, isNotEmpty);
+      }
+    });
+
+    test('avoids recent and repeated words for both words', () {
+      final comida = Catalog.byIds(['comida']).single.words;
+      final recent = comida.take(10).map((w) => normalizeWord(w.word)).toList();
+      final game = Game(
+        _settings(players: 5, mode: GameMode.dosPalabras),
+        random: Random(91),
+        recentWords: recent,
+      );
+      final seen = <String>{};
+      for (var r = 0; r < 5; r++) {
+        final round = game.startRound();
+        final pair = round.dosPalabras!;
+        expect(pair, hasLength(2));
+        for (final word in pair) {
+          final norm = normalizeWord(word);
+          expect(seen.add(norm), isTrue, reason: 'round ${r + 1}: $word');
+          expect(
+            recent,
+            isNot(contains(norm)),
+            reason: 'round ${r + 1}: $word',
+          );
+        }
+        _catchAll(game);
+      }
+    });
+
+    test('every caught impostor gets the missing-word last chance; Mr. White can guess and win solo', () {
+      final right = Game(
+        _settings(players: 6, mode: GameMode.dosPalabras, impostors: 2),
+        random: Random(92),
+      );
+      final rightRound = right.startRound();
+      final first = rightRound.impostors.first;
+      expect(right.eliminate(first), VoteOutcome.impostorCaught);
+      final won = right.finishEscape(guessed: true)!;
+      expect(won.escapeGuessed, isTrue);
+      expect(won.citizensWin, isFalse);
+      for (var i = 0; i < 6; i++) {
+        expect(
+          right.scores[i],
+          rightRound.impostors.contains(i) ? 1 : 0,
+          reason: 'P$i',
+        );
+      }
+
+      final miss = Game(
+        _settings(players: 6, mode: GameMode.dosPalabras, impostors: 2),
+        random: Random(93),
+      );
+      final missRound = miss.startRound();
+      final imps = missRound.impostors.toList();
+      expect(miss.eliminate(imps[0]), VoteOutcome.impostorCaught);
+      expect(miss.finishEscape(guessed: false), isNull);
+      expect(missRound.result, isNull);
+      expect(miss.eliminate(imps[1]), VoteOutcome.impostorCaught);
+      final lost = miss.finishEscape(guessed: false)!;
+      expect(lost.citizensWin, isTrue);
+      expect(lost.escapeGuessed, isFalse);
+      for (var i = 0; i < 6; i++) {
+        expect(miss.scores[i], imps.contains(i) ? 0 : 1, reason: 'P$i');
+      }
+
+      final mw = Game(
+        _settings(players: 6, mode: GameMode.dosPalabras, mrWhite: true),
+        random: Random(94),
+      );
+      final mwRound = mw.startRound();
+      final mwSeat = mwRound.mrWhite!;
+      expect(mw.eliminate(mwSeat), VoteOutcome.mrWhiteCaught);
+      final mwWon = mw.finishEscape(guessed: true)!;
+      expect(mwWon.mrWhiteWon, isTrue);
+      expect(mw.scores[mwSeat], 2);
+      for (var i = 0; i < 6; i++) {
+        if (i != mwSeat) expect(mw.scores[i], 0, reason: 'P$i');
+      }
+    });
+  });
+
+  group('Infiltrado (S34)', () {
+    test(
+      'is the eighth mode, needs 4 players and ignores role and timer settings',
+      () {
+        expect(GameMode.values[7], GameMode.infiltrado);
+        expect(GameMode.infiltrado.label, 'Infiltrado');
+        expect(minPlayersFor(GameMode.infiltrado), 4);
+        expect(
+          () => _settings(players: 3, mode: GameMode.infiltrado),
+          throwsArgumentError,
+        );
+        final settings = _settings(
+          players: 4,
+          mode: GameMode.infiltrado,
+          impostors: 3,
+          hints: true,
+          mrWhite: true,
+          bufon: true,
+          contrarreloj: true,
+        );
+        expect(settings.mode, GameMode.infiltrado);
+        expect(settings.impostorCount, 0);
+        expect(settings.mrWhite, isFalse);
+        expect(settings.bufon, isFalse);
+        expect(settings.contrarreloj, isFalse);
+        expect(settings.hintsOn, isFalse);
+        final round = Game(settings, random: Random(101)).startRound();
+        expect(round.impostors, isEmpty);
+        expect(round.mrWhite, isNull);
+        expect(round.bufon, isNull);
+        expect(round.maestro, isNotNull);
+        expect(round.infiltrado, isNotNull);
+        expect(round.maestro, isNot(round.infiltrado));
+        expect(round.infiltrado, inInclusiveRange(0, 3));
+        expect(round.maestro, inInclusiveRange(0, 3));
+        expect(round.category!.id, 'comida');
+      },
+    );
+
+    test('deal: only Maestro and Infiltrado see the word; everyone else sees nothing', () {
+      final round = Game(
+        _settings(players: 6, mode: GameMode.infiltrado),
+        random: Random(102),
+      ).startRound();
+      final word = round.word!.word;
+      final maestro = round.maestro!;
+      final infiltrado = round.infiltrado!;
+      for (var i = 0; i < 6; i++) {
+        final card = round.cardFor(i);
+        expect(card.isImpostor, isFalse, reason: 'P$i');
+        expect(card.showsImpostorLabel, isFalse, reason: 'P$i');
+        expect(card.isMrWhite, isFalse, reason: 'P$i');
+        expect(card.isBufon, isFalse, reason: 'P$i');
+        if (i == maestro) {
+          expect(card.isMaestro, isTrue);
+          expect(card.isInfiltrado, isFalse);
+          expect(card.text, word);
+        } else if (i == infiltrado) {
+          expect(card.isInfiltrado, isTrue);
+          expect(card.isMaestro, isFalse);
+          expect(card.text, word);
+        } else {
+          expect(card.isMaestro, isFalse);
+          expect(card.isInfiltrado, isFalse);
+          expect(card.text, isNull);
+        }
+      }
+    });
+
+    test('Maestro and Infiltrado are random each round and the Maestro never repeats twice in a row', () {
+      final maestros = <int>{};
+      final infiltrados = <int>{};
+      for (var seed = 0; seed < 30; seed++) {
+        final game = Game(
+          _settings(players: 6, mode: GameMode.infiltrado, rounds: 6),
+          random: Random(seed),
+        );
+        int? previousMaestro;
+        for (var r = 0; r < 6; r++) {
+          final round = game.startRound();
+          final maestro = round.maestro!;
+          final infiltrado = round.infiltrado!;
+          expect(maestro, isNot(infiltrado));
+          if (previousMaestro != null) {
+            expect(
+              maestro,
+              isNot(previousMaestro),
+              reason: 'seed $seed round ${r + 1}',
+            );
+          }
+          previousMaestro = maestro;
+          maestros.add(maestro);
+          infiltrados.add(infiltrado);
+          game.infiltradoTimeOut();
+        }
+      }
+      expect(maestros.length, greaterThan(1));
+      expect(infiltrados.length, greaterThan(1));
+    });
+
+    test(
+      'timeout: nobody scores, the word is kept and the round is closed',
+      () {
+        final game = Game(
+          _settings(players: 5, mode: GameMode.infiltrado),
+          random: Random(103),
+        );
+        final round = game.startRound();
+        final result = game.infiltradoTimeOut();
+        expect(result.infiltradoTimedOut, isTrue);
+        expect(result.infiltradoCaught, isFalse);
+        expect(result.infiltradoWon, isFalse);
+        expect(result.gains, isEmpty);
+        expect(result.eliminated, isEmpty);
+        expect(round.result, same(result));
+        expect(round.word, isNotNull);
+        for (var i = 0; i < 5; i++) {
+          expect(game.scores[i], 0, reason: 'P$i');
+        }
+        expect(game.infiltradoTimeOut, throwsStateError);
+        expect(game.timeOut, throwsStateError);
+        final next = game.startRound();
+        expect(next.number, 2);
+        expect(next.maestro, isNot(round.maestro));
+      },
+    );
+
+    test('catching the Infiltrado gives everyone else +1; revealing someone else gives only the Infiltrado +2', () {
+      final caught = Game(
+        _settings(players: 5, mode: GameMode.infiltrado),
+        random: Random(104),
+      );
+      final caughtRound = caught.startRound();
+      final infiltrado = caughtRound.infiltrado!;
+      expect(caught.eliminate(infiltrado), VoteOutcome.infiltradoCaught);
+      final caughtResult = caughtRound.result!;
+      expect(caughtResult.infiltradoCaught, isTrue);
+      expect(caughtResult.infiltradoWon, isFalse);
+      expect(caughtResult.infiltradoTimedOut, isFalse);
+      expect(caughtResult.citizensWin, isTrue);
+      for (var i = 0; i < 5; i++) {
+        expect(caught.scores[i], i == infiltrado ? 0 : 1, reason: 'P$i');
+      }
+      expect(() => caught.eliminate(0), throwsStateError);
+      expect(caught.infiltradoTimeOut, throwsStateError);
+
+      final wrong = Game(
+        _settings(players: 5, mode: GameMode.infiltrado),
+        random: Random(105),
+      );
+      final wrongRound = wrong.startRound();
+      final secret = wrongRound.infiltrado!;
+      final other = [
+        for (var i = 0; i < 5; i++)
+          if (i != secret && i != wrongRound.maestro) i,
+      ].first;
+      expect(wrong.eliminate(other), VoteOutcome.infiltradoWon);
+      final wrongResult = wrongRound.result!;
+      expect(wrongResult.infiltradoWon, isTrue);
+      expect(wrongResult.infiltradoCaught, isFalse);
+      expect(wrongResult.infiltradoTimedOut, isFalse);
+      expect(wrongResult.citizensWin, isFalse);
+      for (var i = 0; i < 5; i++) {
+        expect(wrong.scores[i], i == secret ? 2 : 0, reason: 'P$i');
+      }
+    });
+
+    test('the Maestro cannot be voted and a rejected vote changes nothing', () {
+      final game = Game(
+        _settings(players: 5, mode: GameMode.infiltrado),
+        random: Random(106),
+      );
+      final round = game.startRound();
+      expect(() => game.eliminate(round.maestro!), throwsStateError);
+      expect(round.eliminated, isEmpty);
+      expect(round.result, isNull);
+      expect(game.scores.values.every((s) => s == 0), isTrue);
+      expect(() => game.eliminate(-1), throwsStateError);
+      expect(() => game.eliminate(9), throwsStateError);
+      expect(round.eliminated, isEmpty);
+      expect(round.result, isNull);
+    });
   });
 }
