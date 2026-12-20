@@ -157,7 +157,7 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T41 | S31,S32 | inline | publish 0.1.8+9 | b92a1e7 ✅ (v0.1.8, sha256 ec0e6633…0a283)
 - T42 | S33,S34 | worker mxv7ftxh-8-46z1 | Dos palabras + Infiltrado modes, help entries, changelog 0.1.9 | 1d25695 ✅ (206 tests, analyze clean)
 - T44 | S35 | worker mxv8jchg-a-qr51 | settings list + Tema sub-screen + Ayuda rows | aed0afc ✅ (208 tests, analyze clean)
-- T43 | S33,S34,S35 | inline | publish 0.1.9+10 | pending
+- T43 | S33,S34,S35 | inline | publish 0.1.9+10 | 1a5dd40 ✅ (v0.1.9, sha256 da5e5784…3a484)
 - T38 | S28,S29,S30 | inline | publish 0.1.7+8 | b1d65db ✅ (v0.1.7, sha256 f5a8f745…b2a4b1)
 - T35 | S25,S26,S27 | inline | publish 0.1.6+7 | abeccd1 ✅ (v0.1.6, sha256 e69a2beb…f332d3)
 
