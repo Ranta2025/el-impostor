@@ -126,8 +126,8 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T33 | S25 | worker mxuu4qec-3-pkp4 + inline fix | optional Mr. White and Bufón roles (engine, prefs, home switches, play flow, results) | 2bfed1d ✅ (Mr. White min raised to 5, L30)
 - T34 | S26 | worker mxuu4rgw-4-6t7m | bundled changelog, NOVEDADES section and full changelog screen | af002b1 ✅ (109 tests with parallel tree, analyze clean)
 - T36 | S27 | worker mxuucw2m-5-y5on + inline cleanup | app-level update controller; panel shows live state after navigating away; single in-flight check/download | c4fcc88 ✅ (139 tests, analyze clean; scope controller made required)
-- T37 | S28 | worker | Preguntas mode: question bank + validator, deal, answer round, reveal, vote/elimination without last chance, new pair per continued round, result, changelog 0.1.7 | pending
-- T39 | S29,S30 | worker (same as T37, home_screen.dart owner) | full role subtitles + "Cómo se juega" help sheet | pending
+- T37 | S28 | worker mxuvaua8-6-95wm | Preguntas mode: question bank + validator, deal, answer round, reveal, vote/elimination without last chance, new pair per continued round, result, changelog 0.1.7 | af7b369 ✅ (80 pairs; 2 Argentina-specific questions and mate→café adjusted for Cuban players; 162 tests, analyze clean)
+- T39 | S29,S30 | worker mxuvaua8-6-95wm | full role subtitles + "Cómo se juega" help sheet | af7b369 ✅ (same commit as T37: shared home_screen.dart)
 - T38 | S28,S29,S30 | inline | publish 0.1.7+8 | pending
 - T35 | S25,S26,S27 | inline | publish 0.1.6+7 | abeccd1 ✅ (v0.1.6, sha256 e69a2beb…f332d3)
 
