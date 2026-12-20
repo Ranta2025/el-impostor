@@ -108,6 +108,12 @@ Status: T1–T9 done; T10–T14 pending (L8).
   - Help entry "Infiltrado": "Un Maestro sabe la palabra y responde Sí, No o No sé. Los demás tienen 4 minutos para adivinarla. Un infiltrado secreto también la sabe y ayuda sin que se note: si la adivinan, voten quién es."
 - Changelog 0.1.9 "Dos palabras e Infiltrado": "Nuevo modo Dos palabras: tu pista tiene que servir para dos palabras a la vez, y el impostor ve solo una.", "Nuevo modo Infiltrado: adivinen la palabra preguntando al Maestro y descubran quién ya la sabía.".
 
+- **S35 — Settings reorganized.** "dasle una pasada al diseno de la aplicacion movil la pantalla principal y la de ajuste la principal la veo bien sobre todo revisa la de ajuste veo todo muy puesto ahi pro poner como se puede organizar esa informacion que hay para que quede mas real, si hay que mover para otro lado que quede mejor me preguntas" (L35). Decided (L35): the home stays as is; the settings screen becomes a real settings list titled "Ajustes" with grouped rows (kicker per group, rows with a trailing "›" that open sub-screens), in this order:
+  - "APARIENCIA": row "Tema" with the current theme name and three color dots of the palette, opening a new "Tema" screen that holds the existing preview card and the 8-theme grid (selection behavior and persistence unchanged); row "Animaciones" with its switch and subtitle "Volteos, brillos y confeti".
+  - "APP": the version/update block (installed version, "Buscar actualizaciones" / "Descargar e instalar" / "Descargando… N%" button, progress and messages — S14, S21, S22, S27 behavior unchanged, kept as the only button because it is an action); row "Novedades" with subtitle "Qué trae la <version>" (newest entry when the installed version has none) opening the existing Novedades screen. The inline bullet list is removed from settings.
+  - "AYUDA": rows "Cómo se juega" (opens the same bottom sheet as the "?" next to PARTIDA, which stays), "Reportar un error" and "Sugerir una mejora" (open the existing feedback forms).
+  Rows have ≥48 dp touch targets and semantics labels equal to their titles. The home "Ajustes y tema" button keeps its tooltip.
+
 ## Tasks
 
 - T1 | S1,S2 | inline | scaffold Flutter Android project, analysis and test setup | c6bc49d ✅
@@ -150,7 +156,8 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T40 | S31,S32 | worker mxv62sqb-7-imuj | Contrarreloj switch + Camaleón mode (grid from catalog, tap-to-guess last chance), help entries, changelog 0.1.8 | ab77aeb ✅ (186 tests, analyze clean)
 - T41 | S31,S32 | inline | publish 0.1.8+9 | b92a1e7 ✅ (v0.1.8, sha256 ec0e6633…0a283)
 - T42 | S33,S34 | worker | Dos palabras + Infiltrado modes, help entries, changelog 0.1.9 | pending
-- T43 | S33,S34 | inline | publish 0.1.9+10 | pending
+- T44 | S35 | worker after T42 (shares theme_screen_test.dart) | settings list + Tema sub-screen + Ayuda rows | pending
+- T43 | S33,S34,S35 | inline | publish 0.1.9+10 | pending
 - T38 | S28,S29,S30 | inline | publish 0.1.7+8 | b1d65db ✅ (v0.1.7, sha256 f5a8f745…b2a4b1)
 - T35 | S25,S26,S27 | inline | publish 0.1.6+7 | abeccd1 ✅ (v0.1.6, sha256 e69a2beb…f332d3)
 
@@ -190,3 +197,4 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - L32 (user): "en la interfaz grafica en el cuadrado de mister white no sale el texto completo adivida sale a la mitad lo corta arregla eso tambien , ahora agrega en una parte no se al lado de partida en el panel principal un boton con un signo de pregunta que cuandot lo tocas abre un panel con la descripcion de cada modo y de cada cosa porque buffon y mr white no sabes si no lo has jugado que de una descripcion de todos los modos que hay". Routed to the running T37 worker because both touch lib/screens/home_screen.dart.
 - L33 (user): "de las ideas que buscaste que viene quedando ?" then "si hazlo" to the recommendation Contrarreloj + Camaleón. Decisions: Contrarreloj as a 90 s vote countdown switch (impostors win on timeout); Camaleón grid = 16 words of a selected catalog category (no new content), caught player guesses by tapping the grid.
 - L34 (user): "si haz lo que sugieres" after the list of remaining ideas — interpreted as the next two in the recommended order: Dos palabras (clue must fit two words; impostor sees one) and Infiltrado (Maestro + secret insider, 4-minute yes/no questioning, then vote). Lugar secreto deferred; Onda dropped.
+- L35 (user): "siempre ts nunca js para tener mejor control, y tambien dasle una pasada al diseno de la aplicacion movil la pantalla principal y la de ajuste la principal la veo bien sobre todo revisa la de ajuste veo todo muy puesto ahi pro poner como se puede organizar esa informacion que hay para que quede mas real, si hay que mover para otro lado que quede mejor me preguntas". Review: settings titled "Tema" but holds everything; 8-theme grid takes over half the scroll; updates/help buried; every section a big panel+button. Decisions: temas "En su propia pantalla", novedades "Una fila que abre el historial", "Cómo se juega" also in Ajustes → Ayuda, big buttons → rows with "›" (only the update action stays a button). The 0.1.9 changelog entry must mention the new settings layout.
