@@ -88,10 +88,10 @@ Status: planned; implementation starts after 0.1.9 is published (L2). Research: 
 - T3i | S40 | worker mxvk4yen-i-0524 | category SVG icons, 3D card flip on hold, extra polished animations | eff9c81 ✅ (16 category icons; 3D flip press/release; web 59 tests, server 69, typecheck clean; CSS 56.42 kB / 10.51 kB gzip, JS 290.38 kB / 88.43 kB gzip)
 - T3j | S40 | inline | deploy and screenshot-review card flip + categories + motion | deployed; home 1440×1000 reviewed; flip verified by widget/render logic + CSS audit (needs 3 connected players to see live)
 - T4 | S1,S2,S4,S5,S41 | worker mxvklz81-j-nk5a | Android "Jugar online": OnlineClient, controller/session, screens, chat, tests | 78c0db6 ✅ (263 Flutter tests, analyze clean; live Dart client check against production: 3 players, full round, result word received; session persisted; hold-to-reveal card; reconnect backoff 1→10 s)
-- T4b | S42 | worker | leave/removal semantics: non-host removed (all phases), host leave closes room + kicks everyone, 30 s reconnect grace, roomClosed in web + Android | pending
+- T4b | S42 | worker mxvq3up7-k-dxs8 | leave/removal semantics: non-host removed (all phases), host leave closes room + kicks everyone, 30 s reconnect grace, roomClosed in web + Android | 8511053 ✅ (server 78 tests, web 64, Flutter 269, analyze/typecheck clean; host transfer removed; player ids monotonic)
 - T5 | S4,S6 | merged into T3a/T3b | React PWA hosted as Worker static assets
 - T6 | S1–S7 | pending | stage 1 release: test from Cuban mobile data (app + PWA); Android 0.2.0 published (sha256 5d98f68a…0c435a)
-- T6b | S43 | inline/worker | Vercel front door (WS bridge + HTTP rewrites + static web) at importor.vercel.app; Android base URL + visible web URL | frontdoor deployed and smoke-tested OK (4-player game through importor.vercel.app, 11.7 s)
+- T6b | S43 | inline | Vercel front door (WS bridge + HTTP rewrites + static web) at importor.vercel.app; Android base URL + visible web URL in Online home ("DESDE LA WEB · importor.vercel.app" with Copiar) | deployed; smoke-tested OK; Android base URL switched and tested
 - T7 | S3,S6 | pending | stage 2: open-mic voice via Cloudflare Realtime SFU/TURN with data-usage indicator; early reachability test from Cuba
 - T8 | S5 | pending | later: online Dibujo, Preguntas, Camaleón, Dos palabras, Infiltrado, roles, Contrarreloj
 
