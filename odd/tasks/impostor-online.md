@@ -28,7 +28,7 @@ Status: planned; implementation starts after 0.1.9 is published (L2). Research: 
 
 - T1 | S1,S4,S6,S7,S9 | worker | protocol (shared/protocol.ts), room lifecycle and engine design inside T2 (rule parity by ported tests) | merged into T2
 - T2 | S1,S2,S5,S6,S7,S9 | worker | server/: Worker + Room Durable Object (create/join/rejoin, lobby, Clásico/Incógnito/Caos, clues, votes, last chance, scores, chat) + tests + catalog generator | pending
-- T2b | S10 | worker | relay/ migrated to strict TypeScript with tests (no deploy) | pending
+- T2b | S10 | worker mxv9mghz-c-8b9b | relay/ migrated to strict TypeScript with tests | 847bed6 ✅ (16 tests, typecheck clean, compared with old worker, run locally on workerd, deployed; issue #1 created and closed as end-to-end proof of the GitHub token)
 - T3 | S2,S7 | pending | chat in the clients (server side included in T2)
 - T4 | S1,S4,S5 | pending | client: "Jugar online" (create/join by code, lobby, private card, vote, results) in the Flutter app
 - T5 | S4,S6 | pending | React + TypeScript PWA (Vite, online-only: create/join, lobby, card, vote, results, chat) hosted as Worker static assets, nocturne visual system, shared protocol types
