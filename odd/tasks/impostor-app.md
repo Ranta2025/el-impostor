@@ -99,6 +99,15 @@ Status: T1–T9 done; T10–T14 pending (L8).
   - Help sheet entry "Camaleón": "Todos ven 16 palabras de un tema, pero solo los inocentes saben cuál es la secreta. El camaleón tiene que deducirla. Si lo atrapan, toca la que cree y la app le dice si acertó."
   - Changelog 0.1.8 "Contrarreloj y Camaleón" with bullets "Nuevo modo Camaleón: todos ven 16 palabras y el camaleón tiene que adivinar cuál es la secreta.", "Contrarreloj opcional: 90 segundos para votar o ganan los impostores.".
 
+- **S33 — "Dos palabras" mode.** "si haz lo que sugieres" (L34): next items of the recommended order (Dos palabras, Infiltrado). MODO gets a seventh option "Dos palabras" (3–20 players, persisted). Each round picks TWO different secret words from the same selected category. Citizens (and the Bufón) see both words; every clue must fit BOTH words at once (peek subtitle "Tu pista tiene que servir para las dos palabras."). The impostor sees "Sos el IMPOSTOR", the category and only ONE of the two words, chosen at random ("Te falta una. Tu pista tiene que servir también para la que no ves."); the hint setting does not apply (dimmed "No aplica en Dos palabras"). Mr. White sees nothing as usual. Clue round, vote, elimination and scoring are the existing ones. ÚLTIMA CHANCE for a caught impostor: guess the missing word (existing "Sí, acertó" / "No acertó" buttons, prompt "¿Adivinó la palabra que le faltaba?"); for Mr. White: guess either word. Result shows "LAS PALABRAS ERAN" with both words. Help entry "Dos palabras": "Los inocentes ven dos palabras y su pista tiene que servir para las dos a la vez. El impostor ve solo una y tiene que disimular." Avoid repeating words via the recent-word memory.
+- **S34 — "Infiltrado" mode.** "si haz lo que sugieres" (L34). MODO gets an eighth option "Infiltrado" (4–20 players, persisted). The impostor stepper, "PISTA AL IMPOSTOR", Mr. White, Bufón and Contrarreloj do not apply (dimmed with "No aplica en Infiltrado"; their saved values are kept for other modes).
+  - Setup: the app picks a word from the selected categories, one random player as the public Maestro and a different random player as the secret Infiltrado. Before the deal, a public screen announces "<name> es el MAESTRO" with "El Maestro sabe la palabra y solo responde Sí, No o No sé."
+  - Peek: the Maestro sees "Sos el MAESTRO" + the word; the Infiltrado sees "Sos el INFILTRADO" + the word + "Ayudá a adivinarla sin que se note."; everyone else sees "No sabés la palabra" + "Preguntale al Maestro cosas de sí o no.".
+  - Question phase: a 4:00 countdown (reuse the vote countdown widget style) with the category shown and a button "¡La adivinaron!". If the time runs out first: result "¡NADIE LA ADIVINÓ!", everyone loses (no points), word shown.
+  - After "¡La adivinaron!": vote screen "¿Quién es el infiltrado?" (the Maestro cannot be voted; one vote, no elimination rounds). Revealing the Infiltrado: "¡ATRAPARON AL INFILTRADO!" — every player except the Infiltrado scores +1. Revealing someone else: "¡GANÓ EL INFILTRADO!" — only the Infiltrado scores +2. The result shows the word and who the Infiltrado was.
+  - Help entry "Infiltrado": "Un Maestro sabe la palabra y responde Sí, No o No sé. Los demás tienen 4 minutos para adivinarla. Un infiltrado secreto también la sabe y ayuda sin que se note: si la adivinan, voten quién es."
+- Changelog 0.1.9 "Dos palabras e Infiltrado": "Nuevo modo Dos palabras: tu pista tiene que servir para dos palabras a la vez, y el impostor ve solo una.", "Nuevo modo Infiltrado: adivinen la palabra preguntando al Maestro y descubran quién ya la sabía.".
+
 ## Tasks
 
 - T1 | S1,S2 | inline | scaffold Flutter Android project, analysis and test setup | c6bc49d ✅
@@ -140,6 +149,8 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T39 | S29,S30 | worker mxuvaua8-6-95wm | full role subtitles + "Cómo se juega" help sheet | af7b369 ✅ (same commit as T37: shared home_screen.dart)
 - T40 | S31,S32 | worker mxv62sqb-7-imuj | Contrarreloj switch + Camaleón mode (grid from catalog, tap-to-guess last chance), help entries, changelog 0.1.8 | ab77aeb ✅ (186 tests, analyze clean)
 - T41 | S31,S32 | inline | publish 0.1.8+9 | b92a1e7 ✅ (v0.1.8, sha256 ec0e6633…0a283)
+- T42 | S33,S34 | worker | Dos palabras + Infiltrado modes, help entries, changelog 0.1.9 | pending
+- T43 | S33,S34 | inline | publish 0.1.9+10 | pending
 - T38 | S28,S29,S30 | inline | publish 0.1.7+8 | b1d65db ✅ (v0.1.7, sha256 f5a8f745…b2a4b1)
 - T35 | S25,S26,S27 | inline | publish 0.1.6+7 | abeccd1 ✅ (v0.1.6, sha256 e69a2beb…f332d3)
 
@@ -178,3 +189,4 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - L31 (user): "sigue" — continue with the next deferred item: Preguntas mode (S28).
 - L32 (user): "en la interfaz grafica en el cuadrado de mister white no sale el texto completo adivida sale a la mitad lo corta arregla eso tambien , ahora agrega en una parte no se al lado de partida en el panel principal un boton con un signo de pregunta que cuandot lo tocas abre un panel con la descripcion de cada modo y de cada cosa porque buffon y mr white no sabes si no lo has jugado que de una descripcion de todos los modos que hay". Routed to the running T37 worker because both touch lib/screens/home_screen.dart.
 - L33 (user): "de las ideas que buscaste que viene quedando ?" then "si hazlo" to the recommendation Contrarreloj + Camaleón. Decisions: Contrarreloj as a 90 s vote countdown switch (impostors win on timeout); Camaleón grid = 16 words of a selected catalog category (no new content), caught player guesses by tapping the grid.
+- L34 (user): "si haz lo que sugieres" after the list of remaining ideas — interpreted as the next two in the recommended order: Dos palabras (clue must fit two words; impostor sees one) and Infiltrado (Maestro + secret insider, 4-minute yes/no questioning, then vote). Lugar secreto deferred; Onda dropped.
