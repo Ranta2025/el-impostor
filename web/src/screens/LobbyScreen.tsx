@@ -12,7 +12,8 @@ import {
   SparkleIcon,
   UsersIcon,
 } from '../components/icons';
-import { PlayerAvatar } from '../components/PlayerAvatar';
+import { CategoryIcon } from '../components/categoryIcons';
+import { PlayerAvatar, toneClass } from '../components/PlayerAvatar';
 import { getCategories } from '../net/api';
 import { buildRoomLink } from '../prefs';
 import {
@@ -151,15 +152,17 @@ export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
     }
   };
 
-  const categoryNames =
+  const selectedCategories =
     settings === null
-      ? ''
-      : settings.categories
-          .map(
-            (id) =>
-              categories?.find((category) => category.id === id)?.name ?? id,
-          )
-          .join(', ');
+      ? []
+      : settings.categories.map((id) => {
+          const info = categories?.find((category) => category.id === id);
+          return {
+            id,
+            name: info?.name ?? id,
+            wordCount: info?.wordCount ?? null,
+          };
+        });
 
   const startHint =
     playerCount < MIN_PLAYERS
@@ -281,7 +284,7 @@ export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
                     </div>
                   ) : (
                     <ul className="category-list">
-                      {(categories ?? []).map((category) => {
+                      {(categories ?? []).map((category, index) => {
                         const checked = settings.categories.includes(category.id);
                         const onlyOne = checked && settings.categories.length <= 1;
                         return (
@@ -295,6 +298,12 @@ export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
                                   toggleCategory(category.id, event.target.checked)
                                 }
                               />
+                              <span
+                                className={`cat-tile ${toneClass(index)}`}
+                                aria-hidden="true"
+                              >
+                                <CategoryIcon id={category.id} />
+                              </span>
                               <span>
                                 {category.name}{' '}
                                 <span className="count">({category.wordCount})</span>
@@ -321,7 +330,7 @@ export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
                     >
                       −
                     </button>
-                    <output aria-label="Impostores">{currentImpostors}</output>
+                    <output key={currentImpostors} aria-label="Impostores">{currentImpostors}</output>
                     <button
                       type="button"
                       className="icon-btn"
@@ -367,7 +376,7 @@ export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
                     >
                       −
                     </button>
-                    <output aria-label="Rondas">{settings.rounds}</output>
+                    <output key={settings.rounds} aria-label="Rondas">{settings.rounds}</output>
                     <button
                       type="button"
                       className="icon-btn"
@@ -386,9 +395,22 @@ export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
                   <ChevronRightIcon className="readonly-icon" />
                   <span className="readonly-label">Modo:</span> {MODE_LABELS[settings.mode]}
                 </p>
-                <p>
+                <p className="readonly-cats">
                   <ChevronRightIcon className="readonly-icon" />
-                  <span className="readonly-label">Categorías:</span> {categoryNames}
+                  <span className="readonly-label">Categorías:</span>
+                  <span className="readonly-cat-list">
+                    {selectedCategories.map((category, index) => (
+                      <span key={category.id} className="readonly-cat">
+                        <span className={`cat-tile ${toneClass(index)}`} aria-hidden="true">
+                          <CategoryIcon id={category.id} />
+                        </span>
+                        <span>{category.name}</span>
+                        {category.wordCount !== null ? (
+                          <span className="count">({category.wordCount})</span>
+                        ) : null}
+                      </span>
+                    ))}
+                  </span>
                 </p>
                 <p>
                   <ChevronRightIcon className="readonly-icon" />Impostores: {settings.impostors}

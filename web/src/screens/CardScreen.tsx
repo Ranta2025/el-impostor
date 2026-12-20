@@ -89,47 +89,59 @@ export function CardScreen({ view, onReady }: CardScreenProps) {
       </div>
 
       <div className={`card-stage${pressed ? ' raised' : ''}`}>
-        {pressed ? (
-          showImpostorLabel ? (
-            <div className="holo-card impostor">
+        <div className="card-float">
+          <div className={`flip-card${pressed ? ' flipped' : ''}`}>
+            <div className="holo-card flip-face flip-face-back face-down" aria-hidden="true">
               <div className="holo-card-inner">
-                <span className="card-mark" aria-hidden="true">
+                <span className="face-down-symbol" aria-hidden="true">
                   <MaskIcon />
                 </span>
-                <p className="card-category">{card.category.toUpperCase()}</p>
-                <p className="card-role-lead">Sos el</p>
-                <p className="card-role">IMPOSTOR</p>
-                {card.hint !== null ? (
-                  <div className="card-hint">
-                    <span className="card-hint-label">
-                      TU PISTA · {card.category.toUpperCase()}
+                <p className="face-down-label">CARTA SECRETA</p>
+              </div>
+            </div>
+            <div
+              className={`holo-card flip-face flip-face-front${showImpostorLabel ? ' impostor' : ''}`}
+              aria-hidden={pressed ? undefined : true}
+            >
+              {pressed ? (
+                showImpostorLabel ? (
+                  <div className="holo-card-inner">
+                    <span className="card-mark" aria-hidden="true">
+                      <MaskIcon />
                     </span>
-                    <span className="card-hint-text">{card.hint}</span>
+                    <p className="card-category">{card.category.toUpperCase()}</p>
+                    <p className="card-role-lead">Sos el</p>
+                    <p className="card-role">IMPOSTOR</p>
+                    {card.hint !== null ? (
+                      <div className="card-hint">
+                        <span className="card-hint-label">
+                          TU PISTA · {card.category.toUpperCase()}
+                        </span>
+                        <span className="card-hint-text">{card.hint}</span>
+                      </div>
+                    ) : (
+                      <p className="card-note">Sin pista: escuchá y mezclate.</p>
+                    )}
                   </div>
                 ) : (
-                  <p className="card-note">Sin pista: escuchá y mezclate.</p>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="holo-card">
-              <div className="holo-card-inner">
-                <p className="card-category">{card.category.toUpperCase()}</p>
-                <p className="card-word">{word}</p>
-                <p className="card-note">
-                  Describila con una palabra, sin decirla. ¡Que el impostor no la adivine!
-                </p>
-              </div>
-            </div>
-          )
-        ) : (
-          <div className="holo-card face-down" aria-hidden="true">
-            <div className="holo-card-inner">
-              <div className="face-down-symbol">?</div>
-              <p className="face-down-label">CARTA SECRETA</p>
+                  <div className="holo-card-inner">
+                    <p className="card-category">{card.category.toUpperCase()}</p>
+                    <p className="card-word">{word}</p>
+                    <p className="card-note">
+                      Describila con una palabra, sin decirla. ¡Que el impostor no la adivine!
+                    </p>
+                  </div>
+                )
+              ) : (
+                <div className="holo-card-inner face-down-empty" aria-hidden="true">
+                  <span className="face-down-symbol" aria-hidden="true">
+                    <MaskIcon />
+                  </span>
+                </div>
+              )}
             </div>
           </div>
-        )}
+        </div>
       </div>
 
       <button
