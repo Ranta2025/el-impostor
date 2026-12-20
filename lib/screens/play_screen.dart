@@ -14,7 +14,17 @@ import '../ui/drawing_canvas.dart';
 import '../ui/scope.dart';
 import '../ui/widgets.dart';
 
-enum _Phase { handoff, clue, drawing, vote, eliminated, result, finalPodium }
+enum _Phase {
+  handoff,
+  clue,
+  drawing,
+  answering,
+  revealQuestion,
+  vote,
+  eliminated,
+  result,
+  finalPodium,
+}
 
 class PlayScreen extends StatefulWidget {
   const PlayScreen({
@@ -191,9 +201,14 @@ class _PlayScreenState extends State<PlayScreen>
     });
   }
 
+  List<int> get _handoffPlayers => [
+    for (var i = 0; i < _game.settings.players.length; i++)
+      if (!_round.eliminated.contains(i)) i,
+  ];
+
   void _advanceHandoff() {
     if (_phase != _Phase.handoff || !_revealedOnce || !_takeLock()) return;
-    if (_handoffIndex >= _game.settings.players.length - 1) {
+    if (_handoffIndex >= _handoffPlayers.length - 1) {
       _startClue();
       return;
     }
@@ -210,7 +225,14 @@ class _PlayScreenState extends State<PlayScreen>
 
   void _enterClue() {
     if (!_takeLock()) return;
-    if (_game.settings.mode == GameMode.drawing) {
+    final mode = _game.settings.mode;
+    if (mode == GameMode.questions && _phase == _Phase.eliminated) {
+      // Continuing Preguntas re-deals a new pair and repeats the peek handoff
+      // for the remaining players (S28).
+      setState(() => _resetRoundState(_round));
+      return;
+    }
+    if (mode == GameMode.drawing) {
       _startDrawing(continueRound: _phase == _Phase.eliminated);
       return;
     }
@@ -228,10 +250,36 @@ class _PlayScreenState extends State<PlayScreen>
       _startDrawing(continueRound: _phase == _Phase.eliminated);
       return;
     }
+    if (_game.settings.mode == GameMode.questions) {
+      _startAnswer();
+      return;
+    }
     _startTimer();
     setState(() {
       _phase = _Phase.clue;
       _speakerIndex = 0;
+      _pressing = false;
+    });
+  }
+
+  void _startAnswer() {
+    _timer?.cancel();
+    _timer = null;
+    setState(() {
+      _phase = _Phase.answering;
+      _speakerIndex = 0;
+      _pressing = false;
+    });
+  }
+
+  void _nextAnswer() {
+    if (_phase != _Phase.answering || !_takeLock()) return;
+    if (_speakerIndex >= _round.activeOrder.length - 1) {
+      setState(() => _phase = _Phase.revealQuestion);
+      return;
+    }
+    setState(() {
+      _speakerIndex++;
       _pressing = false;
     });
   }
@@ -323,7 +371,11 @@ class _PlayScreenState extends State<PlayScreen>
   }
 
   void _openVote() {
-    if (_phase != _Phase.clue && _phase != _Phase.drawing) return;
+    if (_phase != _Phase.clue &&
+        _phase != _Phase.drawing &&
+        _phase != _Phase.revealQuestion) {
+      return;
+    }
     _timer?.cancel();
     _timer = null;
     setState(() {
@@ -339,6 +391,7 @@ class _PlayScreenState extends State<PlayScreen>
     _selectedAccused = null;
     final outcome = _game.eliminate(accused);
     if (outcome == VoteOutcome.impostorsWin ||
+        outcome == VoteOutcome.citizensWin ||
         outcome == VoteOutcome.bufonWins) {
       _rememberWord();
     }
@@ -362,7 +415,10 @@ class _PlayScreenState extends State<PlayScreen>
   }
 
   void _rememberWord() {
-    unawaited(widget.prefs.rememberWords([normalizeWord(_round.word.word)]));
+    final key = _game.settings.mode == GameMode.questions
+        ? normalizeWord(_round.questionPair!.citizens)
+        : normalizeWord(_round.word!.word);
+    unawaited(widget.prefs.rememberWords([key]));
   }
 
   void _nextRound() {
@@ -578,6 +634,8 @@ class _PlayScreenState extends State<PlayScreen>
                   _Phase.handoff => _buildHandoff(context, p),
                   _Phase.clue => _buildClue(context, p),
                   _Phase.drawing => _buildDrawing(context, p),
+                  _Phase.answering => _buildAnswer(context, p),
+                  _Phase.revealQuestion => _buildRevealQuestion(context, p),
                   _Phase.vote => _buildVote(context, p),
                   _Phase.eliminated => _buildEliminated(context, p),
                   _Phase.result => _buildResult(context, p),
@@ -611,11 +669,14 @@ class _PlayScreenState extends State<PlayScreen>
 
   Widget _buildHandoff(BuildContext context, ImpostorPalette p) {
     final players = _game.settings.players;
-    final player = players[_handoffIndex];
-    final card = _round.cardFor(_handoffIndex);
-    final isLast = _handoffIndex == players.length - 1;
-    final nextName = isLast ? null : players[_handoffIndex + 1].name;
+    final alive = _handoffPlayers;
+    final playerIndex = alive[_handoffIndex];
+    final player = players[playerIndex];
+    final card = _round.cardFor(playerIndex);
+    final isLast = _handoffIndex == alive.length - 1;
+    final nextName = isLast ? null : players[alive[_handoffIndex + 1]].name;
     final isDrawing = _game.settings.mode == GameMode.drawing;
+    final isQuestions = _game.settings.mode == GameMode.questions;
     const liftLabel = 'Levantá la carta para espiar';
 
     return Padding(
@@ -633,7 +694,7 @@ class _PlayScreenState extends State<PlayScreen>
               const SizedBox(width: 10),
               Expanded(child: _roundChip(p)),
               Text(
-                '${_handoffIndex + 1}/${players.length}',
+                '${_handoffIndex + 1}/${alive.length}',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w900,
@@ -645,12 +706,12 @@ class _PlayScreenState extends State<PlayScreen>
           const SizedBox(height: 12),
           Row(
             children: [
-              for (var i = 0; i < players.length; i++)
+              for (var i = 0; i < alive.length; i++)
                 Expanded(
                   child: Container(
                     height: 6,
                     margin: EdgeInsets.only(
-                      right: i == players.length - 1 ? 0 : 5,
+                      right: i == alive.length - 1 ? 0 : 5,
                     ),
                     decoration: BoxDecoration(
                       color: i <= _handoffIndex
@@ -716,7 +777,7 @@ class _PlayScreenState extends State<PlayScreen>
                                 card: card,
                                 player: player,
                                 category: _round.category,
-                                isDrawing: isDrawing,
+                                mode: _game.settings.mode,
                               ),
                             ),
                           Positioned.fill(
@@ -801,6 +862,8 @@ class _PlayScreenState extends State<PlayScreen>
                     label: isLast
                         ? (isDrawing
                               ? 'Empezar a dibujar'
+                              : isQuestions
+                              ? 'Empezar ronda de preguntas'
                               : 'Empezar ronda de pistas')
                         : 'Listo, pasar a $nextName',
                     expand: true,
@@ -891,6 +954,136 @@ class _PlayScreenState extends State<PlayScreen>
                 : 'Siguiente: ${players[order[_speakerIndex + 1]].name}',
             expand: true,
             onPressed: isLast ? _enterVote : _nextSpeaker,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAnswer(BuildContext context, ImpostorPalette p) {
+    final players = _game.settings.players;
+    final order = _round.activeOrder;
+    final speaker = players[order[_speakerIndex]];
+    final isLast = _speakerIndex == order.length - 1;
+
+    return Column(
+      children: [
+        Expanded(
+          child: _FillScroll(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
+            children: [
+              _roundChip(p),
+              const SizedBox(height: 10),
+              GlassPanel(
+                borderRadius: 28,
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    SuspectAvatar(
+                      suspect: speaker.suspect,
+                      expression: Expression.normal,
+                      size: 92,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('AHORA RESPONDE', style: kickerStyle(p)),
+                          const SizedBox(height: 3),
+                          Text(
+                            speaker.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: titleStyle(p, size: 34),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Respondé en voz alta, corto.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: p.soft,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              const SizedBox(height: 14),
+              for (var i = 0; i < order.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: _QueueItem(
+                    number: i + 1,
+                    player: players[order[i]],
+                    isCurrent: i == _speakerIndex,
+                    isDone: i < _speakerIndex,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+          child: PillButton(
+            label: isLast
+                ? 'Revelar la pregunta'
+                : 'Siguiente: ${players[order[_speakerIndex + 1]].name}',
+            expand: true,
+            onPressed: _nextAnswer,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRevealQuestion(BuildContext context, ImpostorPalette p) {
+    final question = _round.questionPair!.citizens;
+    return Column(
+      children: [
+        Expanded(
+          child: _FillScroll(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+            children: [
+              _roundChip(p),
+              const Spacer(),
+              const SizedBox(height: 16),
+              Text(
+                'LA PREGUNTA ERA',
+                textAlign: TextAlign.center,
+                style: kickerStyle(p, color: p.accent).copyWith(fontSize: 13),
+              ),
+              const SizedBox(height: 14),
+              HoloFrame(
+                borderRadius: 24,
+                borderWidth: 3,
+                padding: const EdgeInsets.all(18),
+                child: Text(
+                  question,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 26,
+                    height: 1.15,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.8,
+                    color: p.cardInk,
+                  ),
+                ),
+              ),
+              const Spacer(flex: 2),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+          child: PillButton(
+            label: 'Ir a votar',
+            expand: true,
+            onPressed: _enterVote,
           ),
         ),
       ],
@@ -1233,6 +1426,8 @@ class _PlayScreenState extends State<PlayScreen>
               Text(
                 _game.settings.mode == GameMode.drawing
                     ? 'Misma palabra: den otra vuelta de dibujo.'
+                    : _game.settings.mode == GameMode.questions
+                    ? 'Nueva pregunta para los que quedan.'
                     : 'Misma palabra: den otra vuelta de pistas.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
@@ -1250,6 +1445,8 @@ class _PlayScreenState extends State<PlayScreen>
           child: PillButton(
             label: _game.settings.mode == GameMode.drawing
                 ? 'Otra vuelta de dibujo'
+                : _game.settings.mode == GameMode.questions
+                ? 'Otra ronda de preguntas'
                 : 'Otra ronda de pistas',
             expand: true,
             onPressed: _enterClue,
@@ -1373,32 +1570,55 @@ class _PlayScreenState extends State<PlayScreen>
                 ),
                 decoration: BoxDecoration(
                   color: p.foreground.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(99),
+                  borderRadius: BorderRadius.circular(
+                    _game.settings.mode == GameMode.questions ? 24 : 99,
+                  ),
                   border: Border.all(color: p.edge),
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text('LA PALABRA ERA', style: kickerStyle(p)),
-                    ),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      flex: 2,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          _round.word.word,
-                          style: TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.w900,
-                            color: p.accent,
+                child: _game.settings.mode == GameMode.questions
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text('LA PREGUNTA ERA', style: kickerStyle(p)),
+                          const SizedBox(height: 6),
+                          Text(
+                            _round.questionPair!.citizens,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 20,
+                              height: 1.2,
+                              fontWeight: FontWeight.w900,
+                              color: p.accent,
+                            ),
                           ),
-                        ),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'LA PALABRA ERA',
+                              style: kickerStyle(p),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            flex: 2,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                _round.word!.word,
+                                style: TextStyle(
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.w900,
+                                  color: p.accent,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
-                ),
               ),
               if (_game.settings.mode == GameMode.drawing) ...[
                 const SizedBox(height: 14),
@@ -1777,17 +1997,19 @@ class _RevealedCard extends StatelessWidget {
     required this.card,
     required this.player,
     required this.category,
-    this.isDrawing = false,
+    required this.mode,
   });
 
   final RoleCard card;
   final Player player;
-  final Category category;
-  final bool isDrawing;
+  final Category? category;
+  final GameMode mode;
 
   @override
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
+    final isDrawing = mode == GameMode.drawing;
+    final isQuestions = mode == GameMode.questions;
     if (card.isMrWhite) {
       return HoloFrame(
         borderRadius: 24,
@@ -1833,6 +2055,65 @@ class _RevealedCard extends StatelessWidget {
       );
     }
     if (card.isBufon) {
+      if (isQuestions) {
+        return HoloFrame(
+          borderRadius: 24,
+          borderWidth: 3,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: _FitCardContent(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  'TU PREGUNTA',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.4,
+                    color: p.cardInk.withValues(alpha: 0.72),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  card.text ?? '',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 24,
+                    height: 1.15,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.6,
+                    color: p.cardInk,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Sos el BUFÓN',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 24,
+                    height: 1,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.6,
+                    color: p.cardInk,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Tenés la palabra, pero ganás si te votan para afuera.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.25,
+                    fontWeight: FontWeight.w700,
+                    color: p.cardInk.withValues(alpha: 0.78),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
       return HoloFrame(
         borderRadius: 24,
         borderWidth: 3,
@@ -1906,6 +2187,43 @@ class _RevealedCard extends StatelessWidget {
         ),
       );
     }
+    if (isQuestions) {
+      return HoloFrame(
+        borderRadius: 24,
+        borderWidth: 3,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: _FitCardContent(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                'TU PREGUNTA',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.4,
+                  color: p.cardInk.withValues(alpha: 0.72),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                card.text ?? '',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 26,
+                  height: 1.15,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.6,
+                  color: p.cardInk,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     if (!card.showsImpostorLabel) {
       return HoloFrame(
         borderRadius: 24,
@@ -1917,7 +2235,7 @@ class _RevealedCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                categoryEmoji(category.icon),
+                categoryEmoji(category!.icon),
                 style: const TextStyle(fontSize: 44),
               ),
               const SizedBox(height: 6),

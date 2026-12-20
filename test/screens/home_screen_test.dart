@@ -1,6 +1,8 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impostor_app/game/game.dart';
 import 'package:impostor_app/game/prefs.dart';
+import 'package:impostor_app/screens/help_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'test_helpers.dart';
@@ -47,30 +49,35 @@ void main() {
     },
   );
 
-  testWidgets('MODO cicla Clásico, Incógnito, Caos y Dibujo con sus estados', (
-    tester,
-  ) async {
-    final prefs = await testPrefs();
-    await pumpImpostorApp(tester, prefs);
+  testWidgets(
+    'MODO cicla Clásico, Incógnito, Caos, Dibujo y Preguntas con sus estados',
+    (tester) async {
+      final prefs = await testPrefs();
+      await pumpImpostorApp(tester, prefs);
 
-    await tester.tap(find.text('Clásico'));
-    await tester.pumpAndSettle();
-    expect(find.text('Incógnito'), findsOneWidget);
-    expect(find.text('No aplica'), findsOneWidget);
+      await tester.tap(find.text('Clásico'));
+      await tester.pumpAndSettle();
+      expect(find.text('Incógnito'), findsOneWidget);
+      expect(find.text('No aplica'), findsOneWidget);
 
-    await tester.tap(find.text('Incógnito'));
-    await tester.pumpAndSettle();
-    expect(find.text('Caos'), findsOneWidget);
-    expect(find.text('Al azar'), findsOneWidget);
+      await tester.tap(find.text('Incógnito'));
+      await tester.pumpAndSettle();
+      expect(find.text('Caos'), findsOneWidget);
+      expect(find.text('Al azar'), findsOneWidget);
 
-    await tester.tap(find.text('Caos'));
-    await tester.pumpAndSettle();
-    expect(find.text('Dibujo'), findsOneWidget);
+      await tester.tap(find.text('Caos'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dibujo'), findsOneWidget);
 
-    await tester.tap(find.text('Dibujo'));
-    await tester.pumpAndSettle();
-    expect(find.text('Clásico'), findsOneWidget);
-  });
+      await tester.tap(find.text('Dibujo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Preguntas'), findsOneWidget);
+
+      await tester.tap(find.text('Preguntas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Clásico'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'Dibujo es el cuarto modo, pide 4 jugadores y persiste la elección (S24)',
@@ -287,4 +294,149 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('ESTA CARTA ES PARA'), findsNothing);
   });
+
+  testWidgets(
+    'Preguntas es el quinto modo, desactiva categorías y persiste (S28)',
+    (tester) async {
+      final prefs = await testPrefs();
+      await pumpImpostorApp(tester, prefs);
+      for (final current in ['Clásico', 'Incógnito', 'Caos', 'Dibujo']) {
+        await tester.tap(find.text(current));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Preguntas'), findsOneWidget);
+      expect(find.text('No aplica en Preguntas'), findsOneWidget);
+      expect(prefs.mode, GameMode.questions);
+      expect((await AppPrefs.load()).mode, GameMode.questions);
+
+      await tester.tap(find.text('No aplica en Preguntas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Listo'), findsNothing);
+
+      for (final name in ['Sofía', 'Nacho', 'Vale']) {
+        await addPlayer(tester, name);
+      }
+      await tester.tap(find.text('Repartir cartas'));
+      await tester.pumpAndSettle();
+      expect(find.text('ESTA CARTA ES PARA'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await pumpImpostorApp(tester, await AppPrefs.load());
+      expect(find.text('Preguntas'), findsOneWidget);
+      expect(find.text('No aplica en Preguntas'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Mr. White y Bufón muestran el subtítulo completo a 360 dp de ancho (S29)',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await pumpImpostorApp(tester, await testPrefs());
+
+      for (final subtitle in [
+        'Sin palabra: gana solo si adivina',
+        'Gana si lo votan',
+      ]) {
+        final finder = find.text(subtitle);
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+        final text = tester.widget<Text>(finder);
+        expect(text.maxLines, isNull, reason: subtitle);
+        expect(text.overflow, isNot(TextOverflow.ellipsis), reason: subtitle);
+        final paragraph = tester.renderObject<RenderParagraph>(finder);
+        expect(paragraph.didExceedMaxLines, isFalse, reason: subtitle);
+        if (subtitle.startsWith('Sin palabra')) {
+          expect(
+            tester.getSize(finder).height,
+            greaterThan(20),
+            reason: 'wraps to a second line',
+          );
+        }
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'el botón ? abre la hoja "Cómo se juega" con las 9 entradas y la cierra (S30)',
+    (tester) async {
+      final prefs = await testPrefs();
+      await pumpImpostorApp(tester, prefs);
+      expect(find.byTooltip('Cómo se juega'), findsOneWidget);
+      expect(find.bySemanticsLabel('Cómo se juega'), findsOneWidget);
+
+      const expected = [
+        (
+          'Clásico',
+          'Todos reciben la misma palabra menos el impostor, que sabe que lo es. Cada uno dice una palabra relacionada y después votan a quién sacar.',
+        ),
+        (
+          'Incógnito',
+          'El impostor recibe otra palabra parecida y no sabe que es el impostor. Va a hablar convencido, así que escuchen bien.',
+        ),
+        (
+          'Caos',
+          'Cada ronda la cantidad de impostores es sorpresa: puede haber uno solo o varios.',
+        ),
+        (
+          'Dibujo',
+          'Cada uno hace un solo trazo por turno, en dos vueltas, y entre todos dibujan la palabra. El impostor solo ve la categoría. Necesita 4 jugadores o más.',
+        ),
+        (
+          'Preguntas',
+          'Todos responden en voz alta la misma pregunta, menos el impostor, que recibe otra parecida sin saberlo. Después se revela la pregunta y votan.',
+        ),
+        (
+          'Mr. White (opcional)',
+          'No recibe palabra y juega del lado de los impostores. Si lo votan para afuera y adivina la palabra, gana solo. Necesita 5 jugadores o más.',
+        ),
+        (
+          'Bufón (opcional)',
+          'Tiene la palabra como los inocentes, pero quiere que lo voten. Si lo sacan, gana solo. Necesita 5 jugadores o más.',
+        ),
+        (
+          'Pista al impostor',
+          'El impostor recibe una palabra que lo orienta sin delatar la secreta.',
+        ),
+        (
+          'Cómo se gana',
+          'Los inocentes ganan si sacan a todos los impostores (y a Mr. White si está). Los impostores ganan si llegan a ser tantos como los inocentes. Un impostor atrapado tiene una última chance: si adivina la palabra, ganan los impostores.',
+        ),
+      ];
+      expect([for (final e in helpEntries) (e.title, e.text)], expected);
+
+      await tester.tap(find.byTooltip('Cómo se juega'));
+      await tester.pumpAndSettle();
+      final sheet = find.byKey(const ValueKey('help-sheet'));
+      expect(sheet, findsOneWidget);
+      expect(
+        find.descendant(of: sheet, matching: find.text('Cómo se juega')),
+        findsOneWidget,
+      );
+      for (final entry in expected) {
+        final title = find.descendant(of: sheet, matching: find.text(entry.$1));
+        await tester.ensureVisible(title);
+        await tester.pumpAndSettle();
+        expect(title, findsOneWidget, reason: entry.$1);
+        expect(
+          find.descendant(of: sheet, matching: find.text(entry.$2)),
+          findsOneWidget,
+          reason: entry.$1,
+        );
+      }
+      await tester.ensureVisible(find.text('Entendido'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Entendido'));
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+      expect(find.text('Entendido'), findsNothing);
+      expect(prefs.mode, GameMode.classic);
+      expect(prefs.mrWhite, isFalse);
+      expect(prefs.bufon, isFalse);
+      expect(prefs.themeId, 'aurora');
+    },
+  );
 }

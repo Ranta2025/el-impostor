@@ -10,6 +10,7 @@ import '../ui/aurora_background.dart';
 import '../ui/scope.dart';
 import '../ui/widgets.dart';
 import 'categories_screen.dart';
+import 'help_sheet.dart';
 import 'play_screen.dart';
 import 'theme_screen.dart';
 
@@ -61,7 +62,9 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_players.length < minPlayers) {
       return 'Sumá al menos $minPlayers jugadores';
     }
-    if (_categoryIds.isEmpty) return 'Elegí al menos una categoría';
+    if (_mode != GameMode.questions && _categoryIds.isEmpty) {
+      return 'Elegí al menos una categoría';
+    }
     return null;
   }
 
@@ -151,7 +154,8 @@ class _HomeScreenState extends State<HomeScreen> {
       GameMode.classic => GameMode.incognito,
       GameMode.incognito => GameMode.chaos,
       GameMode.chaos => GameMode.drawing,
-      GameMode.drawing => GameMode.classic,
+      GameMode.drawing => GameMode.questions,
+      GameMode.questions => GameMode.classic,
     };
     setState(() => _mode = next);
     widget.prefs.setMode(next);
@@ -314,7 +318,21 @@ class _HomeScreenState extends State<HomeScreen> {
                                       _openPlayerSheet(index: index),
                                 ),
                                 const Spacer(),
-                                Text('PARTIDA', style: kickerStyle(p)),
+                                Row(
+                                  children: [
+                                    Text('PARTIDA', style: kickerStyle(p)),
+                                    const SizedBox(width: 8),
+                                    GlassIconButton(
+                                      icon: Icon(
+                                        Icons.help_outline,
+                                        size: 18,
+                                        color: p.foreground,
+                                      ),
+                                      tooltip: 'Cómo se juega',
+                                      onTap: () => showHelpSheet(context),
+                                    ),
+                                  ],
+                                ),
                                 const SizedBox(height: 8),
                                 SizedBox(
                                   height: 112,
@@ -335,6 +353,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                           names: Catalog.byIds(_categoryIds)
                                               .map((c) => c.name)
                                               .join(', '),
+                                          disabled: _mode == GameMode.questions,
                                           onTap: _openCategories,
                                         ),
                                       ),
@@ -382,7 +401,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                                 const SizedBox(height: 10),
                                 SizedBox(
-                                  height: 106,
+                                  height: 118,
                                   child: Row(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
@@ -657,6 +676,8 @@ String _modeDescription(GameMode mode) {
       return 'Los impostores se sortean cada ronda.';
     case GameMode.drawing:
       return 'Dibujan la palabra entre todos.';
+    case GameMode.questions:
+      return 'Todos responden; el impostor, otra parecida.';
   }
 }
 
@@ -734,11 +755,13 @@ class _CategoriesTile extends StatelessWidget {
     required this.count,
     required this.names,
     required this.onTap,
+    this.disabled = false,
   });
 
   final int count;
   final String names;
   final VoidCallback onTap;
+  final bool disabled;
 
   @override
   Widget build(BuildContext context) {
@@ -746,8 +769,10 @@ class _CategoriesTile extends StatelessWidget {
     return GlassPanel(
       borderRadius: 22,
       padding: const EdgeInsets.fromLTRB(14, 10, 12, 8),
-      onTap: onTap,
-      semanticLabel: 'Elegir categorías',
+      onTap: disabled ? null : onTap,
+      semanticLabel: disabled
+          ? 'Categorías: No aplica en Preguntas'
+          : 'Elegir categorías',
       child: Stack(
         children: [
           Column(
@@ -763,18 +788,20 @@ class _CategoriesTile extends StatelessWidget {
                   fontSize: 19,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -0.4,
-                  color: p.foreground,
+                  color: disabled ? p.dim : p.foreground,
                 ),
               ),
               const SizedBox(height: 1),
               Text(
-                names.isEmpty ? 'Elegí al menos una' : names,
+                disabled
+                    ? 'No aplica en Preguntas'
+                    : (names.isEmpty ? 'Elegí al menos una' : names),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: p.soft,
+                  color: disabled ? p.dim : p.soft,
                 ),
               ),
             ],
@@ -958,8 +985,6 @@ class _RoleTile extends StatelessWidget {
           Expanded(
             child: Text(
               subtitle,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 11,
                 height: 1.2,

@@ -18,6 +18,14 @@ class ReleaseNote {
 /// Bundled release notes, newest first (S26). Every release adds its entry.
 const List<ReleaseNote> releaseNotes = [
   ReleaseNote(
+    version: '0.1.7',
+    title: 'Modo Preguntas',
+    bullets: [
+      'Nuevo modo Preguntas: todos responden una pregunta y el impostor recibe otra parecida sin saberlo.',
+      'Más de 70 pares de preguntas para responder corto y en voz alta.',
+    ],
+  ),
+  ReleaseNote(
     version: '0.1.6',
     title: 'Mr. White y Bufón',
     bullets: [

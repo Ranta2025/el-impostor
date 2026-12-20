@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impostor_app/characters/suspects.dart';
 import 'package:impostor_app/content/catalog.dart';
+import 'package:impostor_app/content/questions.dart';
 import 'package:impostor_app/game/game.dart';
 
 List<Player> _players(int n) => [
@@ -38,6 +39,15 @@ RoundResult _catchAll(Game game) {
     result = game.finishEscape(guessed: false);
   }
   return result!;
+}
+
+/// Votes out every impostor in Preguntas, where there is no last chance.
+RoundResult _catchAllQuestions(Game game) {
+  final round = game.current!;
+  for (final i in round.impostors.toList()) {
+    game.eliminate(i);
+  }
+  return round.result!;
 }
 
 void main() {
@@ -104,14 +114,14 @@ void main() {
         if (round.impostors.contains(i)) {
           expect(card.isImpostor, isTrue);
           expect(card.showsImpostorLabel, isTrue);
-          expect(card.text, round.word.hint);
+          expect(card.text, round.word!.hint);
           expect(
             normalizeWord(card.text!),
-            isNot(contains(normalizeWord(round.word.word))),
+            isNot(contains(normalizeWord(round.word!.word))),
           );
         } else {
           expect(card.isImpostor, isFalse);
-          expect(card.text, round.word.word);
+          expect(card.text, round.word!.word);
         }
         expect(card.categoryName, 'Comida');
       }
@@ -138,14 +148,14 @@ void main() {
         if (withHint.impostors.contains(i)) {
           expect(card.isImpostor, isTrue);
           expect(card.showsImpostorLabel, isTrue);
-          expect(card.text, withHint.word.hint);
+          expect(card.text, withHint.word!.hint);
           expect(
             normalizeWord(card.text!),
-            isNot(contains(normalizeWord(withHint.word.word))),
+            isNot(contains(normalizeWord(withHint.word!.word))),
           );
         } else {
           expect(card.isImpostor, isFalse);
-          expect(card.text, withHint.word.word);
+          expect(card.text, withHint.word!.word);
         }
       }
 
@@ -168,7 +178,7 @@ void main() {
       final card = round.cardFor(round.impostors.single);
       expect(card.isImpostor, isTrue);
       expect(card.showsImpostorLabel, isFalse);
-      expect(card.text, isNot(round.word.word));
+      expect(card.text, isNot(round.word!.word));
       final comida = Catalog.byIds(['comida']).single.words.map((w) => w.word);
       expect(comida, contains(card.text));
     });
@@ -204,8 +214,8 @@ void main() {
       final seen = <String>{};
       for (var r = 0; r < 5; r++) {
         final round = game.startRound();
-        expect(seen.add(round.word.word), isTrue);
-        expect(recent, isNot(contains(normalizeWord(round.word.word))));
+        expect(seen.add(round.word!.word), isTrue);
+        expect(recent, isNot(contains(normalizeWord(round.word!.word))));
         _catchAll(game);
       }
       expect(game.usedWords.length, 5);
@@ -220,7 +230,7 @@ void main() {
         random: Random(6),
         recentWords: all,
       ).startRound();
-      expect(round.word.word, isNotEmpty);
+      expect(round.word!.word, isNotEmpty);
     });
   });
 
@@ -514,11 +524,11 @@ void main() {
         final bufonCard = round.cardFor(bufon);
         expect(bufonCard.isBufon, isTrue);
         expect(bufonCard.isImpostor, isFalse);
-        expect(bufonCard.text, round.word.word);
-        expect(bufonCard.categoryName, round.category.name);
+        expect(bufonCard.text, round.word!.word);
+        expect(bufonCard.categoryName, round.category!.name);
         for (var i = 0; i < 6; i++) {
           if (i == mw || i == bufon || round.impostors.contains(i)) continue;
-          expect(round.cardFor(i).text, round.word.word, reason: 'P$i');
+          expect(round.cardFor(i).text, round.word!.word, reason: 'P$i');
         }
       }
       expect(mwSeats.length, greaterThan(1));
@@ -730,5 +740,205 @@ void main() {
         }
       }
     });
+  });
+
+  group('Preguntas (S28)', () {
+    test(
+      'Preguntas is the fifth mode and accepts 3 players without categories',
+      () {
+        expect(GameMode.values.last, GameMode.questions);
+        expect(GameMode.questions.label, 'Preguntas');
+        expect(minPlayersFor(GameMode.questions), 3);
+        final settings = GameSettings(
+          players: _players(3),
+          categoryIds: const [],
+          mode: GameMode.questions,
+        );
+        expect(settings.mode, GameMode.questions);
+        final round = Game(settings, random: Random(50)).startRound();
+        expect(round.questionPair, isNotNull);
+      },
+    );
+
+    test('deal: citizens and Bufón get the citizens question; the impostor gets a similar different one with no label', () {
+      final round = Game(
+        _settings(players: 6, mode: GameMode.questions, bufon: true),
+        random: Random(51),
+      ).startRound();
+      final pair = round.questionPair!;
+      expect(QuestionBank.all, contains(pair));
+      expect(pair.citizens, endsWith('?'));
+      expect(pair.impostor, endsWith('?'));
+      expect(pair.citizens, isNot(pair.impostor));
+      expect(normalizeWord(pair.citizens), isNot(normalizeWord(pair.impostor)));
+      for (var i = 0; i < 6; i++) {
+        final card = round.cardFor(i);
+        expect(card.showsImpostorLabel, isFalse, reason: 'P$i');
+        expect(card.categoryName, isNull, reason: 'P$i');
+        if (round.bufon == i) {
+          expect(card.isBufon, isTrue);
+          expect(card.text, pair.citizens);
+        } else if (round.impostors.contains(i)) {
+          expect(card.isImpostor, isTrue);
+          expect(card.text, pair.impostor);
+        } else {
+          expect(card.isImpostor, isFalse);
+          expect(card.text, pair.citizens);
+        }
+      }
+    });
+
+    test('deal: Mr. White gets no question; Bufón gets the citizens question with his label', () {
+      final round = Game(
+        _settings(
+          players: 5,
+          mode: GameMode.questions,
+          mrWhite: true,
+          bufon: true,
+        ),
+        random: Random(52),
+      ).startRound();
+      final pair = round.questionPair!;
+      final mwCard = round.cardFor(round.mrWhite!);
+      expect(mwCard.isMrWhite, isTrue);
+      expect(mwCard.text, isNull);
+      expect(mwCard.categoryName, isNull);
+      final bufonCard = round.cardFor(round.bufon!);
+      expect(bufonCard.isBufon, isTrue);
+      expect(bufonCard.text, pair.citizens);
+    });
+
+    test('caught impostor is eliminated with no last chance; citizens win when all evil are out', () {
+      final game = Game(
+        _settings(players: 3, mode: GameMode.questions),
+        random: Random(53),
+      );
+      final round = game.startRound();
+      final imp = round.impostors.single;
+      expect(game.eliminate(imp), VoteOutcome.citizensWin);
+      expect(round.awaitingEscapeGuess, isFalse);
+      expect(round.result!.citizensWin, isTrue);
+      expect(round.result!.escapeGuessed, isFalse);
+      expect(() => game.finishEscape(guessed: false), throwsStateError);
+      for (var i = 0; i < 3; i++) {
+        expect(game.scores[i], i == imp ? 0 : 1, reason: 'P$i');
+      }
+    });
+
+    test('with another impostor still in, catching one continues with a new pair and no last chance', () {
+      final game = Game(
+        _settings(players: 6, mode: GameMode.questions, impostors: 2),
+        random: Random(54),
+      );
+      final round = game.startRound();
+      final before = round.questionPair!;
+      final imps = round.impostors.toList();
+      expect(game.eliminate(imps[0]), VoteOutcome.continues);
+      expect(round.awaitingEscapeGuess, isFalse);
+      expect(round.result, isNull);
+      expect(round.questionPair!.key, isNot(before.key));
+      expect(round.eliminated, [imps[0]]);
+      expect(round.number, 1);
+      expect(game.eliminate(imps[1]), VoteOutcome.citizensWin);
+      expect(round.result!.citizensWin, isTrue);
+    });
+
+    test('Mr. White gets no last chance in Preguntas: he just leaves', () {
+      final game = Game(
+        _settings(players: 6, mode: GameMode.questions, mrWhite: true),
+        random: Random(55),
+      );
+      final round = game.startRound();
+      final mw = round.mrWhite!;
+      final before = round.questionPair!.key;
+      expect(game.eliminate(mw), VoteOutcome.continues);
+      expect(round.awaitingEscapeGuess, isFalse);
+      expect(round.questionPair!.key, isNot(before));
+      expect(() => game.finishEscape(guessed: false), throwsStateError);
+      expect(game.eliminate(round.impostors.single), VoteOutcome.citizensWin);
+    });
+
+    test('voting out a citizen keeps the round going with a new pair for the remaining players', () {
+      final game = Game(
+        _settings(players: 5, mode: GameMode.questions),
+        random: Random(56),
+      );
+      final round = game.startRound();
+      final before = round.questionPair!;
+      final citizen = List.generate(
+        5,
+        (i) => i,
+      ).firstWhere((i) => !round.impostors.contains(i));
+      expect(game.eliminate(citizen), VoteOutcome.continues);
+      expect(round.result, isNull);
+      expect(round.number, 1);
+      expect(round.eliminated, [citizen]);
+      expect(round.activeOrder, isNot(contains(citizen)));
+      final after = round.questionPair!;
+      expect(after.key, isNot(before.key));
+      expect(after.citizens, isNot(before.citizens));
+    });
+
+    test('impostors still win at parity in Preguntas', () {
+      final game = Game(
+        _settings(players: 4, mode: GameMode.questions),
+        random: Random(57),
+      );
+      final round = game.startRound();
+      final imp = round.impostors.single;
+      final citizens = [
+        for (var i = 0; i < 4; i++)
+          if (i != imp) i,
+      ];
+      final first = round.questionPair!.key;
+      expect(game.eliminate(citizens[0]), VoteOutcome.continues);
+      expect(round.questionPair!.key, isNot(first));
+      expect(game.eliminate(citizens[1]), VoteOutcome.impostorsWin);
+      expect(round.result!.citizensWin, isFalse);
+      for (var i = 0; i < 4; i++) {
+        expect(game.scores[i], i == imp ? 1 : 0, reason: 'P$i');
+      }
+    });
+
+    test('no pair repeats within a game while the pool allows, and recent pairs are avoided', () {
+      final recent = QuestionBank.all
+          .take(QuestionBank.all.length - 5)
+          .map((q) => q.key)
+          .toList();
+      final game = Game(
+        _settings(players: 5, mode: GameMode.questions),
+        random: Random(58),
+        recentWords: recent,
+      );
+      final seen = <String>{};
+      for (var r = 0; r < 5; r++) {
+        final round = game.startRound();
+        final pair = round.questionPair!;
+        expect(seen.add(pair.key), isTrue, reason: 'round ${r + 1}');
+        expect(recent, isNot(contains(pair.key)), reason: 'round ${r + 1}');
+        _catchAllQuestions(game);
+      }
+      expect(game.usedQuestions.length, 5);
+    });
+
+    test('when every pair is recent it still deals a pair', () {
+      final all = QuestionBank.all.map((q) => q.key).toList();
+      final round = Game(
+        _settings(players: 3, mode: GameMode.questions),
+        random: Random(59),
+        recentWords: all,
+      ).startRound();
+      expect(QuestionBank.all, contains(round.questionPair));
+    });
+
+    test(
+      'other modes keep their deal unchanged: no question pair in classic',
+      () {
+        final round = Game(_settings(), random: Random(60)).startRound();
+        expect(round.questionPair, isNull);
+        expect(round.word, isNotNull);
+        expect(round.category, isNotNull);
+      },
+    );
   });
 }

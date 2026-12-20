@@ -107,6 +107,8 @@ Future<void> dealAll(WidgetTester tester, Game game) async {
   final players = game.settings.players;
   final lastLabel = game.settings.mode == GameMode.drawing
       ? 'Empezar a dibujar'
+      : game.settings.mode == GameMode.questions
+      ? 'Empezar ronda de preguntas'
       : 'Empezar ronda de pistas';
   for (var i = 0; i < players.length; i++) {
     await peekCard(tester);
@@ -146,6 +148,10 @@ Future<void> talkAll(WidgetTester tester, Game game) async {
   for (var i = 1; i < order.length; i++) {
     await tester.tap(find.text('Siguiente: ${players[order[i]].name}'));
     await tester.pump();
+  }
+  if (game.settings.mode == GameMode.questions) {
+    await tester.tap(find.text('Revelar la pregunta'));
+    await tester.pumpAndSettle();
   }
   await tester.tap(find.text('Ir a votar'));
   await tester.pumpAndSettle();

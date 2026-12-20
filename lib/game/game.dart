@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../characters/suspects.dart';
 import '../content/catalog.dart';
+import '../content/questions.dart';
 
 class Player {
   const Player({required this.name, required this.suspect});
@@ -14,7 +15,8 @@ enum GameMode {
   classic('Clásico'),
   incognito('Incógnito'),
   chaos('Caos'),
-  drawing('Dibujo');
+  drawing('Dibujo'),
+  questions('Preguntas');
 
   const GameMode(this.label);
   final String label;
@@ -68,7 +70,9 @@ class GameSettings {
     if (bufon && players.length < minPlayersBufon) {
       throw ArgumentError('Bufón needs at least $minPlayersBufon players');
     }
-    if (categoryIds.isEmpty) throw ArgumentError('Pick at least one category');
+    if (mode != GameMode.questions && categoryIds.isEmpty) {
+      throw ArgumentError('Pick at least one category');
+    }
   }
 
   final List<Player> players;
@@ -114,8 +118,9 @@ class RoleCard {
 class Round {
   Round({
     required this.number,
-    required this.word,
-    required this.category,
+    this.word,
+    this.category,
+    this.questionPair,
     required this.impostors,
     required this.speakingOrder,
     required this.mode,
@@ -126,8 +131,13 @@ class Round {
   });
 
   final int number;
-  final WordEntry word;
-  final Category category;
+  final WordEntry? word;
+  final Category? category;
+
+  /// The current Preguntas pair; the impostor gets [QuestionPair.impostor]
+  /// and everyone else [QuestionPair.citizens] (S28). Redealt when a round
+  /// continues after an elimination.
+  QuestionPair? questionPair;
   final Set<int> impostors;
   final List<int> speakingOrder;
   final GameMode mode;
@@ -172,12 +182,31 @@ class Round {
         isMrWhite: true,
       );
     }
+    if (mode == GameMode.questions) {
+      final pair = questionPair!;
+      if (player == bufon) {
+        return RoleCard(
+          isImpostor: false,
+          showsImpostorLabel: false,
+          text: pair.citizens,
+          categoryName: null,
+          isBufon: true,
+        );
+      }
+      final isImpostor = impostors.contains(player);
+      return RoleCard(
+        isImpostor: isImpostor,
+        showsImpostorLabel: false,
+        text: isImpostor ? pair.impostor : pair.citizens,
+        categoryName: null,
+      );
+    }
     if (player == bufon) {
       return RoleCard(
         isImpostor: false,
         showsImpostorLabel: false,
-        text: word.word,
-        categoryName: category.name,
+        text: word!.word,
+        categoryName: category!.name,
         isBufon: true,
       );
     }
@@ -186,8 +215,8 @@ class Round {
       return RoleCard(
         isImpostor: false,
         showsImpostorLabel: false,
-        text: word.word,
-        categoryName: category.name,
+        text: word!.word,
+        categoryName: category!.name,
       );
     }
     if (mode == GameMode.incognito) {
@@ -195,14 +224,14 @@ class Round {
         isImpostor: true,
         showsImpostorLabel: false,
         text: fakeWord,
-        categoryName: category.name,
+        categoryName: category!.name,
       );
     }
     return RoleCard(
       isImpostor: true,
       showsImpostorLabel: true,
-      text: hintsOn ? word.hint : null,
-      categoryName: category.name,
+      text: hintsOn ? word!.hint : null,
+      categoryName: category!.name,
     );
   }
 }
@@ -223,6 +252,9 @@ enum VoteOutcome {
 
   /// Bufón was voted out: he wins the round alone (S25).
   bufonWins,
+
+  /// The last evil player was voted out in Preguntas (S28).
+  citizensWin,
 }
 
 enum RoundWinner { citizens, impostors, mrWhite, bufon }
@@ -270,6 +302,7 @@ class Game {
   final List<Round> rounds = [];
   final Map<int, int> scores;
   final List<String> usedWords = [];
+  final List<String> usedQuestions = [];
 
   Round? get current => rounds.isEmpty ? null : rounds.last;
   bool get isOver =>
@@ -280,8 +313,19 @@ class Game {
     if (current != null && current!.result == null) {
       throw StateError('Resolve the current round first');
     }
-    final (category, word) = _pickWord();
-    usedWords.add(word.word);
+    final questions = settings.mode == GameMode.questions;
+    Category? category;
+    WordEntry? word;
+    QuestionPair? questionPair;
+    if (questions) {
+      questionPair = _pickQuestion();
+      usedQuestions.add(questionPair.key);
+    } else {
+      final picked = _pickWord();
+      category = picked.$1;
+      word = picked.$2;
+      usedWords.add(word.word);
+    }
 
     final n = settings.players.length;
     final maxImps = maxImpostorsFor(n, mrWhite: settings.mrWhite);
@@ -316,7 +360,9 @@ class Game {
 
     String? fake;
     if (settings.mode == GameMode.incognito) {
-      final others = category.words.where((w) => w.word != word.word).toList();
+      final others = category!.words
+          .where((w) => w.word != word!.word)
+          .toList();
       fake = others[_random.nextInt(others.length)].word;
     }
 
@@ -324,6 +370,7 @@ class Game {
       number: rounds.length + 1,
       word: word,
       category: category,
+      questionPair: questionPair,
       impostors: impostors,
       speakingOrder: order,
       mode: settings.mode,
@@ -350,13 +397,29 @@ class Game {
       throw StateError('Player $player cannot be voted out');
     }
     round.eliminated.add(player);
-    if (round.mrWhite == player) {
-      round.awaitingEscapeGuess = true;
-      return VoteOutcome.mrWhiteCaught;
-    }
     if (round.bufon == player) {
       _finish(round, RoundWinner.bufon);
       return VoteOutcome.bufonWins;
+    }
+    if (round.mode == GameMode.questions) {
+      // Preguntas has no word to guess: caught impostors and Mr. White just
+      // leave, with no last chance (S28).
+      final wasEvil =
+          round.mrWhite == player || round.impostors.contains(player);
+      if (!wasEvil && round.evilLeft >= round.citizensLeft) {
+        _finish(round, RoundWinner.impostors);
+        return VoteOutcome.impostorsWin;
+      }
+      if (round.impostorsLeft == 0 && !round.mrWhiteAlive) {
+        _finish(round, RoundWinner.citizens);
+        return VoteOutcome.citizensWin;
+      }
+      _dealQuestion(round);
+      return VoteOutcome.continues;
+    }
+    if (round.mrWhite == player) {
+      round.awaitingEscapeGuess = true;
+      return VoteOutcome.mrWhiteCaught;
     }
     if (round.impostors.contains(player)) {
       round.awaitingEscapeGuess = true;
@@ -434,6 +497,25 @@ class Game {
       bufonWon: winner == RoundWinner.bufon,
       gains: Map.unmodifiable(gains),
     );
+  }
+
+  QuestionPair _dealQuestion(Round round) {
+    final pair = _pickQuestion();
+    usedQuestions.add(pair.key);
+    round.questionPair = pair;
+    return pair;
+  }
+
+  QuestionPair _pickQuestion() {
+    final used = usedQuestions.toSet();
+    var options = QuestionBank.all
+        .where((q) => !used.contains(q.key) && !_recent.contains(q.key))
+        .toList();
+    if (options.isEmpty) {
+      options = QuestionBank.all.where((q) => !used.contains(q.key)).toList();
+    }
+    if (options.isEmpty) options = QuestionBank.all;
+    return options[_random.nextInt(options.length)];
   }
 
   (Category, WordEntry) _pickWord() {

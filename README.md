@@ -4,7 +4,8 @@ Free, offline party word game for Android, played on one phone passed around the
 Everybody gets the same secret word except the impostors, who may get a hint. Talk, vote
 people out, and find every impostor before they reach parity.
 
-- 16 categories, four modes (Clásico, Incógnito, Caos, Dibujo), 3–20 players (Dibujo needs 4+)
+- 16 categories and five modes (Clásico, Incógnito, Caos, Dibujo, Preguntas), 3–20 players (Dibujo needs 4+); 80 question pairs for Preguntas
+- "Cómo se juega" help sheet next to PARTIDA explains every mode and role
 - Optional roles: Mr. White (no word, wins alone by guessing) and Bufón (wins alone if voted out), 5+ players each
 - Release notes for every version in Ajustes → Novedades
 - Eight themes and the "Los Sospechosos" characters

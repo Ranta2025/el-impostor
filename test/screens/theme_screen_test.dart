@@ -283,10 +283,10 @@ void main() {
 
       expect(find.text('NOVEDADES'), findsOneWidget);
       expect(find.text('Lo último:'), findsOneWidget);
-      expect(find.text('Mr. White y Bufón'), findsOneWidget);
+      expect(find.text('Modo Preguntas'), findsOneWidget);
       expect(
         find.text(
-          'Nueva sección Novedades en Ajustes con lo que trae cada versión.',
+          'Más de 70 pares de preguntas para responder corto y en voz alta.',
         ),
         findsOneWidget,
       );
@@ -330,6 +330,7 @@ void main() {
 
       expect(find.text('Novedades'), findsOneWidget);
       for (final version in [
+        '0.1.7',
         '0.1.6',
         '0.1.5',
         '0.1.4',
@@ -341,7 +342,7 @@ void main() {
       }
       expect(find.text('2026-12-19'), findsNWidgets(2));
       expect(find.text('2026-12-18'), findsNWidgets(3));
-      final newest = tester.getTopLeft(find.text('Versión 0.1.6')).dy;
+      final newest = tester.getTopLeft(find.text('Versión 0.1.7')).dy;
       final oldest = tester.getTopLeft(find.text('Versión 0.1.1')).dy;
       expect(newest, lessThan(oldest));
 

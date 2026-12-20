@@ -40,6 +40,16 @@ void main() {
     },
   );
 
+  test('Preguntas mode persists like the others (S28)', () async {
+    final prefs = await AppPrefs.load();
+    expect(prefs.mode, GameMode.classic);
+    await prefs.setMode(GameMode.questions);
+    expect((await AppPrefs.load()).mode, GameMode.questions);
+    await prefs.setMode(GameMode.drawing);
+    await prefs.setMode(GameMode.questions);
+    expect((await AppPrefs.load()).mode, GameMode.questions);
+  });
+
   test('theme, animations and recent words survive a reload (S9)', () async {
     final prefs = await AppPrefs.load();
     await prefs.setThemeId('mazo');

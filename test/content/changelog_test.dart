@@ -18,9 +18,10 @@ int _compareVersions(String a, String b) {
 
 void main() {
   group('changelog (S26)', () {
-    test('ships the S26 entries newest first with their copy', () {
-      expect(releaseNotes, hasLength(6));
+    test('ships the newest entries first with their copy', () {
+      expect(releaseNotes, hasLength(7));
       expect(releaseNotes.map((n) => (n.version, n.title, n.date)).toList(), [
+        ('0.1.7', 'Modo Preguntas', null),
         ('0.1.6', 'Mr. White y Bufón', null),
         ('0.1.5', 'Modo Dibujo', '2026-12-19'),
         ('0.1.4', 'Conexiones lentas y ayuda', '2026-12-19'),
@@ -29,26 +30,30 @@ void main() {
         ('0.1.1', 'Primera versión', '2026-12-18'),
       ]);
       expect(releaseNotes.first.bullets, [
+        'Nuevo modo Preguntas: todos responden una pregunta y el impostor recibe otra parecida sin saberlo.',
+        'Más de 70 pares de preguntas para responder corto y en voz alta.',
+      ]);
+      expect(releaseNotes[1].bullets, [
         'Nuevos roles opcionales en PARTIDA: Mr. White (no tiene palabra y puede ganar solo si adivina) y Bufón (gana solo si lo votan).',
         'Nueva sección Novedades en Ajustes con lo que trae cada versión.',
         'Si salís de Ajustes durante una descarga, al volver la ves seguir y no se empieza otra.',
       ]);
-      expect(releaseNotes[1].bullets, [
+      expect(releaseNotes[2].bullets, [
         'Nuevo modo Dibujo: cada uno hace un trazo por turno, en dos vueltas, y el impostor solo ve la categoría.',
         'El dibujo se ve en la votación y en el resultado.',
       ]);
-      expect(releaseNotes[2].bullets, [
+      expect(releaseNotes[3].bullets, [
         'Buscar actualizaciones muestra que está cargando y reintenta sola si la conexión falla.',
         'Reportá errores o sugerí mejoras desde Ajustes → Ayuda, sin cuenta.',
       ]);
-      expect(releaseNotes[3].bullets, [
+      expect(releaseNotes[4].bullets, [
         'Si se corta la descarga de una actualización, sigue desde donde quedó.',
       ]);
-      expect(releaseNotes[4].bullets, [
+      expect(releaseNotes[5].bullets, [
         'Diseño nuevo con 8 temas: 6 oscuros con neón y 2 claros.',
         'Pistas más sutiles que guían sin delatar la palabra.',
       ]);
-      expect(releaseNotes[5].bullets, [
+      expect(releaseNotes[6].bullets, [
         '16 categorías, modos Clásico, Incógnito y Caos.',
         'Eliminación por votos, última chance del impostor y marcador.',
         'Jugadores guardados y actualizaciones desde la app.',
@@ -77,6 +82,8 @@ void main() {
     });
 
     test('lookup by version returns the entry or null', () {
+      expect(releaseNoteFor('0.1.7')?.title, 'Modo Preguntas');
+      expect(releaseNoteFor('0.1.7')?.date, isNull);
       expect(releaseNoteFor('0.1.5')?.title, 'Modo Dibujo');
       expect(releaseNoteFor('0.1.6')?.date, isNull);
       expect(releaseNoteFor('9.9.9'), isNull);

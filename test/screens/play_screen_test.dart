@@ -162,7 +162,7 @@ void main() {
 
       expect(find.text('¡LO ATRAPARON!'), findsOneWidget);
       expect(find.text('LA PALABRA ERA'), findsOneWidget);
-      expect(find.text(round.word.word), findsOneWidget);
+      expect(find.text(round.word!.word), findsOneWidget);
       expect(find.text('Marcador'), findsOneWidget);
       expect(find.text('Otra ronda'), findsOneWidget);
 
@@ -180,7 +180,7 @@ void main() {
         );
       }
       final reloaded = await AppPrefs.load();
-      expect(reloaded.recentWords, contains(normalizeWord(round.word.word)));
+      expect(reloaded.recentWords, contains(normalizeWord(round.word!.word)));
     },
   );
 
@@ -524,7 +524,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('¡LO ATRAPARON!'), findsOneWidget);
       expect(find.text('LA PALABRA ERA'), findsOneWidget);
-      expect(find.text(round.word.word), findsOneWidget);
+      expect(find.text(round.word!.word), findsOneWidget);
       expect(find.byKey(const ValueKey('drawing-canvas')), findsOneWidget);
       expect(
         _canvas(tester).strokes.length,
@@ -556,8 +556,8 @@ void main() {
             find.text('No tenés palabra. Escuchá a los demás y disimulá.'),
             findsOneWidget,
           );
-          expect(find.text(round.word.word), findsNothing);
-          expect(find.text(round.category.name.toUpperCase()), findsNothing);
+          expect(find.text(round.word!.word), findsNothing);
+          expect(find.text(round.category!.name.toUpperCase()), findsNothing);
           await gesture.up();
           await tester.pumpAndSettle();
         } else {
@@ -603,7 +603,7 @@ void main() {
             find.text('Tenés la palabra, pero ganás si te votan para afuera.'),
             findsOneWidget,
           );
-          expect(find.text(round.word.word), findsOneWidget);
+          expect(find.text(round.word!.word), findsOneWidget);
           await gesture.up();
           await tester.pumpAndSettle();
         } else {
@@ -620,6 +620,219 @@ void main() {
         if (i != bufon) expect(game.scores[i], 0, reason: players[i].name);
       }
       expect(find.text('3'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'Preguntas: peek sin etiqueta, respuestas, revelación, voto sin última chance, nueva pareja y resultado (S28)',
+    (tester) async {
+      final started = await startGame(
+        tester,
+        const ['Sofía', 'Nacho', 'Vale', 'Lu'],
+        seed: 61,
+        mode: GameMode.questions,
+      );
+      final game = started.game;
+      final round = game.current!;
+      final players = game.settings.players;
+      final pair = round.questionPair!;
+      expect(game.settings.mode, GameMode.questions);
+
+      for (var i = 0; i < players.length; i++) {
+        final card = round.cardFor(i);
+        final gesture = await _liftPeek(tester);
+        expect(find.text('TU PREGUNTA'), findsOneWidget);
+        expect(find.text(card.text!), findsOneWidget);
+        expect(find.text('IMPOSTOR'), findsNothing);
+        expect(find.text('Sos el IMPOSTOR'), findsNothing);
+        expect(find.text('Sos el'), findsNothing);
+        await gesture.up();
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.text(
+            i == players.length - 1
+                ? 'Empezar ronda de preguntas'
+                : 'Listo, pasar a ${players[i + 1].name}',
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      final order = round.activeOrder;
+      expect(find.text('AHORA RESPONDE'), findsOneWidget);
+      expect(find.text('Respondé en voz alta, corto.'), findsOneWidget);
+      expect(find.text(players[order.first].name), findsWidgets);
+      for (var k = 0; k < order.length; k++) {
+        if (k < order.length - 1) {
+          final next = players[order[k + 1]].name;
+          expect(find.text('Siguiente: $next'), findsOneWidget);
+          await tester.tap(find.text('Siguiente: $next'));
+          await tester.pump();
+        } else {
+          expect(find.text('Revelar la pregunta'), findsOneWidget);
+          await tester.tap(find.text('Revelar la pregunta'));
+          await tester.pumpAndSettle();
+        }
+      }
+      expect(find.text('LA PREGUNTA ERA'), findsOneWidget);
+      expect(find.text(pair.citizens), findsOneWidget);
+      expect(find.text('Ir a votar'), findsOneWidget);
+      await tester.tap(find.text('Ir a votar'));
+      await tester.pumpAndSettle();
+      expect(find.text('¿Quién es el impostor?'), findsOneWidget);
+
+      final citizen = List.generate(
+        4,
+        (i) => i,
+      ).firstWhere((i) => !round.impostors.contains(i));
+      await voteOut(tester, game, citizen);
+      expect(find.text('¡ERA INOCENTE!'), findsOneWidget);
+      expect(find.text('Otra ronda de preguntas'), findsOneWidget);
+      await tester.tap(find.text('Otra ronda de preguntas'));
+      await tester.pumpAndSettle();
+      expect(find.text('ESTA CARTA ES PARA'), findsOneWidget);
+      expect(find.text('1/3'), findsOneWidget);
+      final newPair = round.questionPair!;
+      expect(newPair.key, isNot(pair.key));
+      expect(newPair.citizens, isNot(pair.citizens));
+
+      final alive = [
+        for (var i = 0; i < 4; i++)
+          if (i != citizen) i,
+      ];
+      for (var h = 0; h < alive.length; h++) {
+        final card = round.cardFor(alive[h]);
+        final gesture = await _liftPeek(tester);
+        expect(find.text('TU PREGUNTA'), findsOneWidget);
+        expect(find.text(card.text!), findsOneWidget);
+        expect(card.text, isNot(pair.citizens));
+        await gesture.up();
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.text(
+            h == alive.length - 1
+                ? 'Empezar ronda de preguntas'
+                : 'Listo, pasar a ${players[alive[h + 1]].name}',
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('AHORA RESPONDE'), findsOneWidget);
+      expect(find.text(players[citizen].name), findsNothing);
+      final remaining = round.activeOrder;
+      for (var k = 0; k < remaining.length; k++) {
+        if (k < remaining.length - 1) {
+          final next = players[remaining[k + 1]].name;
+          await tester.tap(find.text('Siguiente: $next'));
+          await tester.pump();
+        } else {
+          await tester.tap(find.text('Revelar la pregunta'));
+          await tester.pumpAndSettle();
+        }
+      }
+      expect(find.text('LA PREGUNTA ERA'), findsOneWidget);
+      expect(find.text(newPair.citizens), findsOneWidget);
+      await tester.tap(find.text('Ir a votar'));
+      await tester.pumpAndSettle();
+
+      final impostor = round.impostors.single;
+      await voteOut(tester, game, impostor);
+      expect(find.text('ÚLTIMA CHANCE'), findsNothing);
+      expect(find.text('¡LO ATRAPARON!'), findsOneWidget);
+      expect(find.text('LA PALABRA ERA'), findsNothing);
+      expect(find.text('LA PREGUNTA ERA'), findsOneWidget);
+      expect(find.text(newPair.citizens), findsOneWidget);
+      expect(find.text('Otra ronda'), findsOneWidget);
+      for (var i = 0; i < 4; i++) {
+        expect(game.scores[i], i == impostor ? 0 : 1, reason: players[i].name);
+      }
+      final reloaded = await AppPrefs.load();
+      expect(reloaded.recentWords, contains(normalizeWord(newPair.citizens)));
+    },
+  );
+
+  testWidgets(
+    'Preguntas con Mr. White: peek sin pregunta y sin última chance al votarlo (S28)',
+    (tester) async {
+      final started = await startGame(
+        tester,
+        const ['Sofía', 'Nacho', 'Vale', 'Lu', 'Tomi'],
+        seed: 62,
+        mode: GameMode.questions,
+        mrWhite: true,
+      );
+      final game = started.game;
+      final round = game.current!;
+      final players = game.settings.players;
+      final mw = round.mrWhite!;
+
+      for (var i = 0; i < players.length; i++) {
+        if (i == mw) {
+          final gesture = await _liftPeek(tester);
+          expect(find.text('Sos MR. WHITE'), findsOneWidget);
+          expect(find.text('TU PREGUNTA'), findsNothing);
+          await gesture.up();
+          await tester.pumpAndSettle();
+        } else {
+          await peekCard(tester);
+        }
+        await tester.tap(
+          find.text(
+            i == players.length - 1
+                ? 'Empezar ronda de preguntas'
+                : 'Listo, pasar a ${players[i + 1].name}',
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+      await talkAll(tester, game);
+      await voteOut(tester, game, mw);
+      expect(find.text('¡ERA MR. WHITE!'), findsOneWidget);
+      expect(find.text('ÚLTIMA CHANCE'), findsNothing);
+      expect(find.text('Otra ronda de preguntas'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Preguntas con Bufón: peek con su etiqueta y la pregunta; votarlo lo hace ganar (S28)',
+    (tester) async {
+      final started = await startGame(
+        tester,
+        const ['Sofía', 'Nacho', 'Vale', 'Lu', 'Tomi'],
+        seed: 63,
+        mode: GameMode.questions,
+        bufon: true,
+      );
+      final game = started.game;
+      final round = game.current!;
+      final pair = round.questionPair!;
+      final players = game.settings.players;
+      final bufon = round.bufon!;
+
+      for (var i = 0; i < players.length; i++) {
+        if (i == bufon) {
+          final gesture = await _liftPeek(tester);
+          expect(find.text('Sos el BUFÓN'), findsOneWidget);
+          expect(find.text(pair.citizens), findsOneWidget);
+          await gesture.up();
+          await tester.pumpAndSettle();
+        } else {
+          await peekCard(tester);
+        }
+        await tester.tap(
+          find.text(
+            i == players.length - 1
+                ? 'Empezar ronda de preguntas'
+                : 'Listo, pasar a ${players[i + 1].name}',
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+      await talkAll(tester, game);
+      await voteOut(tester, game, bufon);
+      expect(find.text('¡GANÓ EL BUFÓN!'), findsOneWidget);
+      expect(find.text('LA PREGUNTA ERA'), findsOneWidget);
+      expect(find.text(pair.citizens), findsOneWidget);
     },
   );
 }
