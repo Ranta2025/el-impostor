@@ -56,3 +56,7 @@ dist/
 # Local relay secret (never commit)
 .relay-token
 relay/.wrangler/
+
+node_modules/
+server/.wrangler/
+web/dist/
