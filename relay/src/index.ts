@@ -4,8 +4,35 @@ const MAX_PLATFORM = 120;
 const PER_IP_LIMIT = 5;
 const GLOBAL_LIMIT = 40;
 const WINDOW_SECONDS = 3600;
+const MAX_CONTENT_LENGTH = 12000;
 
-function cleanText(value, max) {
+export type ReportKind = 'bug' | 'improvement';
+
+export interface FeedbackReport {
+  kind: ReportKind;
+  message: string;
+  extra: string;
+  appVersion: string;
+  appCode: number;
+  platform: string;
+}
+
+export type NormalizeResult =
+  | { error: string; report?: undefined }
+  | { error?: undefined; report: FeedbackReport };
+
+export interface IssueText {
+  title: string;
+  body: string;
+}
+
+export interface Env {
+  GITHUB_TOKEN?: string;
+  REPO?: string;
+  FEEDBACK_KV?: KVNamespace;
+}
+
+function cleanText(value: unknown, max: number): string {
   if (typeof value !== 'string') return '';
   return value
     .replace(/\r\n/g, '\n')
@@ -14,45 +41,52 @@ function cleanText(value, max) {
     .slice(0, max);
 }
 
-export function normalizeReport(raw) {
+export function normalizeReport(raw: unknown): NormalizeResult {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
     return { error: 'invalid_body' };
   }
-  if (typeof raw.website === 'string' && raw.website.trim() !== '') {
+  const input = raw as Record<string, unknown>;
+  if (typeof input.website === 'string' && input.website.trim() !== '') {
     return { error: 'invalid_body' };
   }
-  const kind = raw.kind;
+  const kind = input.kind;
   if (kind !== 'bug' && kind !== 'improvement') {
     return { error: 'invalid_kind' };
   }
-  const message = cleanText(raw.message, MAX_MESSAGE);
+  const message = cleanText(input.message, MAX_MESSAGE);
   if (message.length < 5) return { error: 'message_too_short' };
-  if (typeof raw.message === 'string' && raw.message.trim().length > MAX_MESSAGE) {
+  if (typeof input.message === 'string' && input.message.trim().length > MAX_MESSAGE) {
     return { error: 'message_too_long' };
   }
-  const extra = cleanText(raw.extra, MAX_EXTRA);
-  if (typeof raw.extra === 'string' && raw.extra.trim().length > MAX_EXTRA) {
+  const extra = cleanText(input.extra, MAX_EXTRA);
+  if (typeof input.extra === 'string' && input.extra.trim().length > MAX_EXTRA) {
     return { error: 'extra_too_long' };
   }
-  const appVersion = cleanText(raw.appVersion, 30);
+  const appVersion = cleanText(input.appVersion, 30);
   if (appVersion === '') return { error: 'invalid_version' };
-  if (!Number.isInteger(raw.appCode) || raw.appCode < 1 || raw.appCode > 999999999) {
+  const appCode = input.appCode;
+  if (
+    typeof appCode !== 'number' ||
+    !Number.isInteger(appCode) ||
+    appCode < 1 ||
+    appCode > 999999999
+  ) {
     return { error: 'invalid_version' };
   }
-  const platform = cleanText(raw.platform ?? '', MAX_PLATFORM).replace(/\n/g, ' ');
+  const platform = cleanText(input.platform ?? '', MAX_PLATFORM).replace(/\n/g, ' ');
   return {
     report: {
       kind,
       message,
       extra,
       appVersion,
-      appCode: raw.appCode,
+      appCode,
       platform,
     },
   };
 }
 
-function summaryOf(message) {
+function summaryOf(message: string): string {
   const firstLine = message
     .split('\n')
     .map((line) => line.trim())
@@ -61,7 +95,7 @@ function summaryOf(message) {
   return collapsed.length > 60 ? `${collapsed.slice(0, 60)}…` : collapsed;
 }
 
-export function buildIssue(report) {
+export function buildIssue(report: FeedbackReport): IssueText {
   const bug = report.kind === 'bug';
   const title = `${bug ? '[Error]' : '[Mejora]'} ${summaryOf(report.message)}`;
   const dataLines = [
@@ -95,7 +129,7 @@ export function buildIssue(report) {
   return { title, body };
 }
 
-function json(data, status) {
+function json(data: unknown, status: number): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
@@ -105,7 +139,12 @@ function json(data, status) {
   });
 }
 
-async function hitLimit(kv, key, limit, nowSeconds) {
+async function hitLimit(
+  kv: KVNamespace,
+  key: string,
+  limit: number,
+  nowSeconds: number,
+): Promise<boolean> {
   const bucket = Math.floor(nowSeconds / WINDOW_SECONDS);
   const counterKey = `${key}:${bucket}`;
   const current = Number.parseInt((await kv.get(counterKey)) ?? '0', 10);
@@ -117,7 +156,7 @@ async function hitLimit(kv, key, limit, nowSeconds) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname !== '/' && url.pathname !== '/issue') {
       return json({ error: 'not_found' }, 404);
@@ -130,19 +169,20 @@ export default {
       return json({ error: 'invalid_body' }, 400);
     }
     const declaredLength = Number(request.headers.get('content-length') ?? '0');
-    if (declaredLength > 12000) return json({ error: 'too_large' }, 413);
+    if (declaredLength > MAX_CONTENT_LENGTH) return json({ error: 'too_large' }, 413);
 
-    let raw;
+    let raw: unknown;
     try {
       raw = await request.json();
     } catch {
       return json({ error: 'invalid_body' }, 400);
     }
     const parsed = normalizeReport(raw);
-    if (parsed.error) return json({ error: parsed.error }, 400);
+    if (parsed.report === undefined) return json({ error: parsed.error }, 400);
     const report = parsed.report;
 
-    if (typeof env.GITHUB_TOKEN !== 'string' || env.GITHUB_TOKEN === '') {
+    const token = env.GITHUB_TOKEN;
+    if (typeof token !== 'string' || token === '') {
       return json({ error: 'not_configured' }, 500);
     }
     if (!env.FEEDBACK_KV) {
@@ -171,12 +211,12 @@ export default {
 
     const { title, body } = buildIssue(report);
     const repository = env.REPO || 'Ranta2025/el-impostor';
-    let githubResponse;
+    let githubResponse: Response;
     try {
       githubResponse = await fetch(`https://api.github.com/repos/${repository}/issues`, {
         method: 'POST',
         headers: {
-          authorization: `Bearer ${env.GITHUB_TOKEN}`,
+          authorization: `Bearer ${token}`,
           accept: 'application/vnd.github+json',
           'x-github-api-version': '2022-11-28',
           'user-agent': 'El-Impostor-Feedback-Relay',
@@ -191,19 +231,22 @@ export default {
     if (!githubResponse.ok) {
       return json({ error: 'github_failed' }, 502);
     }
-    let issue;
+    let issue: { number?: unknown; html_url?: unknown } | null | undefined;
     try {
       issue = await githubResponse.json();
     } catch {
       return json({ error: 'github_failed' }, 502);
     }
+    const number = issue?.number;
+    const htmlUrl = issue?.html_url;
     if (
-      !Number.isInteger(issue?.number) ||
-      typeof issue?.html_url !== 'string' ||
-      !issue.html_url.startsWith(`https://github.com/${repository}/issues/`)
+      typeof number !== 'number' ||
+      !Number.isInteger(number) ||
+      typeof htmlUrl !== 'string' ||
+      !htmlUrl.startsWith(`https://github.com/${repository}/issues/`)
     ) {
       return json({ error: 'github_failed' }, 502);
     }
-    return json({ number: issue.number, url: issue.html_url }, 201);
+    return json({ number, url: htmlUrl }, 201);
   },
 };
