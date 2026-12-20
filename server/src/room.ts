@@ -1,0 +1,1587 @@
+import {
+  CHAT_HISTORY_LIMIT,
+  CHAT_LIMIT,
+  CHAT_WINDOW_MS,
+  HOST_TRANSFER_MS,
+  MAX_CHAT_LENGTH,
+  MAX_CLUE_LENGTH,
+  MAX_MESSAGE_BYTES,
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+  ROOM_EXPIRY_MS,
+  SOCKET_LIMIT,
+  SOCKET_WINDOW_MS,
+  type CardMessage,
+  type ChatBroadcastMessage,
+  type EliminatedMessage,
+  type ErrorCode,
+  type ErrorMessage,
+  type FinalMessage,
+  type FinalStanding,
+  type GameMode,
+  type GuessResultMessage,
+  type JoinedMessage,
+  type LobbyMessage,
+  type PhaseMessage,
+  type PublicPlayer,
+  type ResultMessage,
+  type Role,
+  type RoomPhase,
+  type RoomSettings,
+  type ServerMessage,
+  type SystemMessage,
+} from '../../shared/protocol';
+import { CATALOG, normalizeWord } from './catalog';
+import type { Env } from './env';
+import {
+  Game,
+  GameSettings,
+  maxImpostorsFor,
+  type GameMode as EngineGameMode,
+  type GameSnapshot,
+} from './engine/game';
+
+const KNOWN_CATEGORIES = new Set(CATALOG.map((category) => category.id));
+const SUPPORTED_MODES: readonly GameMode[] = ['classic', 'incognito', 'chaos'];
+const MAX_ROUNDS = 50;
+const MAX_NAME_LENGTH = 16;
+
+const DEFAULT_SETTINGS: RoomSettings = {
+  mode: 'classic',
+  categories: ['comida', 'cine', 'futbol'],
+  impostors: 1,
+  hint: true,
+  rounds: 5,
+};
+
+interface StoredPlayer {
+  id: string;
+  name: string;
+  token: string;
+  connected: boolean;
+}
+
+interface StoredChat {
+  playerId: string;
+  name: string;
+  text: string;
+  at: number;
+}
+
+interface StoredLastElimination {
+  playerId: string;
+  role: Role;
+  tieBreak: boolean;
+  tieBreakCandidates: string[];
+}
+
+interface StoredRoomState {
+  version: 1;
+  code: string;
+  createdAt: number;
+  players: StoredPlayer[];
+  hostId: string | null;
+  hostLeftAt: number | null;
+  hostDeadline: number | null;
+  started: boolean;
+  settings: RoomSettings;
+  phase: RoomPhase;
+  game: GameSnapshot | null;
+  readyIds: string[];
+  speakerIndex: number;
+  votes: Record<string, string>;
+  lastElimination: StoredLastElimination | null;
+  chat: StoredChat[];
+  chatRate: Record<string, number[]>;
+  emptySince: number | null;
+  expiryAt: number | null;
+  alarmAt: number | null;
+}
+
+interface SocketAttachment {
+  playerId: string | null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function jsonResponse(data: unknown, status: number): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+    },
+  });
+}
+
+function protocolError(code: ErrorCode, message: string): ErrorMessage {
+  return { type: 'error', code, message };
+}
+
+function isValidCode(code: string): boolean {
+  return /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/.test(code);
+}
+
+function codePointLength(value: string): number {
+  return Array.from(value).length;
+}
+
+function randomToken(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes)
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function randomInt(maxExclusive: number): number {
+  return Math.min(maxExclusive - 1, Math.floor(Math.random() * maxExclusive));
+}
+
+function guessKey(value: string): string {
+  return normalizeWord(value).replace(/\s+/g, '');
+}
+
+export class Room implements DurableObject {
+  private readonly ctx: DurableObjectState;
+  private readonly env: Env;
+  private state: StoredRoomState | null = null;
+  private loaded = false;
+  private schemaReady = false;
+  private readonly socketRate = new Map<WebSocket, number[]>();
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    this.ctx = ctx;
+    this.env = env;
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const state = await this.load();
+
+    if (url.pathname === '/create' && request.method === 'POST') {
+      if (state !== null) {
+        return jsonResponse(
+          { error: { code: 'exists', message: 'Esa sala ya existe' } },
+          409,
+        );
+      }
+      const code = url.searchParams.get('code') ?? '';
+      if (!isValidCode(code)) {
+        return jsonResponse(
+          { error: { code: 'invalid_code', message: 'Código de sala inválido' } },
+          400,
+        );
+      }
+      await this.createRoom(code);
+      return jsonResponse({ code }, 200);
+    }
+
+    if (url.pathname === '/info') {
+      if (state === null) {
+        return jsonResponse(
+          { error: { code: 'not_found', message: 'No existe esa sala' } },
+          404,
+        );
+      }
+      return jsonResponse(
+        { exists: true, players: state.players.length, started: state.started },
+        200,
+      );
+    }
+
+    if (url.pathname.endsWith('/ws')) {
+      if (state === null) {
+        return jsonResponse(
+          { error: { code: 'not_found', message: 'No existe esa sala' } },
+          404,
+        );
+      }
+      return this.handleUpgrade(request);
+    }
+
+    return jsonResponse(
+      { error: { code: 'not_found', message: 'No existe esa ruta' } },
+      404,
+    );
+  }
+
+  private ensureSchema(): void {
+    if (this.schemaReady) return;
+    this.ctx.storage.sql.exec(
+      'CREATE TABLE IF NOT EXISTS room_state (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL)',
+    );
+    this.schemaReady = true;
+  }
+
+  private async load(): Promise<StoredRoomState | null> {
+    if (this.loaded) return this.state;
+    this.ensureSchema();
+    const rows = this.ctx.storage.sql
+      .exec<{ json: string }>('SELECT json FROM room_state WHERE id = 1')
+      .toArray();
+    if (rows.length === 0) {
+      this.state = null;
+      this.loaded = true;
+      return null;
+    }
+    this.state = JSON.parse(rows[0]!.json) as StoredRoomState;
+    this.loaded = true;
+    return this.state;
+  }
+
+  private async save(): Promise<void> {
+    if (this.state === null) return;
+    this.ensureSchema();
+    this.ctx.storage.sql.exec(
+      'INSERT OR REPLACE INTO room_state (id, json) VALUES (1, ?)',
+      JSON.stringify(this.state),
+    );
+  }
+
+  private async createRoom(code: string): Promise<void> {
+    const now = Date.now();
+    this.state = {
+      version: 1,
+      code,
+      createdAt: now,
+      players: [],
+      hostId: null,
+      hostLeftAt: null,
+      hostDeadline: null,
+      started: false,
+      settings: { ...DEFAULT_SETTINGS, categories: [...DEFAULT_SETTINGS.categories] },
+      phase: 'lobby',
+      game: null,
+      readyIds: [],
+      speakerIndex: 0,
+      votes: {},
+      lastElimination: null,
+      chat: [],
+      chatRate: {},
+      emptySince: now,
+      expiryAt: now + ROOM_EXPIRY_MS,
+      alarmAt: null,
+    };
+    this.loaded = true;
+    await this.scheduleNextAlarm(now);
+    await this.save();
+  }
+
+  private handleUpgrade(request: Request): Response {
+    const upgrade = request.headers.get('Upgrade');
+    if (!upgrade || upgrade.toLowerCase() !== 'websocket') {
+      return jsonResponse(
+        { error: { code: 'upgrade_required', message: 'Se necesita una conexión WebSocket' } },
+        426,
+      );
+    }
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    wsSetEmptyAttachment(server);
+    this.ctx.acceptWebSocket(server);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  private attachmentOf(ws: WebSocket): SocketAttachment {
+    const raw: unknown = ws.deserializeAttachment();
+    if (isRecord(raw) && (typeof raw.playerId === 'string' || raw.playerId === null)) {
+      return { playerId: raw.playerId };
+    }
+    return { playerId: null };
+  }
+
+  private setAttachment(ws: WebSocket, playerId: string | null): void {
+    ws.serializeAttachment({ playerId } satisfies SocketAttachment);
+  }
+
+  private sendTo(ws: WebSocket, message: ServerMessage): void {
+    try {
+      ws.send(JSON.stringify(message));
+    } catch {
+      // The socket is already closing.
+    }
+  }
+
+  private broadcast(state: StoredRoomState, message: ServerMessage): void {
+    for (const ws of this.ctx.getWebSockets()) {
+      const playerId = this.attachmentOf(ws).playerId;
+      if (playerId === null) continue;
+      if (!state.players.some((player) => player.id === playerId)) continue;
+      this.sendTo(ws, message);
+    }
+  }
+
+  private broadcastExcept(
+    state: StoredRoomState,
+    excluded: WebSocket,
+    message: ServerMessage,
+  ): void {
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === excluded) continue;
+      const playerId = this.attachmentOf(ws).playerId;
+      if (playerId === null) continue;
+      if (!state.players.some((player) => player.id === playerId)) continue;
+      this.sendTo(ws, message);
+    }
+  }
+
+  private broadcastLobby(state: StoredRoomState): void {
+    this.broadcast(state, this.lobbyMessage(state));
+  }
+
+  private broadcastSystem(state: StoredRoomState, text: string, at: number): void {
+    const message: SystemMessage = { type: 'system', text, at };
+    this.broadcast(state, message);
+  }
+
+  private lobbyMessage(state: StoredRoomState): LobbyMessage {
+    const players: PublicPlayer[] = state.players.map((player) => ({
+      id: player.id,
+      name: player.name,
+      connected: player.connected,
+    }));
+    return {
+      type: 'lobby',
+      code: state.code,
+      hostId: state.hostId ?? '',
+      started: state.started,
+      players,
+      settings: {
+        ...state.settings,
+        categories: [...state.settings.categories],
+      },
+    };
+  }
+
+  private joinedMessage(state: StoredRoomState, player: StoredPlayer): JoinedMessage {
+    return {
+      type: 'joined',
+      code: state.code,
+      playerId: player.id,
+      token: player.token,
+      you: { id: player.id, name: player.name },
+      hostId: state.hostId ?? player.id,
+      started: state.started,
+    };
+  }
+
+  private replayChat(ws: WebSocket, state: StoredRoomState): void {
+    for (const entry of state.chat) {
+      this.sendTo(ws, {
+        type: 'chat',
+        playerId: entry.playerId,
+        name: entry.name,
+        text: entry.text,
+        at: entry.at,
+      });
+    }
+  }
+
+  private connectedCount(state: StoredRoomState): number {
+    return state.players.filter((player) => player.connected).length;
+  }
+
+  private nameKey(name: string): string {
+    return name.trim().replace(/\s+/g, ' ').toLowerCase();
+  }
+
+  private async handleJoin(
+    ws: WebSocket,
+    raw: Record<string, unknown>,
+    state: StoredRoomState,
+    now: number,
+  ): Promise<void> {
+    const rawName = raw.name;
+    if (typeof rawName !== 'string') {
+      this.sendTo(ws, protocolError('invalid_name', 'El nombre debe tener entre 1 y 16 caracteres'));
+      return;
+    }
+    const name = rawName.trim();
+    let token: string | null = null;
+    if (raw.token !== undefined) {
+      if (typeof raw.token !== 'string') {
+        this.sendTo(ws, protocolError('invalid_token', 'El token de reconexión no es válido'));
+        return;
+      }
+      token = raw.token;
+    }
+    let player = token === null ? undefined : state.players.find((candidate) => candidate.token === token);
+
+    if (player === undefined) {
+      if (state.started) {
+        this.sendTo(ws, protocolError('started', 'La partida ya empezó'));
+        return;
+      }
+      if (token !== null) {
+        this.sendTo(ws, protocolError('invalid_token', 'El token de reconexión no es válido'));
+        return;
+      }
+      if (name.length < 1 || codePointLength(name) > MAX_NAME_LENGTH) {
+        this.sendTo(ws, protocolError('invalid_name', 'El nombre debe tener entre 1 y 16 caracteres'));
+        return;
+      }
+      const key = this.nameKey(name);
+      if (state.players.some((candidate) => this.nameKey(candidate.name) === key)) {
+        this.sendTo(ws, protocolError('name_taken', 'Ya hay alguien con ese nombre en la sala'));
+        return;
+      }
+      if (state.players.length >= MAX_PLAYERS) {
+        this.sendTo(ws, protocolError('full', 'La sala está llena (máximo 20 jugadores)'));
+        return;
+      }
+      player = {
+        id: `p${state.players.length + 1}`,
+        name,
+        token: randomToken(),
+        connected: true,
+      };
+      state.players.push(player);
+      if (state.hostId === null) state.hostId = player.id;
+      this.markConnected(ws, state, player);
+      let hostChangedTo: string | null = null;
+      if (player.id !== state.hostId) hostChangedTo = this.tryTransferOverdueHost(state, now);
+      const joined = this.joinedMessage(state, player);
+      this.sendTo(ws, joined);
+      this.replayChat(ws, state);
+      this.sendTo(ws, this.lobbyMessage(state));
+      this.broadcastExcept(state, ws, this.lobbyMessage(state));
+      this.broadcastExcept(state, ws, {
+        type: 'system',
+        text: `${player.name} entró a la sala`,
+        at: now,
+      });
+      if (hostChangedTo !== null) {
+        this.broadcastSystem(state, `Ahora es anfitrión ${hostChangedTo}`, now);
+        this.broadcastLobby(state);
+      }
+      await this.scheduleNextAlarm(now);
+      await this.save();
+      return;
+    }
+
+    // Reconnect with the stored token: restore the same player and private view.
+    this.markConnected(ws, state, player);
+    if (state.hostId === player.id) {
+      state.hostLeftAt = null;
+      state.hostDeadline = null;
+    }
+    const hostChangedTo = this.tryTransferOverdueHost(state, now);
+    const joined = this.joinedMessage(state, player);
+    this.sendTo(ws, joined);
+    this.replayChat(ws, state);
+    this.sendTo(ws, this.lobbyMessage(state));
+    this.sendCurrentView(ws, state, player);
+    this.broadcastExcept(state, ws, this.lobbyMessage(state));
+    this.broadcastExcept(state, ws, {
+      type: 'system',
+      text: `${player.name} volvió a la sala`,
+      at: now,
+    });
+    if (hostChangedTo !== null) {
+      this.broadcastSystem(state, `Ahora es anfitrión ${hostChangedTo}`, now);
+      this.broadcastLobby(state);
+    }
+    await this.scheduleNextAlarm(now);
+    await this.save();
+  }
+
+  private markConnected(
+    ws: WebSocket,
+    state: StoredRoomState,
+    player: StoredPlayer,
+  ): void {
+    this.setAttachment(ws, player.id);
+    for (const other of this.ctx.getWebSockets()) {
+      if (other === ws) continue;
+      if (this.attachmentOf(other).playerId !== player.id) continue;
+      try {
+        other.close(4001, 'Reconectado');
+      } catch {
+        // already closed
+      }
+    }
+    player.connected = true;
+    if (state.emptySince !== null) {
+      state.emptySince = null;
+      state.expiryAt = null;
+    }
+  }
+
+  private restoreGame(state: StoredRoomState): Game | null {
+    if (state.game === null) return null;
+    return Game.restore(state.game);
+  }
+
+  private currentGame(state: StoredRoomState): Game | null {
+    return this.restoreGame(state);
+  }
+
+  private currentOrder(state: StoredRoomState, game: Game): string[] {
+    const round = game.current;
+    if (round === null) return [];
+    return round.activeOrder
+      .map((index) => state.players[index]?.id)
+      .filter((id): id is string => id !== undefined);
+  }
+
+  private playerIndex(state: StoredRoomState, playerId: string): number {
+    return state.players.findIndex((player) => player.id === playerId);
+  }
+
+  private sendCurrentView(ws: WebSocket, state: StoredRoomState, player: StoredPlayer): void {
+    const game = this.currentGame(state);
+    if (game === null) return;
+    const round = game.current;
+    if (round === null) return;
+    const index = this.playerIndex(state, player.id);
+    if (index < 0) return;
+    this.sendTo(ws, this.cardMessage(round, index));
+    const order = this.currentOrder(state, game);
+    const base = {
+      type: 'phase' as const,
+      round: round.number,
+      totalRounds: state.settings.rounds,
+    };
+    if (state.phase === 'ready') {
+      this.sendTo(ws, { ...base, phase: 'ready', readyIds: [...state.readyIds], order });
+    } else if (state.phase === 'clue') {
+      this.sendTo(ws, {
+        ...base,
+        phase: 'clue',
+        speakerId: order[state.speakerIndex],
+        order,
+      });
+    } else if (state.phase === 'vote') {
+      this.sendTo(ws, {
+        ...base,
+        phase: 'vote',
+        order,
+        votedIds: Object.keys(state.votes),
+      });
+    } else if (state.phase === 'lastChance') {
+      this.sendTo(ws, {
+        ...base,
+        phase: 'lastChance',
+        order,
+        targetId: state.lastElimination?.playerId,
+      });
+    } else if (state.phase === 'result') {
+      if (round.result !== null) this.sendTo(ws, this.resultMessage(state, game));
+    } else if (state.phase === 'final') {
+      this.sendTo(ws, this.finalMessage(state, game));
+    }
+  }
+
+  private cardMessage(round: NonNullable<Game['current']>, playerIndex: number): CardMessage {
+    const card = round.cardFor(playerIndex);
+    const message: CardMessage = {
+      type: 'card',
+      round: round.number,
+      mode: round.mode,
+      role: card.isImpostor ? 'impostor' : 'citizen',
+      showsImpostorLabel: card.showsImpostorLabel,
+      category: card.categoryName,
+      categoryId: round.category.id,
+    };
+    if (!card.isImpostor) {
+      if (card.text !== null) message.word = card.text;
+    } else if (round.mode === 'incognito') {
+      if (card.text !== null) message.fakeWord = card.text;
+    } else if (card.text !== null) {
+      message.hint = card.text;
+    }
+    return message;
+  }
+
+  private sendCardsToConnected(state: StoredRoomState, game: Game): void {
+    const round = game.current;
+    if (round === null) return;
+    for (const ws of this.ctx.getWebSockets()) {
+      const playerId = this.attachmentOf(ws).playerId;
+      if (playerId === null) continue;
+      const index = this.playerIndex(state, playerId);
+      if (index < 0) continue;
+      this.sendTo(ws, this.cardMessage(round, index));
+    }
+  }
+
+  private resultMessage(state: StoredRoomState, game: Game): ResultMessage {
+    const round = game.current;
+    if (round === null || round.result === null) {
+      throw new Error('No round result to report');
+    }
+    const result = round.result;
+    const eliminated = result.eliminated.map((index) => {
+      const player = state.players[index]!;
+      return {
+        id: player.id,
+        name: player.name,
+        role: round.impostors.has(index) ? ('impostor' as const) : ('citizen' as const),
+      };
+    });
+    const impostorIds = [...round.impostors]
+      .sort((a, b) => a - b)
+      .map((index) => state.players[index]!.id);
+    const gains: Record<string, number> = {};
+    for (const [key, value] of Object.entries(result.gains)) {
+      const player = state.players[Number(key)];
+      if (player) gains[player.id] = value;
+    }
+    const scores: Record<string, number> = {};
+    for (let i = 0; i < state.players.length; i++) {
+      scores[state.players[i]!.id] = game.scores[i] ?? 0;
+    }
+    const accusedIndex = result.accused;
+    const accusedPlayer = state.players[accusedIndex]!;
+    const last = state.lastElimination;
+    return {
+      type: 'result',
+      round: round.number,
+      totalRounds: state.settings.rounds,
+      mode: round.mode,
+      word: round.word.word,
+      category: round.category.name,
+      accusedId: accusedPlayer.id,
+      accusedRole: round.impostors.has(accusedIndex) ? 'impostor' : 'citizen',
+      eliminated,
+      impostorIds,
+      citizensWin: result.citizensWin,
+      escapeGuessed: result.escapeGuessed,
+      tieBreak: last?.tieBreak ?? false,
+      tieBreakCandidates: last?.tieBreakCandidates ?? [],
+      gains,
+      scores,
+      finalRound: round.number >= state.settings.rounds,
+    };
+  }
+
+  private finalMessage(state: StoredRoomState, game: Game): FinalMessage {
+    const rows = state.players.map((player, index) => ({
+      index,
+      id: player.id,
+      name: player.name,
+      score: game.scores[index] ?? 0,
+    }));
+    rows.sort((a, b) => b.score - a.score || a.index - b.index);
+    const standings: FinalStanding[] = rows.map((row, position) => ({
+      id: row.id,
+      name: row.name,
+      score: row.score,
+      place: position + 1,
+    }));
+    return {
+      type: 'final',
+      podium: standings.slice(0, Math.min(3, standings.length)),
+      standings,
+    };
+  }
+
+  private async scheduleNextAlarm(now: number): Promise<void> {
+    const state = this.state;
+    if (state === null) return;
+    const deadlines: number[] = [];
+    if (state.hostDeadline !== null) deadlines.push(state.hostDeadline);
+    if (state.expiryAt !== null) deadlines.push(state.expiryAt);
+    if (deadlines.length === 0) {
+      state.alarmAt = null;
+      await this.ctx.storage.deleteAlarm();
+      return;
+    }
+    const next = Math.min(...deadlines);
+    state.alarmAt = next;
+    await this.ctx.storage.setAlarm(next);
+  }
+
+  private tryTransferOverdueHost(
+    state: StoredRoomState,
+    effectiveNow: number,
+  ): string | null {
+    const host = state.players.find((player) => player.id === state.hostId);
+    if (host?.connected) {
+      state.hostLeftAt = null;
+      state.hostDeadline = null;
+      return null;
+    }
+    if (state.hostLeftAt === null) return null;
+    if (effectiveNow - state.hostLeftAt < HOST_TRANSFER_MS) {
+      if (this.connectedCount(state) > 0) {
+        state.hostDeadline = state.hostLeftAt + HOST_TRANSFER_MS;
+      } else {
+        state.hostDeadline = null;
+      }
+      return null;
+    }
+    if (this.connectedCount(state) === 0) {
+      state.hostDeadline = null;
+      return null;
+    }
+    const oldIndex = state.players.findIndex((player) => player.id === state.hostId);
+    for (let offset = 1; offset <= state.players.length; offset++) {
+      const index =
+        oldIndex < 0
+          ? offset - 1
+          : (oldIndex + offset + state.players.length) % state.players.length;
+      const candidate = state.players[index];
+      if (!candidate) continue;
+      if (candidate.id === state.hostId) continue;
+      if (!candidate.connected) continue;
+      state.hostId = candidate.id;
+      state.hostLeftAt = null;
+      state.hostDeadline = null;
+      return candidate.name;
+    }
+    state.hostDeadline = null;
+    return null;
+  }
+
+  private enterCluePhase(
+    state: StoredRoomState,
+    game: Game,
+    now: number,
+  ): void {
+    state.phase = 'clue';
+    state.speakerIndex = 0;
+    state.votes = {};
+    state.readyIds = [];
+    this.advanceSpeakerOrVote(state, game, now);
+  }
+
+  private advanceSpeakerOrVote(
+    state: StoredRoomState,
+    game: Game,
+    now: number,
+  ): void {
+    const round = game.current;
+    if (round === null) return;
+    const order = this.currentOrder(state, game);
+    while (state.speakerIndex < order.length) {
+      const id = order[state.speakerIndex]!;
+      const player = state.players.find((candidate) => candidate.id === id);
+      if (player?.connected) break;
+      state.speakerIndex += 1;
+    }
+    if (state.speakerIndex >= order.length) {
+      this.enterVotePhase(state, game, now);
+      return;
+    }
+    const speakerId = order[state.speakerIndex]!;
+    this.broadcast(state, {
+      type: 'phase',
+      phase: 'clue',
+      round: round.number,
+      totalRounds: state.settings.rounds,
+      speakerId,
+      order,
+    });
+  }
+
+  private enterVotePhase(
+    state: StoredRoomState,
+    game: Game,
+    now: number,
+  ): void {
+    const round = game.current;
+    if (round === null) return;
+    state.phase = 'vote';
+    state.votes = {};
+    this.broadcast(state, {
+      type: 'phase',
+      phase: 'vote',
+      round: round.number,
+      totalRounds: state.settings.rounds,
+      order: this.currentOrder(state, game),
+      votedIds: [],
+    });
+    void now;
+  }
+
+  private validateSettingsInput(
+    raw: Record<string, unknown>,
+    playerCount: number,
+  ): { settings?: RoomSettings; error?: string } {
+    const mode = raw.mode;
+    if (typeof mode !== 'string' || !SUPPORTED_MODES.includes(mode as GameMode)) {
+      return { error: 'El modo no es válido' };
+    }
+    const categoriesRaw = raw.categories;
+    if (!Array.isArray(categoriesRaw) || categoriesRaw.length === 0) {
+      return { error: 'Elegí al menos una categoría' };
+    }
+    const categories: string[] = [];
+    for (const entry of categoriesRaw) {
+      if (typeof entry !== 'string' || !KNOWN_CATEGORIES.has(entry)) {
+        return { error: 'Hay una categoría que no existe' };
+      }
+      if (!categories.includes(entry)) categories.push(entry);
+    }
+    const impostors = raw.impostors;
+    const maxImpostors = maxImpostorsFor(playerCount);
+    if (
+      typeof impostors !== 'number' ||
+      !Number.isInteger(impostors) ||
+      impostors < 1 ||
+      impostors > maxImpostors
+    ) {
+      return { error: `Los impostores deben ser entre 1 y ${maxImpostors}` };
+    }
+    if (typeof raw.hint !== 'boolean') {
+      return { error: 'La pista debe estar activada o desactivada' };
+    }
+    const rounds = raw.rounds;
+    if (
+      typeof rounds !== 'number' ||
+      !Number.isInteger(rounds) ||
+      rounds < 1 ||
+      rounds > MAX_ROUNDS
+    ) {
+      return { error: `Las rondas deben ser entre 1 y ${MAX_ROUNDS}` };
+    }
+    return {
+      settings: {
+        mode: mode as GameMode,
+        categories,
+        impostors,
+        hint: raw.hint,
+        rounds,
+      },
+    };
+  }
+
+  private async handleSettings(
+    ws: WebSocket,
+    state: StoredRoomState,
+    player: StoredPlayer,
+    raw: Record<string, unknown>,
+  ): Promise<void> {
+    if (state.started || state.phase !== 'lobby') {
+      this.sendTo(ws, protocolError('started', 'La partida ya empezó'));
+      return;
+    }
+    if (state.hostId !== player.id) {
+      this.sendTo(ws, protocolError('not_host', 'Solo el anfitrión puede cambiar los ajustes'));
+      return;
+    }
+    const parsed = this.validateSettingsInput(raw, state.players.length);
+    if (parsed.settings === undefined) {
+      this.sendTo(ws, protocolError('invalid_settings', parsed.error ?? 'Los ajustes no son válidos'));
+      return;
+    }
+    state.settings = parsed.settings;
+    await this.save();
+    this.broadcastLobby(state);
+  }
+
+  private async handleStart(
+    ws: WebSocket,
+    state: StoredRoomState,
+    player: StoredPlayer,
+    now: number,
+  ): Promise<void> {
+    if (state.started) {
+      this.sendTo(ws, protocolError('started', 'La partida ya empezó'));
+      return;
+    }
+    if (state.hostId !== player.id) {
+      this.sendTo(ws, protocolError('not_host', 'Solo el anfitrión puede empezar la partida'));
+      return;
+    }
+    if (state.players.length < MIN_PLAYERS) {
+      this.sendTo(
+        ws,
+        protocolError('not_enough_players', 'Se necesitan al menos 3 jugadores para empezar'),
+      );
+      return;
+    }
+    let game: Game;
+    try {
+      const settings = new GameSettings({
+        players: state.players.map((entry) => entry.name),
+        categoryIds: state.settings.categories,
+        mode: state.settings.mode as EngineGameMode,
+        impostorCount: state.settings.impostors,
+        hintsOn: state.settings.hint,
+        rounds: state.settings.rounds,
+      });
+      game = new Game(settings);
+      game.startRound();
+    } catch {
+      this.sendTo(ws, protocolError('invalid_settings', 'Los ajustes no son válidos'));
+      return;
+    }
+    state.started = true;
+    state.phase = 'ready';
+    state.readyIds = [];
+    state.speakerIndex = 0;
+    state.votes = {};
+    state.lastElimination = null;
+    state.game = game.snapshot();
+    await this.save();
+    this.broadcastLobby(state);
+    this.sendCardsToConnected(state, game);
+    const round = game.current!;
+    this.broadcast(state, {
+      type: 'phase',
+      phase: 'ready',
+      round: round.number,
+      totalRounds: state.settings.rounds,
+      readyIds: [],
+      order: this.currentOrder(state, game),
+    });
+    void now;
+  }
+
+  private async handleReady(
+    ws: WebSocket,
+    state: StoredRoomState,
+    player: StoredPlayer,
+    now: number,
+  ): Promise<void> {
+    const game = this.currentGame(state);
+    const round = game?.current ?? null;
+    if (game === null || round === null || !state.started || state.phase !== 'ready') {
+      this.sendTo(ws, protocolError('wrong_phase', 'No es momento de confirmar la carta'));
+      return;
+    }
+    if (!this.currentOrder(state, game).includes(player.id)) {
+      this.sendTo(ws, protocolError('wrong_phase', 'No estás en juego en esta ronda'));
+      return;
+    }
+    if (state.readyIds.includes(player.id)) {
+      this.sendTo(ws, protocolError('invalid_message', 'Ya confirmaste tu carta'));
+      return;
+    }
+    state.readyIds.push(player.id);
+    const readyIds = [...state.readyIds];
+    this.broadcast(state, {
+      type: 'ready',
+      round: round.number,
+      playerId: player.id,
+      readyIds,
+      total: state.players.length,
+    });
+    const activeIds = this.currentOrder(state, game);
+    if (activeIds.every((id) => readyIds.includes(id))) {
+      this.enterCluePhase(state, game, now);
+    }
+    await this.save();
+  }
+
+  private async handleClue(
+    ws: WebSocket,
+    state: StoredRoomState,
+    player: StoredPlayer,
+    raw: Record<string, unknown>,
+    now: number,
+  ): Promise<void> {
+    const game = this.currentGame(state);
+    const round = game?.current ?? null;
+    if (game === null || round === null || state.phase !== 'clue') {
+      this.sendTo(ws, protocolError('wrong_phase', 'No es momento de dar pistas'));
+      return;
+    }
+    const textRaw = raw.text;
+    if (typeof textRaw !== 'string') {
+      this.sendTo(ws, protocolError('invalid_clue', 'La pista debe tener entre 1 y 24 caracteres'));
+      return;
+    }
+    const text = textRaw.trim();
+    if (text.length < 1 || text.length > MAX_CLUE_LENGTH) {
+      this.sendTo(ws, protocolError('invalid_clue', 'La pista debe tener entre 1 y 24 caracteres'));
+      return;
+    }
+    const order = this.currentOrder(state, game);
+    const speakerId = order[state.speakerIndex];
+    if (speakerId !== player.id) {
+      this.sendTo(ws, protocolError('not_your_turn', 'No es tu turno de dar la pista'));
+      return;
+    }
+    this.broadcast(state, {
+      type: 'clue',
+      round: round.number,
+      playerId: player.id,
+      name: player.name,
+      text,
+    });
+    state.speakerIndex += 1;
+    this.advanceSpeakerOrVote(state, game, now);
+    await this.save();
+  }
+
+  private async handleSkip(
+    ws: WebSocket,
+    state: StoredRoomState,
+    player: StoredPlayer,
+    now: number,
+  ): Promise<void> {
+    const game = this.currentGame(state);
+    const round = game?.current ?? null;
+    if (game === null || round === null || state.phase !== 'clue') {
+      this.sendTo(ws, protocolError('wrong_phase', 'No es momento de saltar turnos'));
+      return;
+    }
+    const order = this.currentOrder(state, game);
+    const speakerId = order[state.speakerIndex];
+    if (speakerId !== player.id && state.hostId !== player.id) {
+      this.sendTo(
+        ws,
+        protocolError('not_your_turn', 'Solo quien habla o el anfitrión puede saltar este turno'),
+      );
+      return;
+    }
+    state.speakerIndex += 1;
+    this.advanceSpeakerOrVote(state, game, now);
+    await this.save();
+  }
+
+  private async handleVote(
+    ws: WebSocket,
+    state: StoredRoomState,
+    player: StoredPlayer,
+    raw: Record<string, unknown>,
+    now: number,
+  ): Promise<void> {
+    const game = this.currentGame(state);
+    const round = game?.current ?? null;
+    if (game === null || round === null || state.phase !== 'vote') {
+      this.sendTo(ws, protocolError('wrong_phase', 'No es momento de votar'));
+      return;
+    }
+    const activeIds = this.currentOrder(state, game);
+    if (!activeIds.includes(player.id)) {
+      this.sendTo(ws, protocolError('not_your_turn', 'No estás en juego en esta ronda'));
+      return;
+    }
+    const target = raw.target;
+    if (typeof target !== 'string') {
+      this.sendTo(ws, protocolError('invalid_target', 'Elegí a quién votar'));
+      return;
+    }
+    if (target === player.id) {
+      this.sendTo(ws, protocolError('self_vote', 'No te podés votar a vos mismo'));
+      return;
+    }
+    if (!activeIds.includes(target)) {
+      this.sendTo(ws, protocolError('invalid_target', 'Ese jugador no está en juego'));
+      return;
+    }
+    state.votes[player.id] = target;
+    const votedIds = Object.keys(state.votes);
+    this.broadcast(state, {
+      type: 'vote',
+      round: round.number,
+      voterId: player.id,
+      votedIds,
+      total: activeIds.length,
+    });
+    if (activeIds.every((id) => votedIds.includes(id))) {
+      await this.resolveVote(state, game, now);
+      return;
+    }
+    await this.save();
+  }
+
+  private async handleCloseVote(
+    ws: WebSocket,
+    state: StoredRoomState,
+    player: StoredPlayer,
+    now: number,
+  ): Promise<void> {
+    const game = this.currentGame(state);
+    const round = game?.current ?? null;
+    if (game === null || round === null || state.phase !== 'vote') {
+      this.sendTo(ws, protocolError('wrong_phase', 'No es momento de cerrar la votación'));
+      return;
+    }
+    if (state.hostId !== player.id) {
+      this.sendTo(ws, protocolError('not_host', 'Solo el anfitrión puede cerrar la votación'));
+      return;
+    }
+    if (Object.keys(state.votes).length === 0) {
+      this.sendTo(ws, protocolError('no_votes', 'Todavía no hay votos para cerrar'));
+      return;
+    }
+    await this.resolveVote(state, game, now);
+  }
+
+  private async resolveVote(
+    state: StoredRoomState,
+    game: Game,
+    now: number,
+  ): Promise<void> {
+    const round = game.current;
+    if (round === null || state.phase !== 'vote') return;
+    const activeIds = this.currentOrder(state, game);
+    const tally = new Map<string, number>();
+    for (const [voterId, targetId] of Object.entries(state.votes)) {
+      if (!activeIds.includes(voterId)) continue;
+      if (!activeIds.includes(targetId)) continue;
+      tally.set(targetId, (tally.get(targetId) ?? 0) + 1);
+    }
+    if (tally.size === 0) return;
+    let maxVotes = 0;
+    for (const votes of tally.values()) maxVotes = Math.max(maxVotes, votes);
+    const candidates = activeIds.filter((id) => tally.get(id) === maxVotes);
+    const tieBreak = candidates.length > 1;
+    const chosen = tieBreak
+      ? candidates[randomInt(candidates.length)]!
+      : candidates[0]!;
+    const chosenIndex = this.playerIndex(state, chosen);
+    const chosenPlayer = state.players[chosenIndex]!;
+    const outcome = game.eliminate(chosenIndex);
+    const role: Role = round.impostors.has(chosenIndex) ? 'impostor' : 'citizen';
+    const candidatesList = tieBreak ? candidates : [];
+    state.lastElimination = {
+      playerId: chosen,
+      role,
+      tieBreak,
+      tieBreakCandidates: candidatesList,
+    };
+    const eliminated: EliminatedMessage = {
+      type: 'eliminated',
+      round: round.number,
+      playerId: chosen,
+      name: chosenPlayer.name,
+      role,
+      tieBreak,
+      tieBreakCandidates: candidatesList,
+    };
+    this.broadcast(state, eliminated);
+    state.votes = {};
+    state.game = game.snapshot();
+    if (outcome === 'impostorCaught') {
+      state.phase = 'lastChance';
+      this.broadcast(state, {
+        type: 'phase',
+        phase: 'lastChance',
+        round: round.number,
+        totalRounds: state.settings.rounds,
+        targetId: chosen,
+        order: this.currentOrder(state, game),
+      });
+    } else if (outcome === 'impostorsWin') {
+      state.phase = 'result';
+      this.broadcast(state, this.resultMessage(state, game));
+    } else {
+      this.enterCluePhase(state, game, now);
+    }
+    await this.save();
+  }
+
+  private async handleGuess(
+    ws: WebSocket,
+    state: StoredRoomState,
+    player: StoredPlayer,
+    raw: Record<string, unknown>,
+    now: number,
+  ): Promise<void> {
+    const game = this.currentGame(state);
+    const round = game?.current ?? null;
+    if (game === null || round === null || state.phase !== 'lastChance' || !round.awaitingEscapeGuess) {
+      this.sendTo(ws, protocolError('wrong_phase', 'No hay una última chance en este momento'));
+      return;
+    }
+    if (state.lastElimination?.playerId !== player.id) {
+      this.sendTo(ws, protocolError('not_your_turn', 'Solo quien fue atrapado puede intentar adivinar'));
+      return;
+    }
+    const wordRaw = raw.word;
+    if (typeof wordRaw !== 'string' || wordRaw.trim().length === 0) {
+      this.sendTo(ws, protocolError('invalid_guess', 'Escribí la palabra que creés que era'));
+      return;
+    }
+    const correct = guessKey(wordRaw) === guessKey(round.word.word);
+    const result = game.finishEscape({ guessed: correct });
+    const guessResult: GuessResultMessage = {
+      type: 'guessResult',
+      round: round.number,
+      playerId: player.id,
+      correct,
+    };
+    this.broadcast(state, guessResult);
+    state.game = game.snapshot();
+    if (result !== null) {
+      state.phase = 'result';
+      this.broadcast(state, this.resultMessage(state, game));
+    } else {
+      this.enterCluePhase(state, game, now);
+    }
+    await this.save();
+  }
+
+  private async handleNextRound(
+    ws: WebSocket,
+    state: StoredRoomState,
+    player: StoredPlayer,
+    now: number,
+  ): Promise<void> {
+    const game = this.currentGame(state);
+    if (!state.started || game === null) {
+      this.sendTo(ws, protocolError('wrong_phase', 'La partida no empezó'));
+      return;
+    }
+    if (state.hostId !== player.id) {
+      this.sendTo(ws, protocolError('not_host', 'Solo el anfitrión puede pasar de ronda'));
+      return;
+    }
+    if (state.phase !== 'result') {
+      this.sendTo(ws, protocolError('wrong_phase', 'La ronda todavía no terminó'));
+      return;
+    }
+    if (game.isOver) {
+      state.phase = 'final';
+      this.broadcast(state, this.finalMessage(state, game));
+      await this.save();
+      return;
+    }
+    const round = game.startRound();
+    state.phase = 'ready';
+    state.readyIds = [];
+    state.speakerIndex = 0;
+    state.votes = {};
+    state.lastElimination = null;
+    state.game = game.snapshot();
+    await this.save();
+    this.sendCardsToConnected(state, game);
+    this.broadcast(state, {
+      type: 'phase',
+      phase: 'ready',
+      round: round.number,
+      totalRounds: state.settings.rounds,
+      readyIds: [],
+      order: this.currentOrder(state, game),
+    });
+    void now;
+  }
+
+  private async handleChat(
+    ws: WebSocket,
+    state: StoredRoomState,
+    player: StoredPlayer,
+    raw: Record<string, unknown>,
+    now: number,
+  ): Promise<void> {
+    const textRaw = raw.text;
+    if (typeof textRaw !== 'string') {
+      this.sendTo(ws, protocolError('invalid_chat', 'El mensaje debe tener entre 1 y 200 caracteres'));
+      return;
+    }
+    const text = textRaw.trim();
+    if (text.length < 1 || text.length > MAX_CHAT_LENGTH) {
+      this.sendTo(ws, protocolError('invalid_chat', 'El mensaje debe tener entre 1 y 200 caracteres'));
+      return;
+    }
+    const previous = state.chatRate[player.id] ?? [];
+    const recent = previous.filter((timestamp) => now - timestamp < CHAT_WINDOW_MS);
+    if (recent.length >= CHAT_LIMIT) {
+      this.sendTo(ws, protocolError('rate_limited', 'Hablás demasiado rápido. Esperá unos segundos.'));
+      return;
+    }
+    recent.push(now);
+    state.chatRate[player.id] = recent;
+    const entry: StoredChat = {
+      playerId: player.id,
+      name: player.name,
+      text,
+      at: now,
+    };
+    state.chat.push(entry);
+    if (state.chat.length > CHAT_HISTORY_LIMIT) {
+      state.chat.splice(0, state.chat.length - CHAT_HISTORY_LIMIT);
+    }
+    const message: ChatBroadcastMessage = {
+      type: 'chat',
+      playerId: entry.playerId,
+      name: entry.name,
+      text: entry.text,
+      at: entry.at,
+    };
+    this.broadcast(state, message);
+    await this.save();
+  }
+
+
+  private async handleLeave(
+    ws: WebSocket,
+    state: StoredRoomState,
+    player: StoredPlayer,
+    now: number,
+  ): Promise<void> {
+    this.socketRate.delete(ws);
+    if (!player.connected) {
+      try {
+        ws.close(1000, 'Hasta luego');
+      } catch {
+        // already closed
+      }
+      return;
+    }
+    player.connected = false;
+    this.broadcastSystem(state, `${player.name} salió de la sala`, now);
+    let newHostName: string | null = null;
+    if (state.hostId === player.id) {
+      state.hostLeftAt = now;
+      newHostName = this.tryTransferOverdueHost(state, now + HOST_TRANSFER_MS);
+      if (newHostName === null) {
+        state.hostDeadline = null;
+      }
+    } else if (this.connectedCount(state) === 0) {
+      state.hostDeadline = null;
+    }
+    if (this.connectedCount(state) === 0) {
+      state.emptySince = now;
+      state.expiryAt = now + ROOM_EXPIRY_MS;
+      state.hostDeadline = null;
+    }
+    const game = this.currentGame(state);
+    if (state.phase === 'clue' && game !== null) {
+      const order = this.currentOrder(state, game);
+      if (order[state.speakerIndex] === player.id) {
+        this.advanceSpeakerOrVote(state, game, now);
+      }
+    }
+    if (newHostName !== null) {
+      this.broadcastSystem(state, `Ahora es anfitrión ${newHostName}`, now);
+    }
+    this.broadcastLobby(state);
+    await this.scheduleNextAlarm(now);
+    await this.save();
+    try {
+      ws.close(1000, 'Hasta luego');
+    } catch {
+      // already closed
+    }
+  }
+
+  private allowSocketMessage(ws: WebSocket, now: number): boolean {
+    const previous = this.socketRate.get(ws) ?? [];
+    const recent = previous.filter((timestamp) => now - timestamp < SOCKET_WINDOW_MS);
+    if (recent.length >= SOCKET_LIMIT) {
+      this.socketRate.set(ws, recent);
+      return false;
+    }
+    recent.push(now);
+    this.socketRate.set(ws, recent);
+    return true;
+  }
+
+  private async handleMessage(
+    ws: WebSocket,
+    message: string | ArrayBuffer,
+  ): Promise<void> {
+    const state = await this.load();
+    if (state === null) {
+      try {
+        ws.close(1011, 'La sala ya no existe');
+      } catch {
+        // already closed
+      }
+      return;
+    }
+    const now = Date.now();
+    let bytes: number;
+    let text: string;
+    if (typeof message === 'string') {
+      bytes = new TextEncoder().encode(message).byteLength;
+      text = message;
+    } else {
+      bytes = message.byteLength;
+      text = new TextDecoder().decode(message);
+    }
+    if (bytes > MAX_MESSAGE_BYTES) {
+      try {
+        ws.close(1009, 'Mensaje demasiado grande');
+      } catch {
+        // already closed
+      }
+      return;
+    }
+    if (!this.allowSocketMessage(ws, now)) {
+      this.sendTo(ws, protocolError('rate_limited', 'Demasiados mensajes seguidos. Esperá un momento.'));
+      return;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      this.sendTo(ws, protocolError('invalid_json', 'El mensaje no es JSON válido'));
+      return;
+    }
+    if (!isRecord(parsed)) {
+      this.sendTo(ws, protocolError('invalid_message', 'El mensaje no es válido'));
+      return;
+    }
+    const type = parsed.type;
+    if (typeof type !== 'string') {
+      this.sendTo(ws, protocolError('invalid_message', 'El mensaje no es válido'));
+      return;
+    }
+    const attachment = this.attachmentOf(ws);
+    const playerId = attachment.playerId;
+    if (playerId === null) {
+      if (type !== 'join') {
+        this.sendTo(ws, protocolError('join_required', 'Primero tenés que unirte a la sala'));
+        return;
+      }
+      await this.handleJoin(ws, parsed, state, now);
+      return;
+    }
+    const player = state.players.find((candidate) => candidate.id === playerId);
+    if (!player) {
+      this.sendTo(ws, protocolError('invalid_message', 'Tu jugador ya no está en la sala'));
+      return;
+    }
+    switch (type) {
+      case 'join':
+        this.sendTo(ws, protocolError('invalid_message', 'Ya estás en la sala'));
+        return;
+      case 'settings':
+        await this.handleSettings(ws, state, player, parsed);
+        return;
+      case 'start':
+        await this.handleStart(ws, state, player, now);
+        return;
+      case 'ready':
+        await this.handleReady(ws, state, player, now);
+        return;
+      case 'clue':
+        await this.handleClue(ws, state, player, parsed, now);
+        return;
+      case 'skip':
+        await this.handleSkip(ws, state, player, now);
+        return;
+      case 'vote':
+        await this.handleVote(ws, state, player, parsed, now);
+        return;
+      case 'closeVote':
+        await this.handleCloseVote(ws, state, player, now);
+        return;
+      case 'guess':
+        await this.handleGuess(ws, state, player, parsed, now);
+        return;
+      case 'nextRound':
+        await this.handleNextRound(ws, state, player, now);
+        return;
+      case 'chat':
+        await this.handleChat(ws, state, player, parsed, now);
+        return;
+      case 'leave':
+        await this.handleLeave(ws, state, player, now);
+        return;
+      default:
+        this.sendTo(ws, protocolError('unknown_message', 'Ese mensaje no existe'));
+    }
+  }
+
+  async webSocketMessage(
+    ws: WebSocket,
+    message: string | ArrayBuffer,
+  ): Promise<void> {
+    await this.handleMessage(ws, message);
+  }
+
+  async webSocketClose(
+    ws: WebSocket,
+    _code: number,
+    _reason: string,
+    _wasClean: boolean,
+  ): Promise<void> {
+    this.socketRate.delete(ws);
+    const state = await this.load();
+    if (state === null) return;
+    const playerId = this.attachmentOf(ws).playerId;
+    if (playerId === null) return;
+    const stillConnected = this.ctx
+      .getWebSockets()
+      .some(
+        (other) =>
+          other !== ws && this.attachmentOf(other).playerId === playerId,
+      );
+    if (stillConnected) return;
+    const player = state.players.find((candidate) => candidate.id === playerId);
+    if (!player || !player.connected) return;
+    const now = Date.now();
+    player.connected = false;
+    this.broadcastSystem(state, `${player.name} salió de la sala`, now);
+    if (state.hostId === player.id) {
+      state.hostLeftAt = now;
+      state.hostDeadline =
+        this.connectedCount(state) > 0 ? now + HOST_TRANSFER_MS : null;
+    } else if (this.connectedCount(state) === 0) {
+      state.hostDeadline = null;
+    }
+    if (this.connectedCount(state) === 0) {
+      state.emptySince = now;
+      state.expiryAt = now + ROOM_EXPIRY_MS;
+      state.hostDeadline = null;
+    }
+    const game = this.currentGame(state);
+    if (state.phase === 'clue' && game !== null) {
+      const order = this.currentOrder(state, game);
+      if (order[state.speakerIndex] === playerId) {
+        this.advanceSpeakerOrVote(state, game, now);
+      }
+    }
+    this.broadcastLobby(state);
+    await this.scheduleNextAlarm(now);
+    await this.save();
+  }
+
+  async webSocketError(ws: WebSocket, _error: unknown): Promise<void> {
+    try {
+      ws.close(1011, 'Error interno');
+    } catch {
+      // already closed
+    }
+  }
+
+  async alarm(): Promise<void> {
+    const state = await this.load();
+    if (state === null) return;
+    const now = Date.now();
+    const dueAt = state.alarmAt ?? now;
+    let hostChanged: string | null = null;
+    if (state.hostDeadline !== null && state.hostDeadline <= dueAt) {
+      hostChanged = this.tryTransferOverdueHost(state, dueAt);
+    }
+    if (state.expiryAt !== null && state.expiryAt <= dueAt) {
+      if (this.connectedCount(state) === 0) {
+        await this.deleteRoom();
+        return;
+      }
+      state.emptySince = null;
+      state.expiryAt = null;
+    }
+    if (hostChanged !== null) {
+      this.broadcastSystem(state, `Ahora es anfitrión ${hostChanged}`, now);
+      this.broadcastLobby(state);
+    }
+    await this.scheduleNextAlarm(now);
+    await this.save();
+  }
+
+  private async deleteRoom(): Promise<void> {
+    this.state = null;
+    this.loaded = true;
+    try {
+      this.ctx.storage.sql.exec('DROP TABLE IF EXISTS room_state');
+    } catch {
+      // already gone
+    }
+    this.schemaReady = false;
+    await this.ctx.storage.deleteAlarm();
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        ws.close(1000, 'La sala expiró');
+      } catch {
+        // already closed
+      }
+    }
+  }
+}
+
+function wsSetEmptyAttachment(ws: WebSocket): void {
+  ws.serializeAttachment({ playerId: null } satisfies SocketAttachment);
+}

@@ -1,0 +1,25 @@
+name = "impostor-online"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+# PWA static assets are served by this same Worker later. The binding and
+# empty directory are ready now; no assets are published yet.
+[assets]
+binding = "ASSETS"
+directory = "./public"
+
+# Room-creation rate limit (POST /api/rooms, 10 per IP per hour).
+# Placeholder namespace id: create a real KV namespace and replace this id
+# before deploying.
+[[kv_namespaces]]
+binding = "ROOMS_KV"
+id = "c1491c16b58e444383a94e0be6ae9a55"
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

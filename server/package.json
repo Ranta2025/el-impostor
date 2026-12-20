@@ -1,0 +1,25 @@
+{
+  "name": "impostor-online-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "generate:catalog": "tsx scripts/generate-catalog.ts",
+    "dev": "wrangler dev",
+    "smoke": "tsx scripts/smoke.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "0.23.0",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12",
+    "wrangler": "4.176.0"
+  },
+  "overrides": {
+    "vite": "7.3.8"
+  }
+}
