@@ -325,6 +325,14 @@ export interface RoomInfoResponse {
   started: boolean;
 }
 
+export interface CategoryInfo {
+  id: string;
+  name: string;
+  wordCount: number;
+}
+
+export type CategoriesResponse = CategoryInfo[];
+
 export interface HttpErrorBody {
   error: {
     code: string;

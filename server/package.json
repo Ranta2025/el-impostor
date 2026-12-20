@@ -9,7 +9,9 @@
     "typecheck": "tsc --noEmit",
     "generate:catalog": "tsx scripts/generate-catalog.ts",
     "dev": "wrangler dev",
-    "smoke": "tsx scripts/smoke.ts"
+    "smoke": "tsx scripts/smoke.ts",
+    "pretest": "tsx test/fixture-assets.ts",
+    "posttest": "tsx test/cleanup-assets-fixture.ts"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "0.23.0",

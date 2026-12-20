@@ -3,8 +3,10 @@ import { Room } from './room';
 import {
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
+  type CategoriesResponse,
   type CreateRoomResponse,
 } from '../../shared/protocol';
+import { CATALOG } from './catalog';
 
 export { Room };
 
@@ -114,6 +116,24 @@ export default {
         return errorResponse(503, 'room_unavailable', 'No se pudo crear la sala');
       }
       return errorResponse(503, 'room_unavailable', 'No se pudo crear la sala');
+    }
+
+    if (path === '/api/categories') {
+      if (request.method !== 'GET') {
+        return errorResponse(405, 'method_not_allowed', 'Usá GET para consultar las categorías');
+      }
+      const categories: CategoriesResponse = CATALOG.map((category) => ({
+        id: category.id,
+        name: category.name,
+        wordCount: category.words.length,
+      }));
+      return new Response(JSON.stringify(categories), {
+        status: 200,
+        headers: {
+          'content-type': 'application/json; charset=utf-8',
+          'cache-control': 'public, max-age=3600',
+        },
+      });
     }
 
     const infoMatch = /^\/api\/rooms\/([^/]+)$/.exec(path);

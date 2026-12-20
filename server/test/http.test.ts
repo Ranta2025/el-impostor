@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SELF } from 'cloudflare:test';
+import { CATALOG } from '../src/catalog';
 import {
   CODE_PATTERN,
   createRoom,
@@ -112,6 +113,35 @@ describe('HTTP API (S9)', () => {
       players: 3,
       started: true,
     });
+  });
+
+
+  it('GET /api/categories returns the public catalog with word counts, cacheable 1 h', async () => {
+    const response = await SELF.fetch('https://impostor.test/api/categories');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('application/json');
+    expect(response.headers.get('cache-control')).toBe('public, max-age=3600');
+    const body = (await response.json()) as Array<{ id: string; name: string; wordCount: number }>;
+    expect(body).toEqual(
+      CATALOG.map((category) => ({
+        id: category.id,
+        name: category.name,
+        wordCount: category.words.length,
+      })),
+    );
+    expect(body.length).toBeGreaterThanOrEqual(16);
+    for (const entry of body) {
+      expect(Object.keys(entry).sort()).toEqual(['id', 'name', 'wordCount']);
+      expect(entry.id.length).toBeGreaterThan(0);
+      expect(entry.name.length).toBeGreaterThan(0);
+      expect(entry.wordCount).toBeGreaterThanOrEqual(20);
+    }
+  });
+
+  it('GET /api/categories rejects other methods', async () => {
+    const response = await SELF.fetch('https://impostor.test/api/categories', { method: 'POST' });
+    expect(response.status).toBe(405);
+    expect(((await response.json()) as ErrorBody).error.code).toBe('method_not_allowed');
   });
 
   it('GET and WebSocket upgrade return 404 for unknown or malformed codes', async () => {
