@@ -12,6 +12,7 @@ import type {
   PhaseMessage,
   ReadyStateMessage,
   ResultMessage,
+  RoomClosedMessage,
   SystemMessage,
   VoteBroadcastMessage,
 } from '../../shared/protocol';
@@ -373,6 +374,23 @@ describe('roomState reducer and selectors (S11)', () => {
     expect(selectRoomView(state).chat.unread).toBe(1);
   });
 
+  it('clears the room and keeps the notice on roomClosed', () => {
+    const roomClosed: RoomClosedMessage = {
+      type: 'roomClosed',
+      reason: 'host_left',
+      message: 'El anfitrión cerró la sala.',
+    };
+    const state = roomReducer(enterRoom(), roomClosed);
+    const view = selectRoomView(state);
+    expect(view.connection).toBe('closed');
+    expect(view.code).toBeNull();
+    expect(view.playerId).toBeNull();
+    expect(view.me).toBeNull();
+    expect(view.players).toEqual([]);
+    expect(view.phase.phase).toBe('lobby');
+    expect(view.roomClosed).toEqual(roomClosed);
+  });
+
   it('maps errors to Spanish messages and lets the client clear them', () => {
     const serverError: ErrorMessage = { type: 'error', code: 'name_taken', message: '' };
     let state = roomReducer(enterRoom(), serverError);
@@ -534,6 +552,7 @@ describe('roomState reducer and selectors (S11)', () => {
       { type: 'final', podium: [], standings: [] },
       { type: 'chat', playerId: 'p2', name: 'Beto', text: 'hola', at: 1 },
       { type: 'system', text: 'algo', at: 2 },
+      { type: 'roomClosed', reason: 'host_left', message: 'El anfitrión cerró la sala.' },
       { type: 'error', code: 'not_found', message: '' },
     ];
     const afterAll = applyAll(createInitialState(), allTypes);

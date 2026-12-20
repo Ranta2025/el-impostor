@@ -2,12 +2,12 @@ import {
   CHAT_HISTORY_LIMIT,
   CHAT_LIMIT,
   CHAT_WINDOW_MS,
-  HOST_TRANSFER_MS,
   MAX_CHAT_LENGTH,
   MAX_CLUE_LENGTH,
   MAX_MESSAGE_BYTES,
   MAX_PLAYERS,
   MIN_PLAYERS,
+  RECONNECT_GRACE_MS,
   ROOM_EXPIRY_MS,
   SOCKET_LIMIT,
   SOCKET_WINDOW_MS,
@@ -26,6 +26,7 @@ import {
   type PublicPlayer,
   type ResultMessage,
   type Role,
+  type RoomClosedMessage,
   type RoomPhase,
   type RoomSettings,
   type ServerMessage,
@@ -59,6 +60,8 @@ interface StoredPlayer {
   name: string;
   token: string;
   connected: boolean;
+  left: boolean;
+  disconnectDeadline: number | null;
 }
 
 interface StoredChat {
@@ -80,9 +83,8 @@ interface StoredRoomState {
   code: string;
   createdAt: number;
   players: StoredPlayer[];
+  nextPlayerId: number;
   hostId: string | null;
-  hostLeftAt: number | null;
-  hostDeadline: number | null;
   started: boolean;
   settings: RoomSettings;
   phase: RoomPhase;
@@ -228,6 +230,24 @@ export class Room implements DurableObject {
       return null;
     }
     this.state = JSON.parse(rows[0]!.json) as StoredRoomState;
+    const loaded = this.state;
+    for (const player of loaded.players) {
+      if (typeof player.left !== 'boolean') player.left = false;
+      if (player.disconnectDeadline === undefined) {
+        player.disconnectDeadline = null;
+      }
+    }
+    if (!Number.isInteger(loaded.nextPlayerId) || loaded.nextPlayerId < 1) {
+      let max = 0;
+      for (const player of loaded.players) {
+        const match = /^p(\d+)$/.exec(player.id);
+        if (match) max = Math.max(max, Number(match[1]));
+      }
+      loaded.nextPlayerId = Math.max(max + 1, loaded.players.length + 1);
+    }
+    const legacy = loaded as unknown as Record<string, unknown>;
+    delete legacy.hostLeftAt;
+    delete legacy.hostDeadline;
     this.loaded = true;
     return this.state;
   }
@@ -248,9 +268,8 @@ export class Room implements DurableObject {
       code,
       createdAt: now,
       players: [],
+      nextPlayerId: 1,
       hostId: null,
-      hostLeftAt: null,
-      hostDeadline: null,
       started: false,
       settings: { ...DEFAULT_SETTINGS, categories: [...DEFAULT_SETTINGS.categories] },
       phase: 'lobby',
@@ -309,7 +328,7 @@ export class Room implements DurableObject {
     for (const ws of this.ctx.getWebSockets()) {
       const playerId = this.attachmentOf(ws).playerId;
       if (playerId === null) continue;
-      if (!state.players.some((player) => player.id === playerId)) continue;
+      if (!this.isActivePlayer(state, playerId)) continue;
       this.sendTo(ws, message);
     }
   }
@@ -323,7 +342,7 @@ export class Room implements DurableObject {
       if (ws === excluded) continue;
       const playerId = this.attachmentOf(ws).playerId;
       if (playerId === null) continue;
-      if (!state.players.some((player) => player.id === playerId)) continue;
+      if (!this.isActivePlayer(state, playerId)) continue;
       this.sendTo(ws, message);
     }
   }
@@ -338,7 +357,7 @@ export class Room implements DurableObject {
   }
 
   private lobbyMessage(state: StoredRoomState): LobbyMessage {
-    const players: PublicPlayer[] = state.players.map((player) => ({
+    const players: PublicPlayer[] = this.activePlayers(state).map((player) => ({
       id: player.id,
       name: player.name,
       connected: player.connected,
@@ -381,7 +400,19 @@ export class Room implements DurableObject {
   }
 
   private connectedCount(state: StoredRoomState): number {
-    return state.players.filter((player) => player.connected).length;
+    return this.activePlayers(state).filter((player) => player.connected).length;
+  }
+
+  private activePlayers(state: StoredRoomState): StoredPlayer[] {
+    return state.players.filter((player) => !player.left);
+  }
+
+  private activeCount(state: StoredRoomState): number {
+    return this.activePlayers(state).length;
+  }
+
+  private isActivePlayer(state: StoredRoomState, playerId: string): boolean {
+    return state.players.some((player) => player.id === playerId && !player.left);
   }
 
   private nameKey(name: string): string {
@@ -408,7 +439,28 @@ export class Room implements DurableObject {
       }
       token = raw.token;
     }
-    let player = token === null ? undefined : state.players.find((candidate) => candidate.token === token);
+    const matched = token === null ? undefined : state.players.find((candidate) => candidate.token === token);
+    if (matched?.left) {
+      this.sendTo(ws, protocolError('invalid_token', 'El token de reconexión no es válido'));
+      return;
+    }
+    if (
+      matched !== undefined &&
+      matched.disconnectDeadline !== null &&
+      matched.disconnectDeadline <= now
+    ) {
+      if (state.hostId === matched.id) {
+        this.sendTo(ws, protocolError('not_found', 'No existe esa sala'));
+        await this.closeRoomForHost(state, ws);
+        return;
+      }
+      await this.departPlayer(state, matched, now);
+      await this.scheduleNextAlarm(now);
+      await this.save();
+      this.sendTo(ws, protocolError('invalid_token', 'El token de reconexión no es válido'));
+      return;
+    }
+    let player = matched;
 
     if (player === undefined) {
       if (state.started) {
@@ -424,25 +476,28 @@ export class Room implements DurableObject {
         return;
       }
       const key = this.nameKey(name);
-      if (state.players.some((candidate) => this.nameKey(candidate.name) === key)) {
+      if (
+        this.activePlayers(state).some((candidate) => this.nameKey(candidate.name) === key)
+      ) {
         this.sendTo(ws, protocolError('name_taken', 'Ya hay alguien con ese nombre en la sala'));
         return;
       }
-      if (state.players.length >= MAX_PLAYERS) {
+      if (this.activeCount(state) >= MAX_PLAYERS) {
         this.sendTo(ws, protocolError('full', 'La sala está llena (máximo 20 jugadores)'));
         return;
       }
       player = {
-        id: `p${state.players.length + 1}`,
+        id: `p${state.nextPlayerId}`,
         name,
         token: randomToken(),
         connected: true,
+        left: false,
+        disconnectDeadline: null,
       };
+      state.nextPlayerId += 1;
       state.players.push(player);
       if (state.hostId === null) state.hostId = player.id;
       this.markConnected(ws, state, player);
-      let hostChangedTo: string | null = null;
-      if (player.id !== state.hostId) hostChangedTo = this.tryTransferOverdueHost(state, now);
       const joined = this.joinedMessage(state, player);
       this.sendTo(ws, joined);
       this.replayChat(ws, state);
@@ -453,10 +508,6 @@ export class Room implements DurableObject {
         text: `${player.name} entró a la sala`,
         at: now,
       });
-      if (hostChangedTo !== null) {
-        this.broadcastSystem(state, `Ahora es anfitrión ${hostChangedTo}`, now);
-        this.broadcastLobby(state);
-      }
       await this.scheduleNextAlarm(now);
       await this.save();
       return;
@@ -464,11 +515,6 @@ export class Room implements DurableObject {
 
     // Reconnect with the stored token: restore the same player and private view.
     this.markConnected(ws, state, player);
-    if (state.hostId === player.id) {
-      state.hostLeftAt = null;
-      state.hostDeadline = null;
-    }
-    const hostChangedTo = this.tryTransferOverdueHost(state, now);
     const joined = this.joinedMessage(state, player);
     this.sendTo(ws, joined);
     this.replayChat(ws, state);
@@ -480,10 +526,6 @@ export class Room implements DurableObject {
       text: `${player.name} volvió a la sala`,
       at: now,
     });
-    if (hostChangedTo !== null) {
-      this.broadcastSystem(state, `Ahora es anfitrión ${hostChangedTo}`, now);
-      this.broadcastLobby(state);
-    }
     await this.scheduleNextAlarm(now);
     await this.save();
   }
@@ -504,6 +546,7 @@ export class Room implements DurableObject {
       }
     }
     player.connected = true;
+    player.disconnectDeadline = null;
     if (state.emptySince !== null) {
       state.emptySince = null;
       state.expiryAt = null;
@@ -624,19 +667,30 @@ export class Room implements DurableObject {
     });
     const impostorIds = [...round.impostors]
       .sort((a, b) => a - b)
-      .map((index) => state.players[index]!.id);
+      .map((index) => state.players[index]!)
+      .filter((player) => !player.left)
+      .map((player) => player.id);
     const gains: Record<string, number> = {};
     for (const [key, value] of Object.entries(result.gains)) {
       const player = state.players[Number(key)];
-      if (player) gains[player.id] = value;
+      if (player && !player.left) gains[player.id] = value;
     }
     const scores: Record<string, number> = {};
     for (let i = 0; i < state.players.length; i++) {
+      if (state.players[i]!.left) continue;
       scores[state.players[i]!.id] = game.scores[i] ?? 0;
     }
-    const accusedIndex = result.accused;
-    const accusedPlayer = state.players[accusedIndex]!;
+    const accusedIndex =
+      result.eliminated.length > 0
+        ? result.accused
+        : state.lastElimination === null
+          ? -1
+          : this.playerIndex(state, state.lastElimination.playerId);
+    const accusedPlayer = accusedIndex >= 0 ? state.players[accusedIndex] : undefined;
     const last = state.lastElimination;
+    const tieBreakCandidates = (last?.tieBreakCandidates ?? []).filter((id) =>
+      this.isActivePlayer(state, id),
+    );
     return {
       type: 'result',
       round: round.number,
@@ -644,14 +698,15 @@ export class Room implements DurableObject {
       mode: round.mode,
       word: round.word.word,
       category: round.category.name,
-      accusedId: accusedPlayer.id,
-      accusedRole: round.impostors.has(accusedIndex) ? 'impostor' : 'citizen',
+      accusedId: accusedPlayer?.id ?? '',
+      accusedRole:
+        accusedIndex >= 0 && round.impostors.has(accusedIndex) ? 'impostor' : 'citizen',
       eliminated,
       impostorIds,
       citizensWin: result.citizensWin,
       escapeGuessed: result.escapeGuessed,
       tieBreak: last?.tieBreak ?? false,
-      tieBreakCandidates: last?.tieBreakCandidates ?? [],
+      tieBreakCandidates,
       gains,
       scores,
       finalRound: round.number >= state.settings.rounds,
@@ -659,12 +714,15 @@ export class Room implements DurableObject {
   }
 
   private finalMessage(state: StoredRoomState, game: Game): FinalMessage {
-    const rows = state.players.map((player, index) => ({
-      index,
-      id: player.id,
-      name: player.name,
-      score: game.scores[index] ?? 0,
-    }));
+    const rows = state.players
+      .map((player, index) => ({
+        index,
+        id: player.id,
+        name: player.name,
+        score: game.scores[index] ?? 0,
+        left: player.left,
+      }))
+      .filter((row) => !row.left);
     rows.sort((a, b) => b.score - a.score || a.index - b.index);
     const standings: FinalStanding[] = rows.map((row, position) => ({
       id: row.id,
@@ -683,7 +741,10 @@ export class Room implements DurableObject {
     const state = this.state;
     if (state === null) return;
     const deadlines: number[] = [];
-    if (state.hostDeadline !== null) deadlines.push(state.hostDeadline);
+    for (const player of state.players) {
+      if (player.left) continue;
+      if (player.disconnectDeadline !== null) deadlines.push(player.disconnectDeadline);
+    }
     if (state.expiryAt !== null) deadlines.push(state.expiryAt);
     if (deadlines.length === 0) {
       state.alarmAt = null;
@@ -693,48 +754,6 @@ export class Room implements DurableObject {
     const next = Math.min(...deadlines);
     state.alarmAt = next;
     await this.ctx.storage.setAlarm(next);
-  }
-
-  private tryTransferOverdueHost(
-    state: StoredRoomState,
-    effectiveNow: number,
-  ): string | null {
-    const host = state.players.find((player) => player.id === state.hostId);
-    if (host?.connected) {
-      state.hostLeftAt = null;
-      state.hostDeadline = null;
-      return null;
-    }
-    if (state.hostLeftAt === null) return null;
-    if (effectiveNow - state.hostLeftAt < HOST_TRANSFER_MS) {
-      if (this.connectedCount(state) > 0) {
-        state.hostDeadline = state.hostLeftAt + HOST_TRANSFER_MS;
-      } else {
-        state.hostDeadline = null;
-      }
-      return null;
-    }
-    if (this.connectedCount(state) === 0) {
-      state.hostDeadline = null;
-      return null;
-    }
-    const oldIndex = state.players.findIndex((player) => player.id === state.hostId);
-    for (let offset = 1; offset <= state.players.length; offset++) {
-      const index =
-        oldIndex < 0
-          ? offset - 1
-          : (oldIndex + offset + state.players.length) % state.players.length;
-      const candidate = state.players[index];
-      if (!candidate) continue;
-      if (candidate.id === state.hostId) continue;
-      if (!candidate.connected) continue;
-      state.hostId = candidate.id;
-      state.hostLeftAt = null;
-      state.hostDeadline = null;
-      return candidate.name;
-    }
-    state.hostDeadline = null;
-    return null;
   }
 
   private enterCluePhase(
@@ -864,7 +883,7 @@ export class Room implements DurableObject {
       this.sendTo(ws, protocolError('not_host', 'Solo el anfitrión puede cambiar los ajustes'));
       return;
     }
-    const parsed = this.validateSettingsInput(raw, state.players.length);
+    const parsed = this.validateSettingsInput(raw, this.activeCount(state));
     if (parsed.settings === undefined) {
       this.sendTo(ws, protocolError('invalid_settings', parsed.error ?? 'Los ajustes no son válidos'));
       return;
@@ -888,7 +907,8 @@ export class Room implements DurableObject {
       this.sendTo(ws, protocolError('not_host', 'Solo el anfitrión puede empezar la partida'));
       return;
     }
-    if (state.players.length < MIN_PLAYERS) {
+    const active = this.activePlayers(state);
+    if (active.length < MIN_PLAYERS) {
       this.sendTo(
         ws,
         protocolError('not_enough_players', 'Se necesitan al menos 3 jugadores para empezar'),
@@ -898,7 +918,7 @@ export class Room implements DurableObject {
     let game: Game;
     try {
       const settings = new GameSettings({
-        players: state.players.map((entry) => entry.name),
+        players: active.map((entry) => entry.name),
         categoryIds: state.settings.categories,
         mode: state.settings.mode as EngineGameMode,
         impostorCount: state.settings.impostors,
@@ -960,7 +980,7 @@ export class Room implements DurableObject {
       round: round.number,
       playerId: player.id,
       readyIds,
-      total: state.players.length,
+      total: this.activeCount(state),
     });
     const activeIds = this.currentOrder(state, game);
     if (activeIds.every((id) => readyIds.includes(id))) {
@@ -1236,6 +1256,12 @@ export class Room implements DurableObject {
       await this.save();
       return;
     }
+    if (this.activeCount(state) < 2) {
+      state.phase = 'final';
+      this.broadcast(state, this.finalMessage(state, game));
+      await this.save();
+      return;
+    }
     const round = game.startRound();
     state.phase = 'ready';
     state.readyIds = [];
@@ -1310,7 +1336,7 @@ export class Room implements DurableObject {
     now: number,
   ): Promise<void> {
     this.socketRate.delete(ws);
-    if (!player.connected) {
+    if (player.left) {
       try {
         ws.close(1000, 'Hasta luego');
       } catch {
@@ -1318,34 +1344,11 @@ export class Room implements DurableObject {
       }
       return;
     }
-    player.connected = false;
-    this.broadcastSystem(state, `${player.name} salió de la sala`, now);
-    let newHostName: string | null = null;
     if (state.hostId === player.id) {
-      state.hostLeftAt = now;
-      newHostName = this.tryTransferOverdueHost(state, now + HOST_TRANSFER_MS);
-      if (newHostName === null) {
-        state.hostDeadline = null;
-      }
-    } else if (this.connectedCount(state) === 0) {
-      state.hostDeadline = null;
+      await this.closeRoomForHost(state, ws);
+      return;
     }
-    if (this.connectedCount(state) === 0) {
-      state.emptySince = now;
-      state.expiryAt = now + ROOM_EXPIRY_MS;
-      state.hostDeadline = null;
-    }
-    const game = this.currentGame(state);
-    if (state.phase === 'clue' && game !== null) {
-      const order = this.currentOrder(state, game);
-      if (order[state.speakerIndex] === player.id) {
-        this.advanceSpeakerOrVote(state, game, now);
-      }
-    }
-    if (newHostName !== null) {
-      this.broadcastSystem(state, `Ahora es anfitrión ${newHostName}`, now);
-    }
-    this.broadcastLobby(state);
+    await this.departPlayer(state, player, now);
     await this.scheduleNextAlarm(now);
     await this.save();
     try {
@@ -1353,6 +1356,154 @@ export class Room implements DurableObject {
     } catch {
       // already closed
     }
+  }
+
+  private async closeRoomForHost(
+    state: StoredRoomState,
+    initiator: WebSocket | null,
+  ): Promise<void> {
+    const closed: RoomClosedMessage = {
+      type: 'roomClosed',
+      reason: 'host_left',
+      message: 'El anfitrión cerró la sala.',
+    };
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === initiator) continue;
+      const playerId = this.attachmentOf(ws).playerId;
+      if (playerId === null) continue;
+      if (!this.isActivePlayer(state, playerId)) continue;
+      this.sendTo(ws, closed);
+    }
+    await this.deleteRoom('El anfitrión cerró la sala');
+  }
+
+  private async departPlayer(
+    state: StoredRoomState,
+    player: StoredPlayer,
+    now: number,
+  ): Promise<void> {
+    if (player.left) return;
+    const game = this.currentGame(state);
+    if (game === null && !state.started) {
+      const index = state.players.indexOf(player);
+      if (index >= 0) state.players.splice(index, 1);
+      player.left = true;
+      player.connected = false;
+      player.disconnectDeadline = null;
+      state.readyIds = state.readyIds.filter((id) => id !== player.id);
+      delete state.votes[player.id];
+      this.broadcastSystem(state, `${player.name} salió de la sala`, now);
+      if (this.connectedCount(state) === 0) {
+        state.emptySince = now;
+        state.expiryAt = now + ROOM_EXPIRY_MS;
+      }
+      this.broadcastLobby(state);
+      return;
+    }
+    const index = this.playerIndex(state, player.id);
+    player.left = true;
+    player.connected = false;
+    player.disconnectDeadline = null;
+    state.readyIds = state.readyIds.filter((id) => id !== player.id);
+    delete state.votes[player.id];
+    for (const [voterId, targetId] of Object.entries(state.votes)) {
+      if (voterId === player.id || targetId === player.id) delete state.votes[voterId];
+    }
+    this.broadcastSystem(state, `${player.name} salió de la sala`, now);
+    if (this.connectedCount(state) === 0) {
+      state.emptySince = now;
+      state.expiryAt = now + ROOM_EXPIRY_MS;
+    }
+    if (game === null) {
+      this.broadcastLobby(state);
+      return;
+    }
+    const phaseBefore = state.phase;
+    const roundBefore = game.current;
+    const oldOrder = roundBefore === null ? [] : this.currentOrder(state, game);
+    const wasActiveInRound = oldOrder.includes(player.id);
+    const oldSpeakerId = phaseBefore === 'clue' ? oldOrder[state.speakerIndex] ?? null : null;
+    const targetLeft =
+      phaseBefore === 'lastChance' && state.lastElimination?.playerId === player.id;
+    game.markLeft(index);
+    state.game = game.snapshot();
+    const round = game.current;
+    if (round?.result !== null && round?.result !== undefined) {
+      if (round.result.eliminated.length === 0) {
+        state.lastElimination = {
+          playerId: player.id,
+          role: round.impostors.has(index) ? 'impostor' : 'citizen',
+          tieBreak: false,
+          tieBreakCandidates: [],
+        };
+      }
+      state.phase = 'result';
+      state.votes = {};
+      this.broadcast(state, this.resultMessage(state, game));
+    } else if (round !== null) {
+      if (phaseBefore === 'clue') {
+        if (wasActiveInRound || oldSpeakerId === player.id) {
+          const newOrder = this.currentOrder(state, game);
+          if (oldSpeakerId !== null && oldSpeakerId !== player.id) {
+            const newPos = newOrder.indexOf(oldSpeakerId);
+            state.speakerIndex = newPos >= 0 ? newPos : 0;
+          } else {
+            state.speakerIndex = Math.min(state.speakerIndex, newOrder.length);
+          }
+          this.advanceSpeakerOrVote(state, game, now);
+        }
+      } else if (phaseBefore === 'vote') {
+        if (wasActiveInRound) {
+          const activeIds = this.currentOrder(state, game);
+          for (const key of Object.keys(state.votes)) {
+            if (!activeIds.includes(key)) delete state.votes[key];
+          }
+          const votedIds = Object.keys(state.votes).filter((id) => activeIds.includes(id));
+          this.broadcast(state, {
+            type: 'phase',
+            phase: 'vote',
+            round: round.number,
+            totalRounds: state.settings.rounds,
+            order: activeIds,
+            votedIds,
+          });
+          if (
+            activeIds.length > 0 &&
+            activeIds.every((id) => state.votes[id] !== undefined)
+          ) {
+            await this.resolveVote(state, game, now);
+          }
+        }
+      } else if (phaseBefore === 'ready') {
+        const activeIds = this.currentOrder(state, game);
+        if (activeIds.length > 0 && activeIds.every((id) => state.readyIds.includes(id))) {
+          this.enterCluePhase(state, game, now);
+        } else {
+          this.broadcast(state, {
+            type: 'phase',
+            phase: 'ready',
+            round: round.number,
+            totalRounds: state.settings.rounds,
+            readyIds: [...state.readyIds],
+            order: activeIds,
+          });
+        }
+      } else if (phaseBefore === 'lastChance') {
+        if (targetLeft) {
+          this.enterCluePhase(state, game, now);
+        } else if (wasActiveInRound) {
+          this.broadcast(state, {
+            type: 'phase',
+            phase: 'lastChance',
+            round: round.number,
+            totalRounds: state.settings.rounds,
+            order: this.currentOrder(state, game),
+            targetId: state.lastElimination?.playerId,
+          });
+        }
+      }
+    }
+    this.broadcastLobby(state);
   }
 
   private allowSocketMessage(ws: WebSocket, now: number): boolean {
@@ -1429,8 +1580,13 @@ export class Room implements DurableObject {
       return;
     }
     const player = state.players.find((candidate) => candidate.id === playerId);
-    if (!player) {
+    if (!player || player.left) {
       this.sendTo(ws, protocolError('invalid_message', 'Tu jugador ya no está en la sala'));
+      try {
+        ws.close(1000, 'Ya no estás en la sala');
+      } catch {
+        // already closed
+      }
       return;
     }
     switch (type) {
@@ -1501,21 +1657,14 @@ export class Room implements DurableObject {
       );
     if (stillConnected) return;
     const player = state.players.find((candidate) => candidate.id === playerId);
-    if (!player || !player.connected) return;
+    if (!player || player.left || !player.connected) return;
     const now = Date.now();
     player.connected = false;
-    this.broadcastSystem(state, `${player.name} salió de la sala`, now);
-    if (state.hostId === player.id) {
-      state.hostLeftAt = now;
-      state.hostDeadline =
-        this.connectedCount(state) > 0 ? now + HOST_TRANSFER_MS : null;
-    } else if (this.connectedCount(state) === 0) {
-      state.hostDeadline = null;
-    }
+    player.disconnectDeadline = now + RECONNECT_GRACE_MS;
+    this.broadcastSystem(state, `${player.name} se desconectó`, now);
     if (this.connectedCount(state) === 0) {
       state.emptySince = now;
       state.expiryAt = now + ROOM_EXPIRY_MS;
-      state.hostDeadline = null;
     }
     const game = this.currentGame(state);
     if (state.phase === 'clue' && game !== null) {
@@ -1542,9 +1691,22 @@ export class Room implements DurableObject {
     if (state === null) return;
     const now = Date.now();
     const dueAt = state.alarmAt ?? now;
-    let hostChanged: string | null = null;
-    if (state.hostDeadline !== null && state.hostDeadline <= dueAt) {
-      hostChanged = this.tryTransferOverdueHost(state, dueAt);
+    const expired = state.players.filter(
+      (player) =>
+        !player.left &&
+        player.disconnectDeadline !== null &&
+        player.disconnectDeadline <= dueAt,
+    );
+    for (const player of expired) {
+      if (state.hostId === player.id) {
+        await this.closeRoomForHost(state, null);
+        return;
+      }
+    }
+    for (const player of expired) {
+      if (player.left) continue;
+      if (state.hostId === player.id) continue;
+      await this.departPlayer(state, player, now);
     }
     if (state.expiryAt !== null && state.expiryAt <= dueAt) {
       if (this.connectedCount(state) === 0) {
@@ -1554,15 +1716,11 @@ export class Room implements DurableObject {
       state.emptySince = null;
       state.expiryAt = null;
     }
-    if (hostChanged !== null) {
-      this.broadcastSystem(state, `Ahora es anfitrión ${hostChanged}`, now);
-      this.broadcastLobby(state);
-    }
     await this.scheduleNextAlarm(now);
     await this.save();
   }
 
-  private async deleteRoom(): Promise<void> {
+  private async deleteRoom(closeReason = 'La sala expiró'): Promise<void> {
     this.state = null;
     this.loaded = true;
     try {
@@ -1574,7 +1732,7 @@ export class Room implements DurableObject {
     await this.ctx.storage.deleteAlarm();
     for (const ws of this.ctx.getWebSockets()) {
       try {
-        ws.close(1000, 'La sala expiró');
+        ws.close(1000, closeReason);
       } catch {
         // already closed
       }

@@ -185,12 +185,73 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Salir de la sala'));
       await tester.pumpAndSettle();
       expect(find.text('¿Salir de la sala?'), findsOneWidget);
+      expect(
+        find.text('Si salís, se cierra la sala para todos.'),
+        findsOneWidget,
+      );
       expect(find.text('Cancelar'), findsOneWidget);
       await tester.tap(find.text('Salir'));
       await tester.pumpAndSettle();
       expect(find.text('Crear sala'), findsOneWidget);
       expect(harness.client.sent.whereType<LeaveMessage>(), isNotEmpty);
       expect(await const OnlineSessionStore().loadSession(), isNull);
+    });
+
+    testWidgets('guests keep the existing leave copy', (tester) async {
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(
+        harness,
+        myId: 'p2',
+        myName: 'Beto',
+        hostId: 'p1',
+        players: const [ana, beto, carla],
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Salir de la sala'));
+      await tester.pumpAndSettle();
+      expect(find.text('¿Salir de la sala?'), findsOneWidget);
+      expect(
+        find.text('Podés volver a entrar con el código de la sala.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Si salís, se cierra la sala para todos.'),
+        findsNothing,
+      );
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(harness.client.sent.whereType<LeaveMessage>(), isEmpty);
+    });
+
+    testWidgets('roomClosed returns home with the notice and clears session', (
+      tester,
+    ) async {
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(harness, players: const [ana, beto, carla]);
+      await tester.pumpAndSettle();
+      expect(find.text('AJUSTES'), findsOneWidget);
+
+      harness.client.emitMessage(
+        const RoomClosedMessage(
+          reason: 'host_left',
+          message: 'El anfitrión cerró la sala.',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('El anfitrión cerró la sala.'), findsOneWidget);
+      expect(find.text('Crear sala'), findsOneWidget);
+      expect(find.text('Volver a la sala ABC234'), findsNothing);
+      expect(await const OnlineSessionStore().loadSession(), isNull);
+    });
+
+    testWidgets('shows the web address importor.vercel.app (S43)', (
+      tester,
+    ) async {
+      await pumpOnlineApp(tester);
+      expect(find.text('DESDE LA WEB'), findsOneWidget);
+      expect(find.text('importor.vercel.app'), findsOneWidget);
+      expect(find.text('Copiar'), findsOneWidget);
+      expect(defaultOnlineBaseUrl, 'https://importor.vercel.app');
     });
   });
 }

@@ -106,6 +106,7 @@ describe('App screens and session flows (S12)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Salir de la sala' }));
     const dialog = screen.getByRole('dialog', { name: '¿Salir de la sala?' });
+    expect(within(dialog).getByText('Si salís, se cierra la sala para todos.')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(loadSession()).not.toBeNull();
@@ -114,9 +115,126 @@ describe('App screens and session flows (S12)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Salir de la sala' }));
     const confirmDialog = screen.getByRole('dialog', { name: '¿Salir de la sala?' });
     fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Salir' }));
+    expect(socket.sentJson()).toContainEqual({ type: 'leave' });
     expect(loadSession()).toBeNull();
     expect(socket.closed?.code).toBe(1000);
     expect((screen.getByLabelText('Tu nombre') as HTMLInputElement).value).toBe('Ana');
+  });
+
+  it('keeps the existing guest leave copy and sends leave', async () => {
+    vi.stubGlobal('fetch', roomFetch());
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('Tu nombre'), { target: { value: 'Beto' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear sala' }));
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    const socket = sockets[0]!;
+    act(() => {
+      socket.open();
+      socket.message({
+        type: 'joined',
+        code: 'ABC234',
+        playerId: 'p2',
+        token: 'tok123',
+        you: { id: 'p2', name: 'Beto' },
+        hostId: 'p1',
+        started: false,
+      });
+      socket.message({
+        type: 'lobby',
+        code: 'ABC234',
+        hostId: 'p1',
+        started: false,
+        players: [
+          { id: 'p1', name: 'Ana', connected: true },
+          { id: 'p2', name: 'Beto', connected: true },
+          { id: 'p3', name: 'Carla', connected: true },
+        ],
+        settings: { mode: 'classic', categories: ['comida'], impostors: 1, hint: true, rounds: 5 },
+      });
+    });
+    await waitFor(() => expect(screen.getByText('ABC234')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Salir de la sala' }));
+    const dialog = screen.getByRole('dialog', { name: '¿Salir de la sala?' });
+    expect(within(dialog).getByText('Podés volver a entrar con el código de la sala.')).toBeTruthy();
+    expect(within(dialog).queryByText('Si salís, se cierra la sala para todos.')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Salir' }));
+    expect(socket.sentJson()).toContainEqual({ type: 'leave' });
+    expect(loadSession()).toBeNull();
+  });
+
+  it('returns home with a notice when the host closes the room', async () => {
+    vi.stubGlobal('fetch', roomFetch());
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('Tu nombre'), { target: { value: 'Ana' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear sala' }));
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    const socket = sockets[0]!;
+    act(() => {
+      socket.open();
+      joinedAndLobby(socket);
+    });
+    await waitFor(() => expect(screen.getByText('ABC234')).toBeTruthy());
+    expect(loadSession()).not.toBeNull();
+
+    act(() => {
+      socket.message({
+        type: 'roomClosed',
+        reason: 'host_left',
+        message: 'El anfitrión cerró la sala.',
+      });
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('El anfitrión cerró la sala.');
+    });
+    expect(screen.getByRole('button', { name: 'Crear sala' })).toBeTruthy();
+    expect(loadSession()).toBeNull();
+    expect(socket.closed?.code).toBe(1000);
+  });
+
+  it('updates the lobby list when players disconnect or leave', async () => {
+    vi.stubGlobal('fetch', roomFetch());
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('Tu nombre'), { target: { value: 'Ana' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear sala' }));
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    const socket = sockets[0]!;
+    act(() => {
+      socket.open();
+      joinedAndLobby(socket);
+    });
+    await waitFor(() => expect(screen.getByText('Beto')).toBeTruthy());
+
+    act(() => {
+      socket.message({
+        type: 'lobby',
+        code: 'ABC234',
+        hostId: 'p1',
+        started: false,
+        players: [
+          { id: 'p1', name: 'Ana', connected: true },
+          { id: 'p2', name: 'Beto', connected: false },
+          { id: 'p3', name: 'Carla', connected: true },
+        ],
+        settings: { mode: 'classic', categories: ['comida'], impostors: 1, hint: true, rounds: 5 },
+      });
+    });
+    await waitFor(() => expect(screen.getByLabelText('Desconectado')).toBeTruthy());
+
+    act(() => {
+      socket.message({
+        type: 'lobby',
+        code: 'ABC234',
+        hostId: 'p1',
+        started: false,
+        players: [
+          { id: 'p1', name: 'Ana', connected: true },
+          { id: 'p3', name: 'Carla', connected: true },
+        ],
+        settings: { mode: 'classic', categories: ['comida'], impostors: 1, hint: true, rounds: 5 },
+      });
+      socket.message({ type: 'system', text: 'Beto salió de la sala', at: 1000 });
+    });
+    await waitFor(() => expect(screen.queryByText('Beto')).toBeNull());
   });
 
   it('auto-rejoins a stored session on load with its token after checking the room', async () => {

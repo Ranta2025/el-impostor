@@ -672,6 +672,22 @@ class OnlineController extends ChangeNotifier {
             at: system.at,
           ),
         ];
+      case final RoomClosedMessage closed:
+        _savedSession = null;
+        unawaited(_store.clearSession());
+        _clearRoomState();
+        _connection = OnlineConnectionStatus.closed;
+        _reconnectAttempt = 0;
+        _reconnectDelayMs = null;
+        _error = OnlineError(
+          code: 'room_closed',
+          message: closed.message.trim().isNotEmpty
+              ? closed.message
+              : 'El anfitrión cerró la sala.',
+        );
+        _notify();
+        unawaited(_client.close());
+        return;
       case final ErrorMessage error:
         final text = onlineErrorMessageEs(error.code, error.message);
         final fatal =

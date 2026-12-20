@@ -2,12 +2,18 @@ import { LogoutIcon } from './icons';
 
 interface LeaveConfirmProps {
   inGame: boolean;
+  isHost: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
-export function LeaveConfirm({ inGame, onCancel, onConfirm }: LeaveConfirmProps) {
+export function LeaveConfirm({ inGame, isHost, onCancel, onConfirm }: LeaveConfirmProps) {
   const title = inGame ? '¿Salir de la partida?' : '¿Salir de la sala?';
+  const body = isHost
+    ? 'Si salís, se cierra la sala para todos.'
+    : inGame
+      ? 'Se pierde la ronda actual.'
+      : 'Podés volver a entrar con el código de la sala.';
   return (
     <div className="modal-backdrop" role="presentation">
       <div
@@ -17,11 +23,7 @@ export function LeaveConfirm({ inGame, onCancel, onConfirm }: LeaveConfirmProps)
         aria-labelledby="leave-title"
       >
         <h2 id="leave-title">{title}</h2>
-        <p className="muted">
-          {inGame
-            ? 'Se pierde la ronda actual.'
-            : 'Podés volver a entrar con el código de la sala.'}
-        </p>
+        <p className="muted">{body}</p>
         <div className="modal-actions">
           <button type="button" className="btn ghost" onClick={onCancel}>
             Cancelar

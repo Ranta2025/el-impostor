@@ -125,6 +125,15 @@ class _FakeHubServer {
                 'total': 3,
               }),
             );
+          } else if (map['type'] == 'leave') {
+            socket.add(
+              jsonEncode({
+                'type': 'roomClosed',
+                'reason': 'host_left',
+                'message': 'El anfitrión cerró la sala.',
+              }),
+            );
+            unawaited(socket.close(1000, 'room closed'));
           }
         });
         return;
@@ -277,6 +286,47 @@ void main() {
     // Closing cleanly never schedules another reconnect.
     await Future<void>.delayed(const Duration(milliseconds: 120));
     expect(hub.joins.length, 2);
+  });
+
+  test('roomClosed clears credentials and never reconnects', () async {
+    final hub = _FakeHubServer();
+    await hub.start();
+    addTearDown(hub.stop);
+    final client = OnlineClient(
+      api: OnlineApi(baseUrl: hub.baseUrl),
+      reconnectBaseDelay: const Duration(milliseconds: 20),
+      reconnectMaxDelay: const Duration(milliseconds: 40),
+    );
+    addTearDown(client.close);
+    final joined = Completer<JoinedMessage>();
+    final closed = Completer<RoomClosedMessage>();
+    final connectionClosed = Completer<ConnectionEvent>();
+    client.events.listen((event) {
+      if (event is ServerEvent) {
+        if (event.message case final JoinedMessage message) {
+          if (!joined.isCompleted) joined.complete(message);
+        } else if (event.message case final RoomClosedMessage message) {
+          if (!closed.isCompleted) closed.complete(message);
+        }
+      } else if (event is ConnectionEvent &&
+          event.status == OnlineConnectionStatus.closed &&
+          !connectionClosed.isCompleted) {
+        connectionClosed.complete(event);
+      }
+    });
+    client.connect('ABC234', 'Ana');
+    await joined.future.timeout(const Duration(seconds: 3));
+    expect(client.send(const LeaveMessage()), isTrue);
+    final notice = await closed.future.timeout(const Duration(seconds: 3));
+    expect(notice.reason, 'host_left');
+    expect(notice.message, 'El anfitrión cerró la sala.');
+    await connectionClosed.future.timeout(const Duration(seconds: 3));
+    expect(client.status, OnlineConnectionStatus.closed);
+    expect(client.token, isNull);
+    expect(client.playerId, isNull);
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    expect(hub.joins.length, 1);
+    expect(hub.sockets.length, 1);
   });
 
   test('invalid token surfaces as a typed server error', () async {

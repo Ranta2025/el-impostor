@@ -42,6 +42,7 @@ const SERVER_MESSAGE_TYPES: ReadonlySet<string> = new Set([
   'final',
   'chat',
   'system',
+  'roomClosed',
   'error',
 ]);
 
@@ -218,6 +219,15 @@ export class RoomClient {
     }
     if (!isServerMessage(parsed)) {
       this.emit({ type: 'protocolError', message: 'El servidor envió un mensaje inválido' });
+      return;
+    }
+    if (parsed.type === 'roomClosed') {
+      this.manualClose = true;
+      this.clearReconnectTimer();
+      this.credentials = null;
+      this.storedToken = undefined;
+      this.currentPlayerId = null;
+      this.emit(parsed);
       return;
     }
     if (parsed.type === 'joined') {

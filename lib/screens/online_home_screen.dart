@@ -319,6 +319,55 @@ class _OnlineHomeScreenState extends State<OnlineHomeScreen> {
                         color: p.soft,
                       ),
                     ),
+                    const SizedBox(height: 12),
+                    GlassPanel(
+                      borderRadius: 16,
+                      padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+                      child: Row(
+                        children: [
+                          Icon(Icons.public, size: 18, color: p.accent),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('DESDE LA WEB', style: kickerStyle(p)),
+                                Text(
+                                  onlineWebHost,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w900,
+                                    color: p.foreground,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () async {
+                              await Clipboard.setData(
+                                const ClipboardData(text: onlineWebUrl),
+                              );
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Enlace copiado'),
+                                  ),
+                                );
+                              }
+                            },
+                            child: Text(
+                              'Copiar',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                                color: p.accent,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),

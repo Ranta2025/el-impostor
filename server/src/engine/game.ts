@@ -144,6 +144,7 @@ export interface RoundInput {
   mode: GameMode;
   hintsOn: boolean;
   fakeWord: string | null;
+  left?: ReadonlySet<number>;
 }
 
 export class Round {
@@ -155,6 +156,7 @@ export class Round {
   readonly mode: GameMode;
   readonly hintsOn: boolean;
   readonly fakeWord: string | null;
+  readonly left: ReadonlySet<number>;
   readonly eliminated: number[] = [];
   awaitingEscapeGuess = false;
   result: RoundResult | null = null;
@@ -168,14 +170,19 @@ export class Round {
     this.mode = input.mode;
     this.hintsOn = input.hintsOn;
     this.fakeWord = input.fakeWord;
+    this.left = input.left ?? new Set<number>();
   }
 
   get activeOrder(): number[] {
-    return this.speakingOrder.filter((index) => !this.eliminated.includes(index));
+    return this.speakingOrder.filter(
+      (index) => !this.eliminated.includes(index) && !this.left.has(index),
+    );
   }
 
   get impostorsLeft(): number {
-    return [...this.impostors].filter((index) => !this.eliminated.includes(index)).length;
+    return [...this.impostors].filter(
+      (index) => !this.eliminated.includes(index) && !this.left.has(index),
+    ).length;
   }
 
   get evilLeft(): number {
@@ -183,7 +190,12 @@ export class Round {
   }
 
   get citizensLeft(): number {
-    return this.speakingOrder.length - this.eliminated.length - this.impostorsLeft;
+    return this.speakingOrder.filter(
+      (index) =>
+        !this.impostors.has(index) &&
+        !this.eliminated.includes(index) &&
+        !this.left.has(index),
+    ).length;
   }
 
   cardFor(player: number): RoleCard {
@@ -217,6 +229,7 @@ export type VoteOutcome = 'continues' | 'impostorCaught' | 'impostorsWin';
 export interface GameOptions {
   rng?: RandomSource;
   recentWords?: Iterable<string>;
+  left?: Iterable<number>;
 }
 
 export interface SerializedSettings {
@@ -253,6 +266,7 @@ export interface GameSnapshot {
   rounds: SerializedRound[];
   scores: number[];
   usedWords: string[];
+  left?: number[];
 }
 
 export class Game {
@@ -262,6 +276,7 @@ export class Game {
   readonly usedWords: string[] = [];
   private readonly rng: RandomSource;
   private readonly recent: Set<string>;
+  private readonly leftSet: Set<number>;
 
   constructor(settings: GameSettings, options: GameOptions = {}) {
     this.settings = settings;
@@ -269,6 +284,7 @@ export class Game {
     this.recent = new Set(
       [...(options.recentWords ?? [])].map((word) => normalizeWord(word)),
     );
+    this.leftSet = new Set(options.left ?? []);
     this.scores = Array.from({ length: settings.players.length }, () => 0);
   }
 
@@ -290,11 +306,16 @@ export class Game {
       throw new Error('Resolve the current round first');
     }
     const playerCount = this.settings.players.length;
-    const maxImpostors = maxImpostorsFor(playerCount);
+    const activeIndices = Array.from({ length: playerCount }, (_, index) => index).filter(
+      (index) => !this.leftSet.has(index),
+    );
+    const activeCount = activeIndices.length;
+    if (activeCount === 0) throw new Error('No players left in the game');
+    const maxImpostors = maxImpostorsFor(activeCount);
     const count =
       this.settings.mode === 'chaos'
         ? 1 + randomIndex(this.rng, Math.max(1, maxImpostors))
-        : this.settings.impostorCount;
+        : Math.min(this.settings.impostorCount, maxImpostors, activeCount);
 
     let blocked = new Set<number>();
     if (this.rounds.length >= 2) {
@@ -304,17 +325,13 @@ export class Game {
         [...last.impostors].filter((index) => previous.impostors.has(index)),
       );
     }
+    const eligible = activeIndices.filter((index) => !blocked.has(index));
     const seats = shuffled(
       this.rng,
-      Array.from({ length: playerCount }, (_, index) => index).filter(
-        (index) => !blocked.has(index),
-      ),
+      eligible.length >= count ? eligible : activeIndices,
     );
     const impostors = new Set(seats.slice(0, count));
-    const speakingOrder = shuffled(
-      this.rng,
-      Array.from({ length: playerCount }, (_, index) => index),
-    );
+    const speakingOrder = shuffled(this.rng, activeIndices);
     const picked = this.pickWord();
     let fakeWord: string | null = null;
     if (this.settings.mode === 'incognito') {
@@ -335,9 +352,42 @@ export class Game {
       mode: this.settings.mode,
       hintsOn: this.settings.hintsOn,
       fakeWord,
+      left: this.leftSet,
     });
     this.rounds.push(round);
     return round;
+  }
+
+  /** Permanently removes a player from this and future rounds (S42). */
+  markLeft(player: number): void {
+    if (
+      !Number.isInteger(player) ||
+      player < 0 ||
+      player >= this.settings.players.length
+    ) {
+      throw new Error(`Unknown player ${player}`);
+    }
+    if (this.leftSet.has(player)) return;
+    this.leftSet.add(player);
+    const round = this.current;
+    if (round === null || round.result !== null) return;
+    if (round.awaitingEscapeGuess) {
+      const accused = round.eliminated[round.eliminated.length - 1];
+      if (accused === player) {
+        round.awaitingEscapeGuess = false;
+        if (round.impostorsLeft === 0) {
+          this.finish(round, 'citizens', false);
+        }
+      }
+      return;
+    }
+    if (round.impostorsLeft === 0) {
+      this.finish(round, 'citizens', false);
+      return;
+    }
+    if (round.impostorsLeft >= round.citizensLeft) {
+      this.finish(round, 'impostors', false);
+    }
   }
 
   eliminate(player: number): VoteOutcome {
@@ -349,7 +399,8 @@ export class Game {
       !Number.isInteger(player) ||
       player < 0 ||
       player >= this.settings.players.length ||
-      round.eliminated.includes(player)
+      round.eliminated.includes(player) ||
+      this.leftSet.has(player)
     ) {
       throw new Error(`Player ${player} cannot be voted out`);
     }
@@ -417,12 +468,14 @@ export class Game {
       })),
       scores: [...this.scores],
       usedWords: [...this.usedWords],
+      left: [...this.leftSet],
     };
   }
 
   static restore(snapshot: GameSnapshot, options: GameOptions = {}): Game {
     const settings = new GameSettings({ ...snapshot.settings });
-    const game = new Game(settings, options);
+    const left = new Set(snapshot.left ?? []);
+    const game = new Game(settings, { ...options, left });
     for (let i = 0; i < game.scores.length; i++) {
       game.scores[i] = snapshot.scores[i] ?? 0;
     }
@@ -444,6 +497,7 @@ export class Game {
         mode: settings.mode,
         hintsOn: settings.hintsOn,
         fakeWord: serialized.fakeWord,
+        left: game.leftSet,
       });
       round.eliminated.push(...serialized.eliminated);
       round.awaitingEscapeGuess = serialized.awaitingEscapeGuess;
@@ -477,10 +531,12 @@ export class Game {
     };
     if (winner === 'citizens') {
       for (let i = 0; i < this.settings.players.length; i++) {
-        if (!round.impostors.has(i)) award(i, 1);
+        if (!round.impostors.has(i) && !this.leftSet.has(i)) award(i, 1);
       }
     } else {
-      for (const impostor of round.impostors) award(impostor, 1);
+      for (const impostor of round.impostors) {
+        if (!this.leftSet.has(impostor)) award(impostor, 1);
+      }
     }
     const result = new RoundResult({
       eliminated: [...round.eliminated],

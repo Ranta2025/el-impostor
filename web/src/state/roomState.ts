@@ -14,6 +14,7 @@ import {
   type ResultEliminated,
   type ResultMessage,
   type Role,
+  type RoomClosedMessage,
   type RoomPhase,
   type RoomSettings,
   type ServerMessage,
@@ -104,6 +105,7 @@ export interface RoomState {
   unreadChat: number;
   chatOpen: boolean;
   replayingHistory: boolean;
+  roomClosed: RoomClosedMessage | null;
   error: RoomError | null;
 }
 
@@ -139,6 +141,7 @@ export function createInitialState(): RoomState {
     unreadChat: 0,
     chatOpen: false,
     replayingHistory: false,
+    roomClosed: null,
     error: null,
   };
 }
@@ -378,6 +381,13 @@ export function roomReducer(
         ],
       };
 
+    case 'roomClosed':
+      return {
+        ...createInitialState(),
+        connection: 'closed',
+        roomClosed: action,
+      };
+
     case 'error':
       return {
         ...state,
@@ -560,6 +570,7 @@ export interface RoomView {
   result: RoundResultView | null;
   final: FinalView | null;
   chat: ChatView;
+  roomClosed: RoomClosedMessage | null;
   error: RoomError | null;
 }
 
@@ -785,6 +796,7 @@ export function selectRoomView(state: RoomState): RoomView {
     result,
     final,
     chat,
+    roomClosed: state.roomClosed,
     error: state.error,
   };
 }

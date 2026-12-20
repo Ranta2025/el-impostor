@@ -33,6 +33,12 @@ class _OnlineRoomShellState extends State<OnlineRoomShell> {
 
   Future<void> _confirmLeave() async {
     final inGame = _controller.phase != OnlineRoomPhase.lobby;
+    final isHost = _controller.isHost;
+    final leaveMessage = isHost
+        ? 'Si salís, se cierra la sala para todos.'
+        : inGame
+        ? 'Se pierde la ronda actual.'
+        : 'Podés volver a entrar con el código de la sala.';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => Dialog(
@@ -55,9 +61,7 @@ class _OnlineRoomShellState extends State<OnlineRoomShell> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      inGame
-                          ? 'Se pierde la ronda actual.'
-                          : 'Podés volver a entrar con el código de la sala.',
+                      leaveMessage,
                       style: TextStyle(
                         fontSize: 13,
                         height: 1.3,

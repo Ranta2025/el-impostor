@@ -197,6 +197,33 @@ void main() {
       );
     });
 
+    testWidgets('lobby list reflects disconnections and removals', (
+      tester,
+    ) async {
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(harness, players: const [ana, beto, carla]);
+      await tester.pumpAndSettle();
+      expect(find.text('JUGADORES · 3'), findsOneWidget);
+      expect(find.text('Beto'), findsOneWidget);
+
+      harness.client.simulateLobby(
+        hostId: 'p1',
+        players: const [
+          ana,
+          PublicPlayer(id: 'p2', name: 'Beto', connected: false),
+          carla,
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Desconectado'), findsOneWidget);
+      expect(find.text('Beto'), findsOneWidget);
+
+      harness.client.simulateLobby(hostId: 'p1', players: const [ana, carla]);
+      await tester.pumpAndSettle();
+      expect(find.text('JUGADORES · 2'), findsOneWidget);
+      expect(find.text('Beto'), findsNothing);
+    });
+
     testWidgets('categories load failure shows a Spanish message and retry', (
       tester,
     ) async {

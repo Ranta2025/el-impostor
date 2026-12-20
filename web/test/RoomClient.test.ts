@@ -193,6 +193,26 @@ describe('RoomClient (S11)', () => {
     expect(sockets[0]!.sent).toHaveLength(3);
   });
 
+  it('stops reconnecting and emits roomClosed when the host closes the room', () => {
+    const { client, sockets, events } = makeHarness();
+    client.connect('ABC234', 'Ana');
+    sockets[0]!.open();
+    const roomClosed = {
+      type: 'roomClosed',
+      reason: 'host_left',
+      message: 'El anfitrión cerró la sala.',
+    } as const;
+    sockets[0]!.message(roomClosed);
+    expect(events.at(-1)).toEqual(roomClosed);
+    expect(client.token).toBeUndefined();
+    expect(client.playerId).toBeNull();
+    sockets[0]!.serverClose();
+    expect(connectionEvents(events).at(-1)).toEqual({ type: 'connection', status: 'closed' });
+    vi.advanceTimersByTime(30_000);
+    expect(sockets).toHaveLength(1);
+    expect(client.status).toBe('closed');
+  });
+
   it('emits a typed protocolError for malformed server frames without throwing', () => {
     const { client, sockets, events } = makeHarness();
     client.connect('ABC234', 'Ana');

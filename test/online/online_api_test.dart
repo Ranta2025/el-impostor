@@ -142,6 +142,10 @@ void main() {
           at: 1234,
         ),
         'system': () => const SystemMessage(text: 'Beto entró', at: 1234),
+        'roomClosed': () => const RoomClosedMessage(
+          reason: 'host_left',
+          message: 'El anfitrión cerró la sala.',
+        ),
         'error': () => const ErrorMessage(
           code: 'name_taken',
           message: 'Ya hay alguien con ese nombre en la sala',
@@ -384,6 +388,11 @@ Map<String, dynamic> _serverJson(ServerMessage message) => switch (message) {
     'at': message.at,
   },
   SystemMessage() => {'type': 'system', 'text': message.text, 'at': message.at},
+  RoomClosedMessage() => {
+    'type': 'roomClosed',
+    'reason': message.reason,
+    'message': message.message,
+  },
   ErrorMessage() => {
     'type': 'error',
     'code': message.code,

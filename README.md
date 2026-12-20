@@ -10,7 +10,7 @@ people out, and find every impostor before they reach parity.
 - "Cómo se juega" help sheet next to PARTIDA explains every mode and role
 - Optional roles: Mr. White (no word, wins alone by guessing) and Bufón (wins alone if voted out), 5+ players each
 - Release notes for every version in Ajustes → Novedades
-- **Jugar online**: create a room or join by code from the app or the web PWA (https://impostor-online.ranta2025.workers.dev) — Clásico, Incógnito and Caos with private cards, clues, secret votes, last chance and chat
+- **Jugar online**: create a room or join by code from the app or the web PWA (https://importor.vercel.app) — Clásico, Incógnito and Caos with private cards, clues, secret votes, last chance and chat
 - Eight themes and the "Los Sospechosos" characters
 - No internet, no accounts, no payments during play (the network is used only to look for updates and to send bug reports or suggestions; the local game is fully offline)
 

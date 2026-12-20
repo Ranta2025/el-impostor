@@ -4,8 +4,11 @@ import 'dart:io';
 
 /// Base URL of the deployed online server (S41). Tests and development builds
 /// can point it anywhere else.
-const String defaultOnlineBaseUrl =
-    'https://impostor-online.ranta2025.workers.dev';
+const String defaultOnlineBaseUrl = 'https://importor.vercel.app';
+
+/// Address people can open in a browser to play from the web (S43).
+const String onlineWebUrl = 'https://importor.vercel.app';
+const String onlineWebHost = 'importor.vercel.app';
 
 const String roomCodeAlphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const int roomCodeLength = 6;
@@ -918,6 +921,22 @@ class SystemMessage extends ServerMessage {
   String get type => 'system';
 }
 
+class RoomClosedMessage extends ServerMessage {
+  const RoomClosedMessage({required this.reason, required this.message});
+
+  final String reason;
+  final String message;
+
+  factory RoomClosedMessage.fromJson(Map<String, dynamic> json) =>
+      RoomClosedMessage(
+        reason: _string(json, 'reason'),
+        message: _string(json, 'message'),
+      );
+
+  @override
+  String get type => 'roomClosed';
+}
+
 class ErrorMessage extends ServerMessage {
   const ErrorMessage({required this.code, required this.message});
 
@@ -1019,6 +1038,7 @@ ServerMessage serverMessageFromJson(Map<String, dynamic> json) {
     'final' => FinalMessage.fromJson(json),
     'chat' => ChatBroadcastMessage.fromJson(json),
     'system' => SystemMessage.fromJson(json),
+    'roomClosed' => RoomClosedMessage.fromJson(json),
     'error' => ErrorMessage.fromJson(json),
     _ => throw FormatException('Unknown server message type: $type'),
   };
@@ -1495,6 +1515,17 @@ class OnlineClient implements OnlineClientBase {
       _events.add(
         const ProtocolErrorEvent('El servidor envió un mensaje inválido'),
       );
+      return;
+    }
+    if (message is RoomClosedMessage) {
+      _manualClose = true;
+      _clearReconnectTimer();
+      _credentials = null;
+      _token = null;
+      _playerId = null;
+      _events.add(ServerEvent(message));
+      unawaited(_closeCurrentSocket());
+      _setStatus(OnlineConnectionStatus.closed);
       return;
     }
     if (message is JoinedMessage) {

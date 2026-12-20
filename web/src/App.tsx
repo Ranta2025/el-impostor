@@ -106,6 +106,20 @@ export default function App() {
         });
         setDismissedRevealKey(null);
       }
+      if (event.type === 'roomClosed') {
+        clearSession();
+        client.close();
+        if (clientRef.current === client) clientRef.current = null;
+        setRoomState((previous) => roomReducer(previous, event));
+        setActive(false);
+        setLeaveOpen(false);
+        setDismissedRevealKey(null);
+        setCode('');
+        setHomeError(
+          event.message.trim().length > 0 ? event.message : 'El anfitrión cerró la sala.',
+        );
+        return;
+      }
       if (event.type === 'error') {
         const sessionInvalid = clearSessionOnServerError(event);
         if (sessionInvalid || client.playerId === null) {
@@ -195,6 +209,7 @@ export default function App() {
   };
 
   const handleLeaveConfirmed = (): void => {
+    send({ type: 'leave' });
     clearSession();
     clientRef.current?.close();
     clientRef.current = null;
@@ -385,6 +400,7 @@ export default function App() {
       {active && leaveOpen ? (
         <LeaveConfirm
           inGame={inGame}
+          isHost={view.isHost}
           onCancel={() => setLeaveOpen(false)}
           onConfirm={handleLeaveConfirmed}
         />

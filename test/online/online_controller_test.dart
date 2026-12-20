@@ -450,6 +450,33 @@ void main() {
       expect(client.closeCalls, greaterThanOrEqualTo(1));
     });
 
+    test(
+      'roomClosed clears the saved session and returns home with the notice',
+      () async {
+        await controller.connectToRoom('ABC234', 'Ana');
+        client.simulateJoined();
+        client.simulateLobby(players: const [ana, beto, carla]);
+        await _flush();
+        expect(await OnlineSessionStore().loadSession(), isNotNull);
+
+        client.emitMessage(
+          const RoomClosedMessage(
+            reason: 'host_left',
+            message: 'El anfitrión cerró la sala.',
+          ),
+        );
+        await _flush();
+        expect(controller.playerId, isNull);
+        expect(controller.code, isNull);
+        expect(controller.players, isEmpty);
+        expect(controller.connection, OnlineConnectionStatus.closed);
+        expect(controller.error?.message, 'El anfitrión cerró la sala.');
+        expect(controller.savedSession, isNull);
+        expect(await OnlineSessionStore().loadSession(), isNull);
+        expect(client.closeCalls, greaterThanOrEqualTo(1));
+      },
+    );
+
     test('pre-join join errors return home with a Spanish error', () async {
       await controller.connectToRoom('ABC234', 'Ana');
       client.emitMessage(

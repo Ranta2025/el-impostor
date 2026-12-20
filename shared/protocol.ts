@@ -11,7 +11,7 @@ export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 20;
 export const DEFAULT_ROUNDS = 5;
 export const ROOM_EXPIRY_MS = 6 * 60 * 60 * 1000;
-export const HOST_TRANSFER_MS = 60 * 1000;
+export const RECONNECT_GRACE_MS = 30 * 1000;
 export const MAX_MESSAGE_BYTES = 4096;
 export const MAX_CHAT_LENGTH = 200;
 export const CHAT_LIMIT = 5;
@@ -264,6 +264,12 @@ export interface SystemMessage {
   at: number;
 }
 
+export interface RoomClosedMessage {
+  type: 'roomClosed';
+  reason: 'host_left';
+  message: string;
+}
+
 export type ErrorCode =
   | 'not_implemented'
   | 'not_found'
@@ -311,6 +317,7 @@ export type ServerMessage =
   | FinalMessage
   | ChatBroadcastMessage
   | SystemMessage
+  | RoomClosedMessage
   | ErrorMessage;
 
 /* ---------------------------------- HTTP --------------------------------- */

@@ -18,6 +18,14 @@ class ReleaseNote {
 /// Bundled release notes, newest first (S26). Every release adds its entry.
 const List<ReleaseNote> releaseNotes = [
   ReleaseNote(
+    version: '0.2.1',
+    title: 'Salir de la sala y web sin VPN',
+    bullets: [
+      'Si alguien sale de la sala se va de la lista y los demás se enteran; si se va el anfitrión, se cierra la sala para todos.',
+      'La app ahora usa importor.vercel.app para jugar online y muestra la dirección de la web para compartir.',
+    ],
+  ),
+  ReleaseNote(
     version: '0.2.0',
     title: 'Jugar online',
     bullets: [

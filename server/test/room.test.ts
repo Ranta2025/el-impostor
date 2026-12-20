@@ -12,6 +12,8 @@ import {
   joinSeat,
   nextIp,
   openSocket,
+  openSocketRaw,
+  roomInfo,
   runRoomAlarm,
   seatPlayers,
   sendVotesToEliminate,
@@ -943,56 +945,424 @@ describe('game flows (S9/S10/S16)', () => {
   });
 });
 
-describe('host transfer (S9)', () => {
-  it('moves host to the next connected player after the host stays disconnected', async () => {
+describe('leaving rooms and reconnect grace (S42)', () => {
+  it('removes a non-host who leaves the lobby immediately, blocks their token and never reuses ids', async () => {
+    const code = await createRoomCode();
+    const [ana, beto, carla] = await seatPlayers(code, ['Ana', 'Beto', 'Carla']);
+    const host = ana!;
+    const mark = host.client.mark();
+    beto!.client.send({ type: 'leave' });
+    const closed = await beto!.client.waitClose();
+    expect(closed.code).toBe(1000);
+    const system = await host.client.waitForType(
+      'system',
+      (message) => message.text === 'Beto salió de la sala',
+      { from: mark },
+    );
+    expect(system.text).toBe('Beto salió de la sala');
+    const lobby = await host.client.waitForType(
+      'lobby',
+      (message) => message.players.length === 2 && !message.players.some((p) => p.id === beto!.id),
+      { from: mark },
+    );
+    expect(lobby.players.map((player) => player.name)).toEqual(['Ana', 'Carla']);
+
+    const retry = await openSocket(code);
+    retry.send({ type: 'join', name: 'Beto', token: beto!.token });
+    const error = await retry.waitForType('error');
+    expect(error.code).toBe('invalid_token');
+
+    const dani = await joinSeat(code, 'Dani');
+    expect(dani.id).not.toBe(beto!.id);
+    expect(dani.id).toBe('p4');
+    const updated = await host.client.waitForType(
+      'lobby',
+      (message) => message.players.some((player) => player.id === dani.id),
+    );
+    expect(updated.players.map((player) => player.name)).toEqual(['Ana', 'Carla', 'Dani']);
+    expect(carla).toBeDefined();
+  });
+
+  it('keeps a non-host leave in the ready phase out of the clue round', async () => {
+    const code = await createRoomCode();
+    const seats = await seatPlayers(code, ['Ana', 'Beto', 'Carla', 'Dani']);
+    const host = seats[0]!;
+    const { cards } = await startGame(code, seats, { rounds: 1 });
+    const leaver = seats.find(
+      (seat) => seat.id !== host.id && cards.get(seat.id)?.role === 'citizen',
+    )!;
+    const mark = host.client.mark();
+    leaver.client.send({ type: 'leave' });
+    await leaver.client.waitClose();
+    const phase = await host.client.waitForType(
+      'phase',
+      (message) =>
+        message.phase === 'ready' && message.round === 1 && !message.order?.includes(leaver.id),
+      { from: mark },
+    );
+    expect(phase.order?.length).toBe(3);
+    expect(phase.order).not.toContain(leaver.id);
+
+    const remaining = seats.filter((seat) => seat.id !== leaver.id);
+    for (const seat of remaining) seat.client.send({ type: 'ready' });
+    const clue = await host.client.waitForType(
+      'phase',
+      (message) => message.phase === 'clue' && message.round === 1,
+    );
+    expect(clue.order?.length).toBe(3);
+    expect(clue.order).not.toContain(leaver.id);
+  });
+
+  it('leaves safely mid-clue and is excluded from future rounds', async () => {
+    const code = await createRoomCode();
+    const seats = await seatPlayers(code, ['Ana', 'Beto', 'Carla', 'Dani']);
+    const host = seats[0]!;
+    const { cards } = await startGame(code, seats, {
+      mode: 'classic',
+      categories: ['comida'],
+      impostors: 1,
+      hint: true,
+      rounds: 2,
+    });
+    const leaver = seats.find(
+      (seat) => seat.id !== host.id && cards.get(seat.id)?.role === 'citizen',
+    )!;
+    const cluePhase = await allReady(seats, host, 1);
+    expect(cluePhase.order).toContain(leaver.id);
+    const mark = host.client.mark();
+    leaver.client.send({ type: 'leave' });
+    await leaver.client.waitClose();
+    const updatedClue = await host.client.waitForType(
+      'phase',
+      (message) =>
+        message.phase === 'clue' && message.round === 1 && !message.order?.includes(leaver.id),
+      { from: mark },
+    );
+    expect(updatedClue.order?.length).toBe(3);
+    expect(updatedClue.speakerId).not.toBe(leaver.id);
+    const system = await host.client.waitForType(
+      'system',
+      (message) => message.text === `${leaver.name} salió de la sala`,
+      { from: mark },
+    );
+    expect(system.text).toContain('salió de la sala');
+    const lobby = await host.client.waitForType(
+      'lobby',
+      (message) => message.players.length === 3 && !message.players.some((p) => p.id === leaver.id),
+      { from: mark },
+    );
+    expect(lobby.players).toHaveLength(3);
+
+    const active = seats.filter((seat) => seat.id !== leaver.id);
+    await skipToVote(host.client, 1);
+    const target = active.find((seat) => cards.get(seat.id)?.role === 'citizen')!;
+    expect(target).toBeDefined();
+    await voteOut(host.client, active, target.id, 1);
+    const result = await host.client.waitForType(
+      'result',
+      (message) => message.round === 1,
+    );
+    expect(result.scores[leaver.id]).toBeUndefined();
+    expect(result.gains[leaver.id]).toBeUndefined();
+
+    host.client.send({ type: 'nextRound' });
+    for (const seat of active) {
+      await seat.client.waitForType('card', (card) => card.round === 2);
+    }
+    expect(
+      leaver.client.messages.filter((message) => message.type === 'card' && message.round === 2),
+    ).toHaveLength(0);
+    const round2 = await host.client.waitForType(
+      'phase',
+      (message) => message.phase === 'ready' && message.round === 2,
+    );
+    expect(round2.order?.length).toBe(3);
+    expect(round2.order).not.toContain(leaver.id);
+  });
+
+  it('clears votes for a player who leaves mid-vote and resolves without waiting for them', async () => {
+    const code = await createRoomCode();
+    const seats = await seatPlayers(code, ['Ana', 'Beto', 'Carla', 'Dani']);
+    const host = seats[0]!;
+    const { cards } = await startGame(code, seats, {
+      mode: 'classic',
+      categories: ['comida'],
+      impostors: 1,
+      hint: true,
+      rounds: 1,
+    });
+    const leaver = seats.find(
+      (seat) => seat.id !== host.id && cards.get(seat.id)?.role === 'citizen',
+    )!;
+    await allReady(seats, host, 1);
+    await skipToVote(host.client, 1);
+    const active = seats.filter((seat) => seat.id !== leaver.id);
+    const firstActive = active.find((seat) => seat.id !== host.id) ?? host;
+
+    const beforeLeave = host.client.mark();
+    firstActive.client.send({ type: 'vote', target: leaver.id });
+    await host.client.waitForType(
+      'vote',
+      (message) => message.voterId === firstActive.id,
+      { from: beforeLeave },
+    );
+    leaver.client.send({ type: 'leave' });
+    await leaver.client.waitClose();
+    const updatedVote = await host.client.waitForType(
+      'phase',
+      (message) =>
+        message.phase === 'vote' && message.round === 1 && !message.order?.includes(leaver.id),
+      { from: beforeLeave },
+    );
+    expect(updatedVote.order?.length).toBe(3);
+    expect(updatedVote.votedIds ?? []).not.toContain(firstActive.id);
+
+    const target = active.find((seat) => cards.get(seat.id)?.role === 'citizen')!;
+    expect(target).toBeDefined();
+    await voteOut(host.client, active, target.id, 1);
+    const result = await host.client.waitForType(
+      'result',
+      (message) => message.round === 1,
+    );
+    expect(result.round).toBe(1);
+  });
+
+  it('a caught impostor who leaves during the last chance gets no guess and citizens win', async () => {
+    let found: {
+      seats: Seat[];
+      host: Seat;
+      impostor: Seat;
+    } | null = null;
+    for (let attempt = 0; attempt < 12 && found === null; attempt++) {
+      const code = await createRoomCode();
+      const seats = await seatPlayers(code, ['Ana', 'Beto', 'Carla', 'Dani']);
+      const host = seats[0]!;
+      const startedRoom = await startGame(code, seats, {
+        mode: 'classic',
+        categories: ['comida'],
+        impostors: 1,
+        hint: true,
+        rounds: 1,
+      });
+      const impostor = seats.find(
+        (seat) => seat.id !== host.id && startedRoom.cards.get(seat.id)?.role === 'impostor',
+      );
+      if (impostor !== undefined) {
+        found = { seats, host, impostor };
+      }
+    }
+    expect(found).not.toBeNull();
+    const { host, impostor, seats } = found!;
+    await allReady(seats, host, 1);
+    await skipToVote(host.client, 1);
+    await voteOut(host.client, seats, impostor.id, 1);
+    await host.client.waitForType('phase', (phase) => phase.phase === 'lastChance');
+    const mark = host.client.mark();
+    impostor.client.send({ type: 'leave' });
+    await impostor.client.waitClose();
+    const result = await host.client.waitForType('result', () => true, { from: mark });
+    expect(result.citizensWin).toBe(true);
+    expect(result.escapeGuessed).toBe(false);
+    expect(result.gains[impostor.id]).toBeUndefined();
+    expect(result.scores[impostor.id]).toBeUndefined();
+    for (const seat of seats) {
+      if (seat.id === impostor.id) continue;
+      expect(result.scores[seat.id]).toBe(1);
+    }
+  });
+
+  it('ends the round safely when a citizen walkout causes parity before any vote', async () => {
     const code = await createRoomCode();
     const seats = await seatPlayers(code, ['Ana', 'Beto', 'Carla']);
-    const [ana, beto] = seats;
-    ana!.client.close();
-    await beto!.client.waitForType(
-      'lobby',
-      (message) => message.players.find((player) => player.id === ana!.id)?.connected === false,
-    );
-    const ran = await runRoomAlarm(code);
-    expect(ran).toBe(true);
-    const lobby = await beto!.client.waitForType('lobby', (message) => message.hostId === beto!.id);
-    expect(lobby.hostId).toBe(beto!.id);
-    const system = await beto!.client.waitForType(
+    const host = seats[0]!;
+    const { cards } = await startGame(code, seats, {
+      mode: 'classic',
+      categories: ['comida'],
+      impostors: 1,
+      hint: true,
+      rounds: 1,
+    });
+    const leaver = seats.find(
+      (seat) => seat.id !== host.id && cards.get(seat.id)?.role === 'citizen',
+    )!;
+    expect(leaver).toBeDefined();
+    const mark = host.client.mark();
+    leaver.client.send({ type: 'leave' });
+    await leaver.client.waitClose();
+    const result = await host.client.waitForType('result', () => true, { from: mark });
+    expect(result.citizensWin).toBe(false);
+    expect(result.escapeGuessed).toBe(false);
+    expect(result.gains[leaver.id]).toBeUndefined();
+    expect(result.scores[leaver.id]).toBeUndefined();
+    const impostor = seats.find((seat) => cards.get(seat.id)?.role === 'impostor')!;
+    expect(result.scores[impostor.id]).toBe(1);
+  });
+
+  it('ends the round safely when the only impostor walks out before a vote', async () => {
+    let found: { seats: Seat[]; host: Seat; leaver: Seat } | null = null;
+    for (let attempt = 0; attempt < 20 && found === null; attempt++) {
+      const code = await createRoomCode();
+      const seats = await seatPlayers(code, ['Ana', 'Beto', 'Carla']);
+      const host = seats[0]!;
+      const { cards } = await startGame(code, seats, {
+        mode: 'classic',
+        categories: ['comida'],
+        impostors: 1,
+        hint: true,
+        rounds: 1,
+      });
+      const leaver = seats.find(
+        (seat) => seat.id !== host.id && cards.get(seat.id)?.role === 'impostor',
+      );
+      if (leaver !== undefined) found = { seats, host, leaver };
+    }
+    expect(found).not.toBeNull();
+    const { host, leaver, seats } = found!;
+    const mark = host.client.mark();
+    leaver.client.send({ type: 'leave' });
+    await leaver.client.waitClose();
+    const result = await host.client.waitForType('result', () => true, { from: mark });
+    expect(result.citizensWin).toBe(true);
+    expect(result.gains[leaver.id]).toBeUndefined();
+    expect(result.scores[leaver.id]).toBeUndefined();
+    for (const seat of seats) {
+      if (seat.id === leaver.id) continue;
+      expect(result.scores[seat.id]).toBe(1);
+    }
+  });
+
+  it('closing the host room broadcasts roomClosed, closes every socket and deletes the room', async () => {
+    const code = await createRoomCode();
+    const [ana, beto, carla] = await seatPlayers(code, ['Ana', 'Beto', 'Carla']);
+    const host = ana!;
+    const betoMark = beto!.client.mark();
+    const carlaMark = carla!.client.mark();
+    host.client.send({ type: 'leave' });
+    const hostClosed = await host.client.waitClose();
+    expect(hostClosed.code).toBe(1000);
+    for (const [seat, mark] of [
+      [beto!, betoMark],
+      [carla!, carlaMark],
+    ] as const) {
+      const closed = await seat.client.waitForType('roomClosed', () => true, { from: mark });
+      expect(closed).toEqual({
+        type: 'roomClosed',
+        reason: 'host_left',
+        message: 'El anfitrión cerró la sala.',
+      });
+      const socketClosed = await seat.client.waitClose();
+      expect(socketClosed.code).toBe(1000);
+    }
+    const info = await SELF.fetch(`https://impostor.test/api/rooms/${code}`);
+    expect(info.status).toBe(404);
+    const upgrade = await openSocketRaw(code);
+    expect(upgrade.status).toBe(404);
+  });
+
+  it('an unexpected socket close marks disconnected, keeps a grace and restores on reconnect', async () => {
+    const code = await createRoomCode();
+    const [ana, beto, carla] = await seatPlayers(code, ['Ana', 'Beto', 'Carla']);
+    expect(carla).toBeDefined();
+    const host = ana!;
+    const mark = host.client.mark();
+    beto!.client.close();
+    const disconnected = await host.client.waitForType(
       'system',
-      (message) => message.text.includes('Beto') && message.text.includes('anfitrión'),
+      (message) => message.text === 'Beto se desconectó',
+      { from: mark },
     );
-    expect(system.text).toContain('anfitrión');
+    expect(disconnected.text).toBe('Beto se desconectó');
+    const offlineLobby = await host.client.waitForType(
+      'lobby',
+      (message) => message.players.find((player) => player.id === beto!.id)?.connected === false,
+      { from: mark },
+    );
+    expect(offlineLobby.players).toHaveLength(3);
+    expect(offlineLobby.hostId).toBe(host.id);
 
     const back = await openSocket(code);
-    back.send({ type: 'join', name: 'Ana', token: ana!.token });
+    const backMark = host.client.mark();
+    back.send({ type: 'join', name: 'Beto', token: beto!.token });
     const joined = await back.waitForType('joined');
-    expect(joined.playerId).toBe(ana!.id);
-    expect(joined.hostId).toBe(beto!.id);
+    expect(joined.playerId).toBe(beto!.id);
+    expect(joined.token).toBe(beto!.token);
+    expect(joined.hostId).toBe(host.id);
+    const backLobby = await host.client.waitForType(
+      'lobby',
+      (message) => message.players.find((player) => player.id === beto!.id)?.connected === true,
+      { from: backMark },
+    );
+    expect(backLobby.players).toHaveLength(3);
+    const returned = await host.client.waitForType(
+      'system',
+      (message) => message.text === 'Beto volvió a la sala',
+      { from: backMark },
+    );
+    expect(returned.text).toBe('Beto volvió a la sala');
+    expect(
+      host.client.messages
+        .slice(mark)
+        .some((message) => message.type === 'system' && message.text.includes('salió de la sala')),
+    ).toBe(false);
+  });
+
+  it('a non-host who does not return within the grace is removed by the alarm', async () => {
+    const code = await createRoomCode();
+    const [ana, beto, carla] = await seatPlayers(code, ['Ana', 'Beto', 'Carla']);
+    const host = ana!;
+    expect(carla).toBeDefined();
+    const mark = host.client.mark();
+    beto!.client.close();
+    await host.client.waitForType(
+      'lobby',
+      (message) => message.players.find((player) => player.id === beto!.id)?.connected === false,
+      { from: mark },
+    );
+    expect(await runRoomAlarm(code)).toBe(true);
+    const system = await host.client.waitForType(
+      'system',
+      (message) => message.text === 'Beto salió de la sala',
+      { from: mark },
+    );
+    expect(system.text).toBe('Beto salió de la sala');
+    const lobby = await host.client.waitForType(
+      'lobby',
+      (message) => message.players.length === 2 && !message.players.some((p) => p.id === beto!.id),
+      { from: mark },
+    );
+    expect(lobby.players.map((player) => player.name)).toEqual(['Ana', 'Carla']);
+    const retry = await openSocket(code);
+    retry.send({ type: 'join', name: 'Beto', token: beto!.token });
+    const error = await retry.waitForType('error');
+    expect(error.code).toBe('invalid_token');
+  });
+
+  it('a host who does not return within the grace closes the room for everyone (no host transfer)', async () => {
+    const code = await createRoomCode();
+    const [ana, beto, carla] = await seatPlayers(code, ['Ana', 'Beto', 'Carla']);
+    const host = ana!;
+    expect(carla).toBeDefined();
+    const mark = beto!.client.mark();
+    host.client.close();
+    const lobby = await beto!.client.waitForType(
+      'lobby',
+      (message) => message.players.find((player) => player.id === host.id)?.connected === false,
+      { from: mark },
+    );
+    expect(lobby.hostId).toBe(host.id);
+    expect(await runRoomAlarm(code)).toBe(true);
+    const closed = await beto!.client.waitForType('roomClosed', () => true, { from: mark });
+    expect(closed).toEqual({
+      type: 'roomClosed',
+      reason: 'host_left',
+      message: 'El anfitrión cerró la sala.',
+    });
+    expect((await beto!.client.waitClose()).code).toBe(1000);
+    expect((await roomInfo(code)).status).toBe(404);
   });
 });
 
 describe('limits and security (S7/S9)', () => {
-  it('an explicit leave by the host moves host immediately', async () => {
-    const code = await createRoomCode();
-    const seats = await seatPlayers(code, ['Ana', 'Beto', 'Carla']);
-    const [ana, beto] = seats;
-    ana!.client.send({ type: 'leave' });
-    const closed = await ana!.client.waitClose();
-    expect(closed.code).toBe(1000);
-    const lobby = await beto!.client.waitForType('lobby', (message) => message.hostId === beto!.id);
-    expect(lobby.hostId).toBe(beto!.id);
-    expect(lobby.players.find((player) => player.id === ana!.id)?.connected).toBe(false);
-    const system = await beto!.client.waitForType(
-      'system',
-      (message) => message.text.includes('Beto') && message.text.includes('anfitrión'),
-    );
-    expect(system.text).toContain('anfitrión');
-    const back = await openSocket(code);
-    back.send({ type: 'join', name: 'Ana', token: ana!.token });
-    const joined = await back.waitForType('joined');
-    expect(joined.hostId).toBe(beto!.id);
-  });
-
   it('closes a socket when a message is larger than 4 KB', async () => {
     const code = await createRoomCode();
     const ana = await joinSeat(code, 'Ana');
