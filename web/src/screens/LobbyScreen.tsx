@@ -295,7 +295,7 @@ export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
                 </button>
               </div>
               <p className="hint">
-                1 a {maxImpostors} con {playerCount} jugadores
+                1 a {maxImpostors} con {playerCount} {playerCount === 1 ? 'jugador' : 'jugadores'}
               </p>
             </div>
 
