@@ -60,3 +60,7 @@ relay/.wrangler/
 node_modules/
 server/.wrangler/
 web/dist/
+
+# Generated web build served by the online Worker
+server/public/*
+!server/public/.gitkeep
