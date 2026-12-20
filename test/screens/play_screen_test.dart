@@ -4,6 +4,7 @@ import 'package:impostor_app/content/catalog.dart';
 import 'package:impostor_app/game/game.dart';
 import 'package:impostor_app/game/prefs.dart';
 import 'package:impostor_app/ui/drawing_canvas.dart';
+import 'package:impostor_app/ui/word_grid.dart';
 
 import 'test_helpers.dart';
 
@@ -833,6 +834,194 @@ void main() {
       expect(find.text('¡GANÓ EL BUFÓN!'), findsOneWidget);
       expect(find.text('LA PREGUNTA ERA'), findsOneWidget);
       expect(find.text(pair.citizens), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Camaleón: grilla pública, peek por rol y grilla plana en la votación (S32)',
+    (tester) async {
+      final started = await startGame(
+        tester,
+        const ['Sofía', 'Nacho', 'Vale', 'Lu', 'Tomi'],
+        seed: 71,
+        mode: GameMode.camaleon,
+        mrWhite: true,
+        bufon: true,
+      );
+      final game = started.game;
+      final round = game.current!;
+      final players = game.settings.players;
+      final grid = round.camaleonGrid!;
+      expect(grid, hasLength(16));
+      expect(find.text('ESTAS SON LAS 16 PALABRAS'), findsOneWidget);
+      expect(find.text(round.category!.name), findsOneWidget);
+      expect(find.text('Repartir cartas'), findsOneWidget);
+      for (final word in grid) {
+        expect(
+          find.descendant(of: find.byType(WordGrid), matching: find.text(word)),
+          findsOneWidget,
+          reason: word,
+        );
+      }
+      expect(
+        tester.widget<WordGrid>(find.byType(WordGrid)).highlighted,
+        isNull,
+      );
+
+      await tester.tap(find.text('Repartir cartas'));
+      await tester.pumpAndSettle();
+      expect(find.text('ESTA CARTA ES PARA'), findsOneWidget);
+
+      final mw = round.mrWhite!;
+      final bufon = round.bufon!;
+      final imp = round.impostors.single;
+      for (var i = 0; i < players.length; i++) {
+        final gesture = await _liftPeek(tester);
+        final peekGrid = tester.widget<WordGrid>(find.byType(WordGrid));
+        expect(peekGrid.words, grid, reason: 'P$i grid');
+        if (i == mw) {
+          expect(find.text('Sos MR. WHITE'), findsOneWidget);
+          expect(peekGrid.highlighted, isNull);
+        } else if (i == imp) {
+          expect(find.text('Sos el CAMALEÓN'), findsOneWidget);
+          expect(
+            find.text('Una de estas es la secreta. Disimulá.'),
+            findsOneWidget,
+          );
+          expect(find.textContaining('TU PISTA'), findsNothing);
+          expect(find.text('IMPOSTOR'), findsNothing);
+          expect(peekGrid.highlighted, isNull);
+        } else if (i == bufon) {
+          expect(find.text('Sos el BUFÓN'), findsOneWidget);
+          expect(
+            find.text('Tenés la palabra, pero ganás si te votan para afuera.'),
+            findsOneWidget,
+          );
+          expect(peekGrid.highlighted, round.word!.word);
+          expect(find.text(round.word!.word), findsWidgets);
+        } else {
+          expect(peekGrid.highlighted, round.word!.word);
+          expect(find.text(round.word!.word), findsWidgets);
+          expect(find.text('IMPOSTOR'), findsNothing);
+        }
+        await gesture.up();
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.text(
+            i == players.length - 1
+                ? 'Empezar ronda de pistas'
+                : 'Listo, pasar a ${players[i + 1].name}',
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await talkAll(tester, game);
+      expect(find.text('¿Quién es el impostor?'), findsOneWidget);
+      final voteGrid = tester.widget<WordGrid>(find.byType(WordGrid));
+      expect(voteGrid.words, grid);
+      expect(voteGrid.highlighted, isNull);
+      expect(voteGrid.onWordTap, isNull);
+    },
+  );
+
+  testWidgets(
+    'Camaleón: última chance tocando la grilla; fallar continúa y acertar gana a los impostores (S32)',
+    (tester) async {
+      final started = await startGame(
+        tester,
+        const ['Sofía', 'Nacho', 'Vale', 'Lu', 'Tomi'],
+        seed: 72,
+        mode: GameMode.camaleon,
+        impostors: 2,
+      );
+      final game = started.game;
+      final round = game.current!;
+      final players = game.settings.players;
+      final grid = round.camaleonGrid!;
+      final secret = round.word!.word;
+      final imps = round.impostors.toList();
+
+      await tester.tap(find.text('Repartir cartas'));
+      await tester.pumpAndSettle();
+      await dealAll(tester, game);
+      await talkAll(tester, game);
+      await voteOut(tester, game, imps[0]);
+      expect(find.text('ÚLTIMA CHANCE'), findsOneWidget);
+      expect(find.text('Sí, acertó'), findsNothing);
+      expect(find.text('No acertó'), findsNothing);
+      final escapeGrid = find.byType(WordGrid);
+      final wrong = grid.firstWhere((word) => word != secret);
+      await tester.tap(
+        find.descendant(of: escapeGrid, matching: find.text(wrong)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('¡ERA IMPOSTOR!'), findsOneWidget);
+      expect(find.text('Otra ronda de pistas'), findsOneWidget);
+      expect(round.result, isNull);
+      expect(game.scores.values.every((s) => s == 0), isTrue);
+
+      await tester.tap(find.text('Otra ronda de pistas'));
+      await tester.pumpAndSettle();
+      expect(find.text('AHORA HABLA'), findsOneWidget);
+      await talkAll(tester, game);
+      await voteOut(tester, game, imps[1]);
+      expect(find.text('ÚLTIMA CHANCE'), findsOneWidget);
+      final lastGrid = find.byType(WordGrid);
+      await tester.tap(
+        find.descendant(of: lastGrid, matching: find.text(secret)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('¡ADIVINÓ LA PALABRA!'), findsOneWidget);
+      expect(find.text('LA PALABRA ERA'), findsOneWidget);
+      final resultGrid = tester.widget<WordGrid>(find.byType(WordGrid));
+      expect(resultGrid.words, grid);
+      expect(resultGrid.highlighted, secret);
+      for (var i = 0; i < players.length; i++) {
+        expect(
+          game.scores[i],
+          imps.contains(i) ? 1 : 0,
+          reason: players[i].name,
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'Camaleón: fallar la última chance con el último impostor deja ganar a los inocentes y resalta la secreta (S32)',
+    (tester) async {
+      final started = await startGame(
+        tester,
+        const ['Sofía', 'Nacho', 'Vale', 'Lu'],
+        seed: 76,
+        mode: GameMode.camaleon,
+      );
+      final game = started.game;
+      final round = game.current!;
+      final players = game.settings.players;
+      final grid = round.camaleonGrid!;
+      final secret = round.word!.word;
+      final imp = round.impostors.single;
+
+      await tester.tap(find.text('Repartir cartas'));
+      await tester.pumpAndSettle();
+      await dealAll(tester, game);
+      await talkAll(tester, game);
+      await voteOut(tester, game, imp);
+      expect(find.text('ÚLTIMA CHANCE'), findsOneWidget);
+      final wrong = grid.firstWhere((word) => word != secret);
+      await tester.tap(
+        find.descendant(of: find.byType(WordGrid), matching: find.text(wrong)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('¡LO ATRAPARON!'), findsOneWidget);
+      expect(find.text('LA PALABRA ERA'), findsOneWidget);
+      final resultGrid = tester.widget<WordGrid>(find.byType(WordGrid));
+      expect(resultGrid.words, grid);
+      expect(resultGrid.highlighted, secret);
+      for (var i = 0; i < players.length; i++) {
+        expect(game.scores[i], i == imp ? 0 : 1, reason: players[i].name);
+      }
     },
   );
 }

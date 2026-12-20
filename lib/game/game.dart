@@ -16,7 +16,8 @@ enum GameMode {
   incognito('Incógnito'),
   chaos('Caos'),
   drawing('Dibujo'),
-  questions('Preguntas');
+  questions('Preguntas'),
+  camaleon('Camaleón');
 
   const GameMode(this.label);
   final String label;
@@ -29,6 +30,9 @@ const defaultRounds = 5;
 /// Optional roles need room for their extra seat (S25).
 const minPlayersMrWhite = 5;
 const minPlayersBufon = 5;
+
+/// Camaleón shows a 4×4 grid from one category (S32).
+const camaleonGridSize = 16;
 
 /// Dibujo starts as a fake-artist table and needs a fourth player (S24).
 int minPlayersFor(GameMode mode) => mode == GameMode.drawing ? 4 : minPlayers;
@@ -50,6 +54,7 @@ class GameSettings {
     this.hintsOn = true,
     this.mrWhite = false,
     this.bufon = false,
+    this.contrarreloj = false,
     this.rounds = defaultRounds,
   }) : players = List.unmodifiable(players),
        categoryIds = List.unmodifiable(categoryIds),
@@ -73,6 +78,13 @@ class GameSettings {
     if (mode != GameMode.questions && categoryIds.isEmpty) {
       throw ArgumentError('Pick at least one category');
     }
+    if (mode == GameMode.camaleon &&
+        !Catalog.byIds(categoryIds)
+            .any((c) => c.words.length >= camaleonGridSize)) {
+      throw ArgumentError(
+        'Camaleón needs a category with at least $camaleonGridSize words',
+      );
+    }
   }
 
   final List<Player> players;
@@ -82,6 +94,7 @@ class GameSettings {
   final bool hintsOn;
   final bool mrWhite;
   final bool bufon;
+  final bool contrarreloj;
   final int rounds;
 }
 
@@ -128,6 +141,7 @@ class Round {
     this.mrWhite,
     this.bufon,
     this.fakeWord,
+    this.camaleonGrid,
   });
 
   final int number;
@@ -145,6 +159,9 @@ class Round {
   final int? mrWhite;
   final int? bufon;
   final String? fakeWord;
+
+  /// The 16 words shown in Camaleón, including the secret word (S32).
+  final List<String>? camaleonGrid;
 
   /// Players voted out this round, in voting order (S10).
   final List<int> eliminated = [];
@@ -219,6 +236,14 @@ class Round {
         categoryName: category!.name,
       );
     }
+    if (mode == GameMode.camaleon) {
+      return RoleCard(
+        isImpostor: true,
+        showsImpostorLabel: true,
+        text: null,
+        categoryName: category!.name,
+      );
+    }
     if (mode == GameMode.incognito) {
       return RoleCard(
         isImpostor: true,
@@ -267,6 +292,7 @@ class RoundResult {
     required this.impostors,
     this.mrWhiteWon = false,
     this.bufonWon = false,
+    this.timedOut = false,
     this.gains = const {},
   });
 
@@ -281,6 +307,9 @@ class RoundResult {
 
   /// Bufón was voted out and won the round alone (S25).
   final bool bufonWon;
+
+  /// Contrarreloj reached 0:00 before a vote was confirmed (S31).
+  final bool timedOut;
 
   /// Points each player earned this round, keyed by player index.
   final Map<int, int> gains;
@@ -317,9 +346,16 @@ class Game {
     Category? category;
     WordEntry? word;
     QuestionPair? questionPair;
+    List<String>? camaleonGrid;
     if (questions) {
       questionPair = _pickQuestion();
       usedQuestions.add(questionPair.key);
+    } else if (settings.mode == GameMode.camaleon) {
+      final picked = _pickCamaleon();
+      category = picked.$1;
+      word = picked.$2;
+      camaleonGrid = picked.$3;
+      usedWords.add(word.word);
     } else {
       final picked = _pickWord();
       category = picked.$1;
@@ -378,6 +414,7 @@ class Game {
       mrWhite: mrWhiteSeat,
       bufon: bufonSeat,
       fakeWord: fake,
+      camaleonGrid: camaleonGrid,
     );
     rounds.add(round);
     return round;
@@ -459,6 +496,17 @@ class Game {
     return null;
   }
 
+  /// Ends the round on a Contrarreloj timeout: the impostors' team wins with
+  /// the usual scoring, including a surviving Mr. White, never the Bufón
+  /// (S31).
+  RoundResult timeOut() {
+    final round = current;
+    if (round == null || round.result != null || round.awaitingEscapeGuess) {
+      throw StateError('No vote is open');
+    }
+    return _finish(round, RoundWinner.impostors, timedOut: true);
+  }
+
   /// Awards the round's points. Impostors and citizens get +1 each
   /// (eliminated winners included); a surviving Mr. White scores +1 with a
   /// winning impostor side; Mr. White alone gets +2 and Bufón alone +3 (S25).
@@ -466,6 +514,7 @@ class Game {
     Round round,
     RoundWinner winner, {
     bool escapeGuessed = false,
+    bool timedOut = false,
   }) {
     final gains = <int, int>{};
     void award(int player, int points) {
@@ -495,6 +544,7 @@ class Game {
       impostors: round.impostors,
       mrWhiteWon: winner == RoundWinner.mrWhite,
       bufonWon: winner == RoundWinner.bufon,
+      timedOut: timedOut,
       gains: Map.unmodifiable(gains),
     );
   }
@@ -538,5 +588,42 @@ class Game {
     }
     if (options.isEmpty) options = pool;
     return options[_random.nextInt(options.length)];
+  }
+
+  /// Picks one selected category with at least 16 words, one secret word
+  /// (avoiding recent and already used secrets) and 15 other distinct words
+  /// from that category, shuffled into the 4×4 grid (S32).
+  (Category, WordEntry, List<String>) _pickCamaleon() {
+    final eligible = [
+      for (final c in Catalog.byIds(settings.categoryIds))
+        if (c.words.length >= camaleonGridSize) c,
+    ];
+    final category = eligible[_random.nextInt(eligible.length)];
+    final used = usedWords.map(normalizeWord).toSet();
+    var secretOptions = category.words
+        .where(
+          (w) =>
+              !used.contains(normalizeWord(w.word)) &&
+              !_recent.contains(normalizeWord(w.word)),
+        )
+        .toList();
+    if (secretOptions.isEmpty) {
+      secretOptions = category.words
+          .where((w) => !used.contains(normalizeWord(w.word)))
+          .toList();
+    }
+    if (secretOptions.isEmpty) secretOptions = category.words.toList();
+    final secret = secretOptions[_random.nextInt(secretOptions.length)];
+    final secretNorm = normalizeWord(secret.word);
+    final others =
+        category.words
+            .where((w) => normalizeWord(w.word) != secretNorm)
+            .toList()
+          ..shuffle(_random);
+    final grid = [
+      secret.word,
+      ...others.take(camaleonGridSize - 1).map((w) => w.word),
+    ]..shuffle(_random);
+    return (category, secret, List.unmodifiable(grid));
   }
 }

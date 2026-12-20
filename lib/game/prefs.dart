@@ -18,6 +18,7 @@ class AppPrefs {
   static const _mode = 'mode';
   static const _mrWhite = 'mr_white';
   static const _bufon = 'bufon';
+  static const _contrarreloj = 'contrarreloj';
 
   final SharedPreferences _prefs;
 
@@ -28,6 +29,7 @@ class AppPrefs {
   bool get animations => _prefs.getBool(_animations) ?? true;
   bool get mrWhite => _prefs.getBool(_mrWhite) ?? false;
   bool get bufon => _prefs.getBool(_bufon) ?? false;
+  bool get contrarreloj => _prefs.getBool(_contrarreloj) ?? false;
   List<String> get recentWords => _prefs.getStringList(_recent) ?? const [];
 
   /// Chosen game mode; old saves without it or with an unknown value fall
@@ -79,6 +81,7 @@ class AppPrefs {
   Future<void> setMode(GameMode mode) => _prefs.setString(_mode, mode.name);
   Future<void> setMrWhite(bool on) => _prefs.setBool(_mrWhite, on);
   Future<void> setBufon(bool on) => _prefs.setBool(_bufon, on);
+  Future<void> setContrarreloj(bool on) => _prefs.setBool(_contrarreloj, on);
 
   /// Appends [words] as the newest entries, dropping older duplicates and
   /// keeping only the last [maxRecentWords].

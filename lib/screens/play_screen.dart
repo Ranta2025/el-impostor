@@ -10,11 +10,14 @@ import '../game/game.dart';
 import '../game/prefs.dart';
 import '../theme/palettes.dart';
 import '../ui/aurora_background.dart';
+import '../ui/countdown.dart';
 import '../ui/drawing_canvas.dart';
 import '../ui/scope.dart';
 import '../ui/widgets.dart';
+import '../ui/word_grid.dart';
 
 enum _Phase {
+  grid,
   handoff,
   clue,
   drawing,
@@ -77,12 +80,16 @@ class _PlayScreenState extends State<PlayScreen>
   int _drawTurn = 0;
   List<DrawingStroke> _strokes = [];
   DrawingStroke? _pendingStroke;
+  int _voteSerial = 0;
 
   @override
   void initState() {
     super.initState();
     _game = widget.game;
     _round = _game.current ?? _game.startRound();
+    if (_game.settings.mode == GameMode.camaleon) {
+      _phase = _Phase.grid;
+    }
   }
 
   @override
@@ -101,7 +108,9 @@ class _PlayScreenState extends State<PlayScreen>
 
   void _resetRoundState(Round next) {
     _round = next;
-    _phase = _Phase.handoff;
+    _phase = _game.settings.mode == GameMode.camaleon
+        ? _Phase.grid
+        : _Phase.handoff;
     _handoffIndex = 0;
     _pressing = false;
     _lift = 0;
@@ -370,6 +379,20 @@ class _PlayScreenState extends State<PlayScreen>
     _openVote();
   }
 
+  void _startHandoff() {
+    if (_phase != _Phase.grid || !_takeLock()) return;
+    setState(() {
+      _phase = _Phase.handoff;
+      _handoffIndex = 0;
+      _pressing = false;
+      _lift = 0;
+      _liftedFar = false;
+      _drop.stop();
+      _dropAnimation = null;
+      _revealedOnce = false;
+    });
+  }
+
   void _openVote() {
     if (_phase != _Phase.clue &&
         _phase != _Phase.drawing &&
@@ -382,6 +405,17 @@ class _PlayScreenState extends State<PlayScreen>
       _phase = _Phase.vote;
       _selectedAccused = null;
       _pressing = false;
+      _voteSerial++;
+    });
+  }
+
+  void _timeOutVote() {
+    if (_phase != _Phase.vote || _game.current?.result != null) return;
+    _game.timeOut();
+    _rememberWord();
+    setState(() {
+      _selectedAccused = null;
+      _phase = _Phase.result;
     });
   }
 
@@ -631,6 +665,7 @@ class _PlayScreenState extends State<PlayScreen>
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 480),
                 child: switch (_phase) {
+                  _Phase.grid => _buildGrid(context, p),
                   _Phase.handoff => _buildHandoff(context, p),
                   _Phase.clue => _buildClue(context, p),
                   _Phase.drawing => _buildDrawing(context, p),
@@ -664,6 +699,50 @@ class _PlayScreenState extends State<PlayScreen>
           style: kickerStyle(p, color: p.foreground).copyWith(letterSpacing: 1),
         ),
       ),
+    );
+  }
+
+  Widget _buildGrid(BuildContext context, ImpostorPalette p) {
+    final grid = _round.camaleonGrid!;
+    return Column(
+      children: [
+        Expanded(
+          child: _FillScroll(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
+            children: [
+              _roundChip(p),
+              const Spacer(),
+              const SizedBox(height: 14),
+              Text(
+                'ESTAS SON LAS 16 PALABRAS',
+                textAlign: TextAlign.center,
+                style: kickerStyle(p, color: p.accent).copyWith(fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _round.category!.name,
+                textAlign: TextAlign.center,
+                style: titleStyle(p, size: 36),
+              ),
+              const SizedBox(height: 16),
+              WordGrid(
+                key: const ValueKey('word-grid'),
+                words: grid,
+                cellHeight: 46,
+              ),
+              const Spacer(flex: 2),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+          child: PillButton(
+            label: 'Repartir cartas',
+            expand: true,
+            onPressed: _startHandoff,
+          ),
+        ),
+      ],
     );
   }
 
@@ -778,6 +857,7 @@ class _PlayScreenState extends State<PlayScreen>
                                 player: player,
                                 category: _round.category,
                                 mode: _game.settings.mode,
+                                gridWords: _round.camaleonGrid,
                               ),
                             ),
                           Positioned.fill(
@@ -1232,6 +1312,21 @@ class _PlayScreenState extends State<PlayScreen>
                     color: p.soft,
                   ),
                 ),
+                if (_game.settings.contrarreloj) ...[
+                  const SizedBox(height: 12),
+                  VoteCountdown(
+                    key: ValueKey('vote-countdown-$_voteSerial'),
+                    onTimeout: _timeOutVote,
+                  ),
+                ],
+                if (_game.settings.mode == GameMode.camaleon) ...[
+                  const SizedBox(height: 14),
+                  WordGrid(
+                    key: const ValueKey('word-grid'),
+                    words: _round.camaleonGrid!,
+                    cellHeight: 40,
+                  ),
+                ],
                 if (_game.settings.mode == GameMode.drawing) ...[
                   const SizedBox(height: 14),
                   SizedBox(
@@ -1460,7 +1555,7 @@ class _PlayScreenState extends State<PlayScreen>
     final result = _round.result;
     if (result == null) return _buildEscapeGuess(context, p);
     final players = _game.settings.players;
-    final accused = players[_accused!];
+    final accused = _accused == null ? null : players[_accused!];
     final mrWhiteWon = result.mrWhiteWon;
     final bufonWon = result.bufonWon;
     final soloWinner = mrWhiteWon
@@ -1468,7 +1563,9 @@ class _PlayScreenState extends State<PlayScreen>
         : bufonWon
         ? _round.bufon
         : null;
-    final headline = mrWhiteWon
+    final headline = result.timedOut
+        ? '¡SE ACABÓ EL TIEMPO!'
+        : mrWhiteWon
         ? '¡GANÓ MR. WHITE!'
         : bufonWon
         ? '¡GANÓ EL BUFÓN!'
@@ -1548,7 +1645,8 @@ class _PlayScreenState extends State<PlayScreen>
                 ),
               if (!result.citizensWin &&
                   !result.escapeGuessed &&
-                  soloWinner == null)
+                  soloWinner == null &&
+                  accused != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 3),
                   child: Text(
@@ -1620,6 +1718,15 @@ class _PlayScreenState extends State<PlayScreen>
                         ],
                       ),
               ),
+              if (_game.settings.mode == GameMode.camaleon) ...[
+                const SizedBox(height: 14),
+                WordGrid(
+                  key: const ValueKey('word-grid'),
+                  words: _round.camaleonGrid!,
+                  highlighted: _round.word!.word,
+                  cellHeight: 38,
+                ),
+              ],
               if (_game.settings.mode == GameMode.drawing) ...[
                 const SizedBox(height: 14),
                 SizedBox(
@@ -1737,7 +1844,9 @@ class _PlayScreenState extends State<PlayScreen>
               ),
               const SizedBox(height: 8),
               Text(
-                '${accused.name} dice en voz alta cuál cree que era la palabra. ¿Acertó?',
+                _game.settings.mode == GameMode.camaleon
+                    ? '${accused.name} toca en la grilla cuál cree que era la palabra.'
+                    : '${accused.name} dice en voz alta cuál cree que era la palabra. ¿Acertó?',
                 style: TextStyle(
                   fontSize: 18,
                   height: 1.3,
@@ -1746,25 +1855,35 @@ class _PlayScreenState extends State<PlayScreen>
                 ),
               ),
               const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: _ChoiceButton(
-                      label: 'Sí, acertó',
-                      primary: false,
-                      onTap: () => _finishEscape(true),
-                    ),
+              if (_game.settings.mode == GameMode.camaleon)
+                WordGrid(
+                  key: const ValueKey('word-grid'),
+                  words: _round.camaleonGrid!,
+                  cellHeight: 44,
+                  onWordTap: (word) => _finishEscape(
+                    normalizeWord(word) == normalizeWord(_round.word!.word),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _ChoiceButton(
-                      label: 'No acertó',
-                      primary: true,
-                      onTap: () => _finishEscape(false),
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: _ChoiceButton(
+                        label: 'Sí, acertó',
+                        primary: false,
+                        onTap: () => _finishEscape(true),
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _ChoiceButton(
+                        label: 'No acertó',
+                        primary: true,
+                        onTap: () => _finishEscape(false),
+                      ),
+                    ),
+                  ],
+                ),
             ],
           ),
         ),
@@ -1998,18 +2117,173 @@ class _RevealedCard extends StatelessWidget {
     required this.player,
     required this.category,
     required this.mode,
+    this.gridWords,
   });
 
   final RoleCard card;
   final Player player;
   final Category? category;
   final GameMode mode;
+  final List<String>? gridWords;
 
   @override
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
     final isDrawing = mode == GameMode.drawing;
     final isQuestions = mode == GameMode.questions;
+    if (mode == GameMode.camaleon) {
+      final grid = gridWords ?? const <String>[];
+      if (card.isMrWhite) {
+        return HoloFrame(
+          borderRadius: 24,
+          borderWidth: 3,
+          faceColor: p.cardInk,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: _FitCardContent(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  'Sos MR. WHITE',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 26,
+                    height: 1,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.8,
+                    color: p.accent,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'No tenés palabra. Escuchá a los demás y disimulá.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.25,
+                    fontWeight: FontWeight.w800,
+                    color: p.card,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                WordGrid(
+                  key: const ValueKey('word-grid'),
+                  words: grid,
+                  cellHeight: 28,
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      if (card.isImpostor) {
+        return HoloFrame(
+          borderRadius: 24,
+          borderWidth: 3,
+          faceColor: p.cardInk,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: _FitCardContent(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  'Sos el CAMALEÓN',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 28,
+                    height: 1,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.8,
+                    color: p.accent,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                WordGrid(
+                  key: const ValueKey('word-grid'),
+                  words: grid,
+                  cellHeight: 28,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Una de estas es la secreta. Disimulá.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.25,
+                    fontWeight: FontWeight.w800,
+                    color: p.card,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      return HoloFrame(
+        borderRadius: 24,
+        borderWidth: 3,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: _FitCardContent(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (card.isBufon) ...[
+                Text(
+                  'Sos el BUFÓN',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 22,
+                    height: 1,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.6,
+                    color: p.cardInk,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'Tenés la palabra, pero ganás si te votan para afuera.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1.2,
+                    fontWeight: FontWeight.w700,
+                    color: p.cardInk.withValues(alpha: 0.78),
+                  ),
+                ),
+                const SizedBox(height: 6),
+              ],
+              SizedBox(
+                width: double.infinity,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    card.text ?? '',
+                    style: TextStyle(
+                      fontSize: 46,
+                      height: 0.95,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -1.8,
+                      color: p.cardInk,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              WordGrid(
+                key: const ValueKey('word-grid'),
+                words: grid,
+                highlighted: card.text,
+                cellHeight: 28,
+                darkCells: true,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     if (card.isMrWhite) {
       return HoloFrame(
         borderRadius: 24,

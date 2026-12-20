@@ -13,6 +13,7 @@ void main() {
     expect(prefs.animations, isTrue);
     expect(prefs.recentWords, isEmpty);
     expect(prefs.mode, GameMode.classic);
+    expect(prefs.contrarreloj, isFalse);
   });
 
   test(
@@ -132,5 +133,32 @@ void main() {
     final older = await AppPrefs.load();
     expect(older.mrWhite, isFalse);
     expect(older.bufon, isFalse);
+    expect(older.contrarreloj, isFalse);
+  });
+
+  test(
+    'Contrarreloj defaults off and persists like the other switches (S31)',
+    () async {
+      final prefs = await AppPrefs.load();
+      expect(prefs.contrarreloj, isFalse);
+      await prefs.setContrarreloj(true);
+      expect((await AppPrefs.load()).contrarreloj, isTrue);
+      await prefs.setContrarreloj(false);
+      final reloaded = await AppPrefs.load();
+      expect(reloaded.contrarreloj, isFalse);
+      expect(reloaded.mrWhite, isFalse);
+      expect(reloaded.bufon, isFalse);
+    },
+  );
+
+  test('Camaleón mode persists like the others (S32)', () async {
+    final prefs = await AppPrefs.load();
+    await prefs.setMode(GameMode.camaleon);
+    expect((await AppPrefs.load()).mode, GameMode.camaleon);
+    await prefs.setMode(GameMode.questions);
+    await prefs.setMode(GameMode.camaleon);
+    final reloaded = await AppPrefs.load();
+    expect(reloaded.mode, GameMode.camaleon);
+    expect(reloaded.contrarreloj, isFalse);
   });
 }

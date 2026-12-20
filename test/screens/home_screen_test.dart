@@ -72,8 +72,14 @@ void main() {
       await tester.tap(find.text('Dibujo'));
       await tester.pumpAndSettle();
       expect(find.text('Preguntas'), findsOneWidget);
+      expect(find.text('No aplica en Preguntas'), findsOneWidget);
 
       await tester.tap(find.text('Preguntas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Camaleón'), findsOneWidget);
+      expect(find.text('No aplica en Camaleón'), findsOneWidget);
+
+      await tester.tap(find.text('Camaleón'));
       await tester.pumpAndSettle();
       expect(find.text('Clásico'), findsOneWidget);
     },
@@ -361,7 +367,58 @@ void main() {
   );
 
   testWidgets(
-    'el botón ? abre la hoja "Cómo se juega" con las 9 entradas y la cierra (S30)',
+    'Camaleón es el sexto modo, mantiene categorías activas, desactiva la pista y persiste (S32)',
+    (tester) async {
+      final prefs = await testPrefs();
+      await pumpImpostorApp(tester, prefs);
+      for (final current in ['Clásico', 'Incógnito', 'Caos', 'Dibujo']) {
+        await tester.tap(find.text(current));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Preguntas'), findsOneWidget);
+      await tester.tap(find.text('Preguntas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Camaleón'), findsOneWidget);
+      expect(find.text('No aplica en Camaleón'), findsOneWidget);
+      expect(find.text('No aplica en Preguntas'), findsNothing);
+      expect(find.text('3 mezcladas'), findsOneWidget);
+      expect(prefs.mode, GameMode.camaleon);
+      expect((await AppPrefs.load()).mode, GameMode.camaleon);
+
+      for (final name in ['Sofía', 'Nacho', 'Vale']) {
+        await addPlayer(tester, name);
+      }
+      await tester.tap(find.text('Repartir cartas'));
+      await tester.pumpAndSettle();
+      expect(find.text('ESTAS SON LAS 16 PALABRAS'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Contrarreloj arranca apagado, muestra su subtítulo completo y persiste (S31)',
+    (tester) async {
+      final prefs = await testPrefs();
+      await pumpImpostorApp(tester, prefs);
+      expect(find.text('Contrarreloj'), findsOneWidget);
+      expect(find.text('90 s para debatir y votar'), findsOneWidget);
+      expect(prefs.contrarreloj, isFalse);
+
+      await tester.ensureVisible(find.text('Contrarreloj'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Contrarreloj'));
+      await tester.pumpAndSettle();
+      expect(prefs.contrarreloj, isTrue);
+      expect((await AppPrefs.load()).contrarreloj, isTrue);
+
+      await tester.pumpWidget(const SizedBox());
+      await pumpImpostorApp(tester, await AppPrefs.load());
+      expect(find.text('Contrarreloj'), findsOneWidget);
+      expect(find.text('90 s para debatir y votar'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'el botón ? abre la hoja "Cómo se juega" con las 11 entradas y la cierra (S30, S31, S32)',
     (tester) async {
       final prefs = await testPrefs();
       await pumpImpostorApp(tester, prefs);
@@ -390,12 +447,20 @@ void main() {
           'Todos responden en voz alta la misma pregunta, menos el impostor, que recibe otra parecida sin saberlo. Después se revela la pregunta y votan.',
         ),
         (
+          'Camaleón',
+          'Todos ven 16 palabras de un tema, pero solo los inocentes saben cuál es la secreta. El camaleón tiene que deducirla. Si lo atrapan, toca la que cree y la app le dice si acertó.',
+        ),
+        (
           'Mr. White (opcional)',
           'No recibe palabra y juega del lado de los impostores. Si lo votan para afuera y adivina la palabra, gana solo. Necesita 5 jugadores o más.',
         ),
         (
           'Bufón (opcional)',
           'Tiene la palabra como los inocentes, pero quiere que lo voten. Si lo sacan, gana solo. Necesita 5 jugadores o más.',
+        ),
+        (
+          'Contrarreloj (opcional)',
+          'Al abrir la votación hay 90 segundos para decidir. Si se acaba el tiempo sin sacar a nadie, ganan los impostores.',
         ),
         (
           'Pista al impostor',

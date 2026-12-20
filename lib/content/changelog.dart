@@ -18,6 +18,14 @@ class ReleaseNote {
 /// Bundled release notes, newest first (S26). Every release adds its entry.
 const List<ReleaseNote> releaseNotes = [
   ReleaseNote(
+    version: '0.1.8',
+    title: 'Contrarreloj y Camaleón',
+    bullets: [
+      'Nuevo modo Camaleón: todos ven 16 palabras y el camaleón tiene que adivinar cuál es la secreta.',
+      'Contrarreloj opcional: 90 segundos para votar o ganan los impostores.',
+    ],
+  ),
+  ReleaseNote(
     version: '0.1.7',
     title: 'Modo Preguntas',
     bullets: [

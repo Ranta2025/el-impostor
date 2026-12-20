@@ -18,6 +18,7 @@ GameSettings _settings({
   bool hints = true,
   bool mrWhite = false,
   bool bufon = false,
+  bool contrarreloj = false,
   List<String> categories = const ['comida'],
   int rounds = defaultRounds,
 }) => GameSettings(
@@ -27,6 +28,7 @@ GameSettings _settings({
   hintsOn: hints,
   mrWhite: mrWhite,
   bufon: bufon,
+  contrarreloj: contrarreloj,
   categoryIds: categories,
   rounds: rounds,
 );
@@ -100,6 +102,42 @@ void main() {
           3,
           reason: mode.label,
         );
+      }
+    });
+
+    test('Camaleón is the sixth mode, accepts 3 players with categories and needs a category of 16+ words (S32)', () {
+      expect(GameMode.values.last, GameMode.camaleon);
+      expect(GameMode.camaleon.label, 'Camaleón');
+      expect(minPlayersFor(GameMode.camaleon), 3);
+      final settings = GameSettings(
+        players: _players(3),
+        categoryIds: const ['comida'],
+        mode: GameMode.camaleon,
+      );
+      expect(settings.mode, GameMode.camaleon);
+      expect(
+        () => _settings(mode: GameMode.camaleon, categories: const []),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            _settings(mode: GameMode.camaleon, categories: const ['no_existe']),
+        throwsArgumentError,
+      );
+      expect(settings.contrarreloj, isFalse);
+    });
+
+    test('Contrarreloj is off by default and combines with every mode and role (S31)', () {
+      expect(_settings().contrarreloj, isFalse);
+      for (final mode in GameMode.values) {
+        final settings = _settings(
+          players: 5,
+          mode: mode,
+          mrWhite: true,
+          bufon: true,
+          contrarreloj: true,
+        );
+        expect(settings.contrarreloj, isTrue, reason: mode.label);
       }
     });
   });
@@ -746,7 +784,7 @@ void main() {
     test(
       'Preguntas is the fifth mode and accepts 3 players without categories',
       () {
-        expect(GameMode.values.last, GameMode.questions);
+        expect(GameMode.values[4], GameMode.questions);
         expect(GameMode.questions.label, 'Preguntas');
         expect(minPlayersFor(GameMode.questions), 3);
         final settings = GameSettings(
@@ -936,8 +974,240 @@ void main() {
       () {
         final round = Game(_settings(), random: Random(60)).startRound();
         expect(round.questionPair, isNull);
+        expect(round.camaleonGrid, isNull);
         expect(round.word, isNotNull);
         expect(round.category, isNotNull);
+      },
+    );
+  });
+
+  group('Contrarreloj (S31)', () {
+    test(
+      'timeout ends the round with an impostors win and their usual points',
+      () {
+        final game = Game(
+          _settings(players: 6, mode: GameMode.classic, impostors: 2),
+          random: Random(81),
+        );
+        final round = game.startRound();
+        final result = game.timeOut();
+        expect(result.timedOut, isTrue);
+        expect(result.citizensWin, isFalse);
+        expect(result.escapeGuessed, isFalse);
+        expect(result.eliminated, isEmpty);
+        expect(round.result, same(result));
+        for (var i = 0; i < 6; i++) {
+          expect(
+            game.scores[i],
+            round.impostors.contains(i) ? 1 : 0,
+            reason: 'P$i',
+          );
+        }
+      },
+    );
+
+    test(
+      'timeout includes a surviving Mr. White and never the Bufón (S25)',
+      () {
+        final game = Game(
+          _settings(
+            players: 6,
+            mode: GameMode.classic,
+            mrWhite: true,
+            bufon: true,
+          ),
+          random: Random(82),
+        );
+        final round = game.startRound();
+        final mw = round.mrWhite!;
+        final bufon = round.bufon!;
+        final imp = round.impostors.single;
+        final result = game.timeOut();
+        expect(result.timedOut, isTrue);
+        expect(result.mrWhiteWon, isFalse);
+        expect(result.bufonWon, isFalse);
+        for (var i = 0; i < 6; i++) {
+          expect(game.scores[i], (i == imp || i == mw) ? 1 : 0, reason: 'P$i');
+        }
+        expect(game.scores[bufon], 0);
+      },
+    );
+
+    test('an eliminated Mr. White does not score on timeout', () {
+      final game = Game(
+        _settings(players: 6, mode: GameMode.classic, mrWhite: true),
+        random: Random(83),
+      );
+      final round = game.startRound();
+      final mw = round.mrWhite!;
+      final imp = round.impostors.single;
+      expect(game.eliminate(mw), VoteOutcome.mrWhiteCaught);
+      expect(game.finishEscape(guessed: false), isNull);
+      final result = game.timeOut();
+      expect(result.timedOut, isTrue);
+      expect(game.scores[mw], 0);
+      expect(game.scores[imp], 1);
+    });
+
+    test('timeout combines with every mode and cannot settle a closed or pending round', () {
+      for (final mode in GameMode.values) {
+        final game = Game(
+          _settings(players: 5, mode: mode, mrWhite: true, bufon: true),
+          random: Random(84),
+        );
+        game.startRound();
+        expect(game.timeOut().timedOut, isTrue, reason: mode.label);
+        expect(game.timeOut, throwsStateError, reason: mode.label);
+      }
+      final pending = Game(
+        _settings(players: 6, mode: GameMode.camaleon),
+        random: Random(85),
+      );
+      final round = pending.startRound();
+      pending.eliminate(round.impostors.single);
+      expect(pending.timeOut, throwsStateError);
+    });
+  });
+
+  group('Camaleón (S32)', () {
+    test('grid: 16 distinct words from one selected category with the secret among them', () {
+      for (var seed = 0; seed < 20; seed++) {
+        final round = Game(
+          _settings(
+            players: 5,
+            mode: GameMode.camaleon,
+            categories: const ['comida', 'cine'],
+          ),
+          random: Random(seed),
+        ).startRound();
+        final category = round.category!;
+        expect(['comida', 'cine'], contains(category.id));
+        expect(category.words.length, greaterThanOrEqualTo(16));
+        final grid = round.camaleonGrid!;
+        expect(grid, hasLength(16));
+        expect(grid.map(normalizeWord).toSet(), hasLength(16));
+        final wordsInCategory = category.words
+            .map((w) => normalizeWord(w.word))
+            .toSet();
+        for (final word in grid) {
+          expect(
+            wordsInCategory,
+            contains(normalizeWord(word)),
+            reason: 'seed $seed: $word',
+          );
+        }
+        expect(grid, contains(round.word!.word));
+        expect(category.words.map((w) => w.word), contains(round.word!.word));
+      }
+    });
+
+    test('secret avoids recent words and repeats while the pool allows', () {
+      final comida = Catalog.byIds(['comida']).single.words;
+      final recent = comida.take(6).map((w) => normalizeWord(w.word)).toList();
+      final game = Game(
+        _settings(players: 5, mode: GameMode.camaleon),
+        random: Random(71),
+        recentWords: recent,
+      );
+      final seen = <String>{};
+      for (var r = 0; r < 5; r++) {
+        final round = game.startRound();
+        final secret = normalizeWord(round.word!.word);
+        expect(seen.add(secret), isTrue, reason: 'round ${r + 1}');
+        expect(recent, isNot(contains(secret)), reason: 'round ${r + 1}');
+        expect(round.camaleonGrid, hasLength(16));
+        expect(round.camaleonGrid!.map(normalizeWord).toSet(), hasLength(16));
+        _catchAll(game);
+      }
+    });
+
+    test('deal: citizens and Bufón get the secret; the camaleón gets no hint and Mr. White nothing', () {
+      final round = Game(
+        _settings(
+          players: 5,
+          mode: GameMode.camaleon,
+          hints: true,
+          mrWhite: true,
+          bufon: true,
+        ),
+        random: Random(72),
+      ).startRound();
+      final secret = round.word!.word;
+      expect(round.camaleonGrid, contains(secret));
+      for (var i = 0; i < 5; i++) {
+        final card = round.cardFor(i);
+        if (i == round.mrWhite) {
+          expect(card.isMrWhite, isTrue);
+          expect(card.text, isNull);
+          expect(card.categoryName, isNull);
+        } else if (i == round.bufon) {
+          expect(card.isBufon, isTrue);
+          expect(card.isImpostor, isFalse);
+          expect(card.text, secret);
+        } else if (round.impostors.contains(i)) {
+          expect(card.isImpostor, isTrue);
+          expect(card.text, isNull);
+          expect(card.text, isNot(round.word!.hint));
+          expect(card.categoryName, round.category!.name);
+        } else {
+          expect(card.isImpostor, isFalse);
+          expect(card.text, secret);
+          expect(card.categoryName, round.category!.name);
+        }
+      }
+    });
+
+    test('last chance: a right guess wins for the impostors; a miss continues or ends by the usual rules', () {
+      final right = Game(
+        _settings(players: 6, mode: GameMode.camaleon, impostors: 2),
+        random: Random(73),
+      );
+      final rightRound = right.startRound();
+      final first = rightRound.impostors.first;
+      expect(right.eliminate(first), VoteOutcome.impostorCaught);
+      final won = right.finishEscape(guessed: true)!;
+      expect(won.escapeGuessed, isTrue);
+      expect(won.citizensWin, isFalse);
+      for (var i = 0; i < 6; i++) {
+        expect(
+          right.scores[i],
+          rightRound.impostors.contains(i) ? 1 : 0,
+          reason: 'P$i',
+        );
+      }
+
+      final miss = Game(
+        _settings(players: 6, mode: GameMode.camaleon, impostors: 2),
+        random: Random(74),
+      );
+      final missRound = miss.startRound();
+      final imps = missRound.impostors.toList();
+      expect(miss.eliminate(imps[0]), VoteOutcome.impostorCaught);
+      expect(miss.finishEscape(guessed: false), isNull);
+      expect(missRound.result, isNull);
+      expect(missRound.eliminated, [imps[0]]);
+      expect(miss.eliminate(imps[1]), VoteOutcome.impostorCaught);
+      final lost = miss.finishEscape(guessed: false)!;
+      expect(lost.citizensWin, isTrue);
+      expect(lost.escapeGuessed, isFalse);
+      for (var i = 0; i < 6; i++) {
+        expect(miss.scores[i], imps.contains(i) ? 0 : 1, reason: 'P$i');
+      }
+    });
+
+    test(
+      'Mr. White caught in Camaleón uses the same single-word guess rules',
+      () {
+        final game = Game(
+          _settings(players: 6, mode: GameMode.camaleon, mrWhite: true),
+          random: Random(75),
+        );
+        final round = game.startRound();
+        final mw = round.mrWhite!;
+        expect(game.eliminate(mw), VoteOutcome.mrWhiteCaught);
+        final result = game.finishEscape(guessed: true)!;
+        expect(result.mrWhiteWon, isTrue);
+        expect(game.scores[mw], 2);
       },
     );
   });

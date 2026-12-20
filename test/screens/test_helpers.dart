@@ -57,10 +57,12 @@ Future<StartedGame> startGame(
   GameMode mode = GameMode.classic,
   bool mrWhite = false,
   bool bufon = false,
+  bool contrarreloj = false,
 }) async {
   final prefs = await testPrefs();
   if (mrWhite) await prefs.setMrWhite(true);
   if (bufon) await prefs.setBufon(true);
+  if (contrarreloj) await prefs.setContrarreloj(true);
   late Game created;
   await pumpImpostorApp(
     tester,

@@ -32,6 +32,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _hintsOn = true;
   bool _mrWhite = false;
   bool _bufon = false;
+  bool _contrarreloj = false;
 
   @override
   void initState() {
@@ -39,6 +40,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _mode = widget.prefs.mode;
     _mrWhite = widget.prefs.mrWhite;
     _bufon = widget.prefs.bufon;
+    _contrarreloj = widget.prefs.contrarreloj;
     _clampImpostors();
   }
 
@@ -82,6 +84,11 @@ class _HomeScreenState extends State<HomeScreen> {
       _clampImpostors();
     });
     widget.prefs.setBufon(on);
+  }
+
+  void _setContrarreloj(bool on) {
+    setState(() => _contrarreloj = on);
+    widget.prefs.setContrarreloj(on);
   }
 
   Suspect _suggestSuspect() {
@@ -155,7 +162,8 @@ class _HomeScreenState extends State<HomeScreen> {
       GameMode.incognito => GameMode.chaos,
       GameMode.chaos => GameMode.drawing,
       GameMode.drawing => GameMode.questions,
-      GameMode.questions => GameMode.classic,
+      GameMode.questions => GameMode.camaleon,
+      GameMode.camaleon => GameMode.classic,
     };
     setState(() => _mode = next);
     widget.prefs.setMode(next);
@@ -171,6 +179,7 @@ class _HomeScreenState extends State<HomeScreen> {
       hintsOn: _hintsOn,
       mrWhite: _mrWhite,
       bufon: _bufon,
+      contrarreloj: _contrarreloj,
     );
     final game = widget.createGame(settings, widget.prefs.recentWords);
     Navigator.of(context).push(
@@ -192,6 +201,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final minImpostors = _impostorFloor;
     final chaos = _mode == GameMode.chaos;
     final incognito = _mode == GameMode.incognito;
+    final camaleon = _mode == GameMode.camaleon;
 
     return Scaffold(
       backgroundColor: p.background,
@@ -392,6 +402,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         child: _HintTile(
                                           hintsOn: _hintsOn,
                                           incognito: incognito,
+                                          camaleon: camaleon,
                                           onChanged: (on) =>
                                               setState(() => _hintsOn = on),
                                         ),
@@ -424,6 +435,16 @@ class _HomeScreenState extends State<HomeScreen> {
                                         ),
                                       ),
                                     ],
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                SizedBox(
+                                  height: 118,
+                                  child: _RoleTile(
+                                    label: 'Contrarreloj',
+                                    subtitle: '90 s para debatir y votar',
+                                    value: _contrarreloj,
+                                    onChanged: _setContrarreloj,
                                   ),
                                 ),
                                 const Spacer(flex: 2),
@@ -678,6 +699,8 @@ String _modeDescription(GameMode mode) {
       return 'Dibujan la palabra entre todos.';
     case GameMode.questions:
       return 'Todos responden; el impostor, otra parecida.';
+    case GameMode.camaleon:
+      return '16 palabras; el camaleón adivina la secreta.';
   }
 }
 
@@ -902,16 +925,24 @@ class _HintTile extends StatelessWidget {
   const _HintTile({
     required this.hintsOn,
     required this.incognito,
+    required this.camaleon,
     required this.onChanged,
   });
 
   final bool hintsOn;
   final bool incognito;
+  final bool camaleon;
   final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
+    final disabled = incognito || camaleon;
+    final status = incognito
+        ? 'No aplica'
+        : camaleon
+        ? 'No aplica en Camaleón'
+        : (hintsOn ? 'Sí' : 'No');
     return GlassPanel(
       borderRadius: 22,
       padding: const EdgeInsets.fromLTRB(14, 10, 12, 8),
@@ -923,18 +954,26 @@ class _HintTile extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  incognito ? 'No aplica' : (hintsOn ? 'Sí' : 'No'),
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                    color: p.foreground,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      status,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        color: camaleon ? p.dim : p.foreground,
+                      ),
+                    ),
                   ),
                 ),
               ),
               ToggleSwitch(
-                value: incognito ? false : hintsOn,
-                onChanged: incognito ? null : onChanged,
+                value: disabled ? false : hintsOn,
+                onChanged: disabled ? null : onChanged,
                 semanticLabel: 'Pista al impostor',
               ),
             ],
