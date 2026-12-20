@@ -149,228 +149,234 @@ export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
 
   return (
     <div className="screen lobby-screen">
-      <section className="panel code-panel">
-        <p className="kicker">CÓDIGO DE SALA</p>
-        <p className="room-code">{view.code}</p>
-        <p className="muted">Compartí el enlace y entran directo a la sala.</p>
-        <div className="row wrap">
-          <button type="button" className="btn ghost" onClick={() => void copyLink()}>
-            Copiar enlace
-          </button>
-          {shareAvailable ? (
-            <button type="button" className="btn ghost" onClick={() => void shareLink()}>
-              Compartir enlace
-            </button>
-          ) : null}
-        </div>
-        {shareStatus !== null ? (
-          <p role="status" className="status-line">
-            {shareStatus}
-          </p>
-        ) : null}
-      </section>
-
-      <section className="panel">
-        <div className="section-head">
-          <p className="kicker">JUGADORES · {playerCount}</p>
-          {view.lobby.isFull ? <span className="tag">Sala llena</span> : null}
-        </div>
-        <ul className="player-list">
-          {view.players.map((player) => (
-            <li key={player.id} className="player-row">
-              <span
-                className={`conn-dot ${player.connected ? 'on' : 'off'}`}
-                role="img"
-                aria-label={player.connected ? 'Conectado' : 'Desconectado'}
-              />
-              <span className="player-name">{player.name}</span>
-              {player.isMe ? <span className="tag">vos</span> : null}
-              {player.isHost ? (
-                <span className="crown" role="img" aria-label="Anfitrión">
-                  👑
-                </span>
+      <div className="lobby-grid">
+        <div className="lobby-main">
+          <section className="panel code-panel">
+            <p className="kicker">CÓDIGO DE SALA</p>
+            <p className="room-code">{view.code}</p>
+            <p className="muted">Compartí el enlace y entran directo a la sala.</p>
+            <div className="row wrap">
+              <button type="button" className="btn ghost" onClick={() => void copyLink()}>
+                Copiar enlace
+              </button>
+              {shareAvailable ? (
+                <button type="button" className="btn ghost" onClick={() => void shareLink()}>
+                  Compartir enlace
+                </button>
               ) : null}
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="panel settings-panel">
-        <div className="section-head">
-          <p className="kicker">AJUSTES</p>
-          {!canEdit ? <span className="tag">Solo el anfitrión</span> : null}
-        </div>
-
-        {settings === null ? (
-          <p className="muted">Cargando ajustes…</p>
-        ) : canEdit ? (
-          <div className="settings-form">
-            <fieldset className="field">
-              <legend>Modo</legend>
-              <div className="segmented">
-                {GAME_MODES.map((mode) => (
-                  <label
-                    key={mode}
-                    className={`seg-option${settings.mode === mode ? ' selected' : ''}`}
-                  >
-                    <input
-                      type="radio"
-                      name="mode"
-                      value={mode}
-                      checked={settings.mode === mode}
-                      onChange={() => update({ mode })}
-                    />
-                    <span>{MODE_LABELS[mode]}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-
-            <fieldset className="field">
-              <legend>Categorías</legend>
-              {loadingCategories ? (
-                <p className="muted">Cargando categorías…</p>
-              ) : categoriesError !== null ? (
-                <div className="inline-error">
-                  <p role="alert">{categoriesError}</p>
-                  <button
-                    type="button"
-                    className="btn ghost"
-                    onClick={() => setLoadNonce((value) => value + 1)}
-                  >
-                    Reintentar
-                  </button>
-                </div>
-              ) : (
-                <ul className="category-list">
-                  {(categories ?? []).map((category) => {
-                    const checked = settings.categories.includes(category.id);
-                    const onlyOne = checked && settings.categories.length <= 1;
-                    return (
-                      <li key={category.id}>
-                        <label className="check-item">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            disabled={onlyOne}
-                            onChange={(event) =>
-                              toggleCategory(category.id, event.target.checked)
-                            }
-                          />
-                          <span>
-                            {category.name}{' '}
-                            <span className="count">({category.wordCount})</span>
-                          </span>
-                        </label>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </fieldset>
-
-            <div className="field">
-              <span className="field-label" id="impostores-label">
-                Impostores
-              </span>
-              <div className="stepper">
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label="Menos impostores"
-                  disabled={currentImpostors <= MIN_IMPOSTORS}
-                  onClick={() => update({ impostors: currentImpostors - 1 })}
-                >
-                  −
-                </button>
-                <output aria-label="Impostores">{currentImpostors}</output>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label="Más impostores"
-                  disabled={currentImpostors >= maxImpostors}
-                  onClick={() => update({ impostors: currentImpostors + 1 })}
-                >
-                  +
-                </button>
-              </div>
-              <p className="hint">
-                1 a {maxImpostors} con {playerCount} {playerCount === 1 ? 'jugador' : 'jugadores'}
+            </div>
+            {shareStatus !== null ? (
+              <p role="status" className="status-line">
+                {shareStatus}
               </p>
-            </div>
+            ) : null}
+          </section>
 
-            <div className="field">
-              <label className="switch-row">
-                <span>Pista al impostor</span>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  aria-label="Pista al impostor"
-                  checked={settings.hint}
-                  onChange={(event) => update({ hint: event.target.checked })}
-                />
-              </label>
+          <section className="panel players-panel">
+            <div className="section-head">
+              <p className="kicker">JUGADORES · {playerCount}</p>
+              {view.lobby.isFull ? <span className="tag">Sala llena</span> : null}
             </div>
-
-            <div className="field">
-              <span className="field-label" id="rondas-label">
-                Rondas
-              </span>
-              <div className="stepper">
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label="Menos rondas"
-                  disabled={settings.rounds <= MIN_ROUNDS}
-                  onClick={() => update({ rounds: settings.rounds - 1 })}
-                >
-                  −
-                </button>
-                <output aria-label="Rondas">{settings.rounds}</output>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label="Más rondas"
-                  disabled={settings.rounds >= MAX_ROUNDS}
-                  onClick={() => update({ rounds: settings.rounds + 1 })}
-                >
-                  +
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="readonly-settings">
-            <p>
-              <span className="readonly-label">Modo:</span> {MODE_LABELS[settings.mode]}
-            </p>
-            <p>
-              <span className="readonly-label">Categorías:</span> {categoryNames}
-            </p>
-            <p>Impostores: {settings.impostors}</p>
-            <p>Rondas: {settings.rounds}</p>
-            <p>Pista al impostor: {settings.hint ? 'Sí' : 'No'}</p>
-          </div>
-        )}
-      </section>
-
-      {canEdit ? (
-        <div className="footer-actions">
-          {startHint !== null ? <p className="muted">{startHint}</p> : null}
-          <button
-            type="button"
-            className="pill-btn expand"
-            disabled={!view.lobby.canStart}
-            onClick={onStart}
-          >
-            Empezar
-          </button>
+            <ul className="player-list">
+              {view.players.map((player) => (
+                <li key={player.id} className="player-row">
+                  <span
+                    className={`conn-dot ${player.connected ? 'on' : 'off'}`}
+                    role="img"
+                    aria-label={player.connected ? 'Conectado' : 'Desconectado'}
+                  />
+                  <span className="player-name">{player.name}</span>
+                  {player.isMe ? <span className="tag">vos</span> : null}
+                  {player.isHost ? (
+                    <span className="crown" role="img" aria-label="Anfitrión">
+                      👑
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
-      ) : (
-        <p className="muted waiting-line">
-          Esperando que el anfitrión empiece… Hay {playerCount} de {MIN_PLAYERS} jugadores.
-        </p>
-      )}
+
+        <div className="lobby-side">
+          <section className="panel settings-panel">
+            <div className="section-head">
+              <p className="kicker">AJUSTES</p>
+              {!canEdit ? <span className="tag">Solo el anfitrión</span> : null}
+            </div>
+
+            {settings === null ? (
+              <p className="muted">Cargando ajustes…</p>
+            ) : canEdit ? (
+              <div className="settings-form">
+                <fieldset className="field">
+                  <legend>Modo</legend>
+                  <div className="segmented">
+                    {GAME_MODES.map((mode) => (
+                      <label
+                        key={mode}
+                        className={`seg-option${settings.mode === mode ? ' selected' : ''}`}
+                      >
+                        <input
+                          type="radio"
+                          name="mode"
+                          value={mode}
+                          checked={settings.mode === mode}
+                          onChange={() => update({ mode })}
+                        />
+                        <span>{MODE_LABELS[mode]}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+
+                <fieldset className="field">
+                  <legend>Categorías</legend>
+                  {loadingCategories ? (
+                    <p className="muted">Cargando categorías…</p>
+                  ) : categoriesError !== null ? (
+                    <div className="inline-error">
+                      <p role="alert">{categoriesError}</p>
+                      <button
+                        type="button"
+                        className="btn ghost"
+                        onClick={() => setLoadNonce((value) => value + 1)}
+                      >
+                        Reintentar
+                      </button>
+                    </div>
+                  ) : (
+                    <ul className="category-list">
+                      {(categories ?? []).map((category) => {
+                        const checked = settings.categories.includes(category.id);
+                        const onlyOne = checked && settings.categories.length <= 1;
+                        return (
+                          <li key={category.id}>
+                            <label className="check-item">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                disabled={onlyOne}
+                                onChange={(event) =>
+                                  toggleCategory(category.id, event.target.checked)
+                                }
+                              />
+                              <span>
+                                {category.name}{' '}
+                                <span className="count">({category.wordCount})</span>
+                              </span>
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </fieldset>
+
+                <div className="field">
+                  <span className="field-label" id="impostores-label">
+                    Impostores
+                  </span>
+                  <div className="stepper">
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label="Menos impostores"
+                      disabled={currentImpostors <= MIN_IMPOSTORS}
+                      onClick={() => update({ impostors: currentImpostors - 1 })}
+                    >
+                      −
+                    </button>
+                    <output aria-label="Impostores">{currentImpostors}</output>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label="Más impostores"
+                      disabled={currentImpostors >= maxImpostors}
+                      onClick={() => update({ impostors: currentImpostors + 1 })}
+                    >
+                      +
+                    </button>
+                  </div>
+                  <p className="hint">
+                    1 a {maxImpostors} con {playerCount} {playerCount === 1 ? 'jugador' : 'jugadores'}
+                  </p>
+                </div>
+
+                <div className="field">
+                  <label className="switch-row">
+                    <span>Pista al impostor</span>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      aria-label="Pista al impostor"
+                      checked={settings.hint}
+                      onChange={(event) => update({ hint: event.target.checked })}
+                    />
+                  </label>
+                </div>
+
+                <div className="field">
+                  <span className="field-label" id="rondas-label">
+                    Rondas
+                  </span>
+                  <div className="stepper">
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label="Menos rondas"
+                      disabled={settings.rounds <= MIN_ROUNDS}
+                      onClick={() => update({ rounds: settings.rounds - 1 })}
+                    >
+                      −
+                    </button>
+                    <output aria-label="Rondas">{settings.rounds}</output>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label="Más rondas"
+                      disabled={settings.rounds >= MAX_ROUNDS}
+                      onClick={() => update({ rounds: settings.rounds + 1 })}
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="readonly-settings">
+                <p>
+                  <span className="readonly-label">Modo:</span> {MODE_LABELS[settings.mode]}
+                </p>
+                <p>
+                  <span className="readonly-label">Categorías:</span> {categoryNames}
+                </p>
+                <p>Impostores: {settings.impostors}</p>
+                <p>Rondas: {settings.rounds}</p>
+                <p>Pista al impostor: {settings.hint ? 'Sí' : 'No'}</p>
+              </div>
+            )}
+          </section>
+
+          {canEdit ? (
+            <div className="footer-actions lobby-start">
+              {startHint !== null ? <p className="muted">{startHint}</p> : null}
+              <button
+                type="button"
+                className="pill-btn expand"
+                disabled={!view.lobby.canStart}
+                onClick={onStart}
+              >
+                Empezar
+              </button>
+            </div>
+          ) : (
+            <p className="muted waiting-line">
+              Esperando que el anfitrión empiece… Hay {playerCount} de {MIN_PLAYERS} jugadores.
+            </p>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

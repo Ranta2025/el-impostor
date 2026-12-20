@@ -37,50 +37,64 @@ export function FinalScreen({ view }: FinalScreenProps) {
 
   return (
     <div className="screen final-screen">
-      <div className="final-head">
-        <p className="kicker">FIN DE LA PARTIDA</p>
-        <h1 className="screen-title">Podio final</h1>
-        <p className="kicker accent-text">¡GANADORES!</p>
-        <p className="result-subline">{winnerSentence}</p>
-      </div>
+      <div className="two-zone final-layout">
+        <div className="zone-main">
+          <div className="final-head">
+            <p className="kicker">FIN DE LA PARTIDA</p>
+            <h1 className="screen-title">Podio final</h1>
+            <p className="kicker accent-text">¡GANADORES!</p>
+            <p className="result-subline">{winnerSentence}</p>
+          </div>
 
-      <div className="podium" aria-label="Podio">
-        {slots.map((slot) => {
-          const row = top[slot];
-          if (row === undefined) return null;
-          const rank = sharedRank(row.score, standings);
-          return (
-            <div
-              key={`${row.id}-${slot}`}
-              className={`podium-tile podium-rank-${Math.min(rank, 3)}`}
-            >
-              {rank === 1 ? (
-                <span role="img" aria-label="Primer puesto" className="podium-crown">
-                  👑
-                </span>
-              ) : null}
-              <span className="podium-name">{row.name}</span>
-              <span className="podium-step">{row.score}</span>
+          <div className="podium-stage">
+            <div className="podium" aria-label="Podio">
+              {slots.map((slot) => {
+                const row = top[slot];
+                if (row === undefined) return null;
+                const rank = sharedRank(row.score, standings);
+                return (
+                  <div
+                    key={`${row.id}-${slot}`}
+                    className={`podium-tile podium-rank-${Math.min(rank, 3)}`}
+                  >
+                    {rank === 1 ? (
+                      <span role="img" aria-label="Primer puesto" className="podium-crown">
+                        👑
+                      </span>
+                    ) : null}
+                    <span className="podium-name">{row.name}</span>
+                    <span className="podium-step">{row.score}</span>
+                  </div>
+                );
+              })}
             </div>
-          );
-        })}
-      </div>
+          </div>
+        </div>
 
-      <section className="panel">
-        <h2 className="panel-title">Marcador</h2>
-        <ul className="scoreboard">
-          {standings.map((row) => (
-            <li key={row.id} className="score-row">
-              <span className="score-rank">{sharedRank(row.score, standings)}°</span>
-              <span className="score-name">
-                {row.name}
-                {row.id === view.me?.id ? <span className="tag">vos</span> : null}
-              </span>
-              <span className="score-value">{row.score}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+        <aside className="zone-rail">
+          <section className="panel final-scoreboard">
+            <h2 className="panel-title">Marcador</h2>
+            <ul className="scoreboard">
+              {standings.map((row) => {
+                const pct = maxScore > 0 ? Math.round((row.score / maxScore) * 100) : 0;
+                return (
+                  <li key={row.id} className="score-row">
+                    <span className="score-rank">{sharedRank(row.score, standings)}°</span>
+                    <span className="score-name">
+                      {row.name}
+                      {row.id === view.me?.id ? <span className="tag">vos</span> : null}
+                    </span>
+                    <span className="score-meter" aria-hidden="true">
+                      <span style={{ width: `${pct}%` }} />
+                    </span>
+                    <span className="score-value">{row.score}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        </aside>
+      </div>
     </div>
   );
 }

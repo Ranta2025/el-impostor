@@ -37,85 +37,94 @@ export function VoteScreen({ view, onVote, onCloseVote }: VoteScreenProps) {
         <p className="muted">Voto secreto</p>
       </div>
 
-      <div>
-        <h1 className="screen-title">¿Quién es el impostor?</h1>
-        <p className="muted">Decidan en voz alta y marquen al más votado.</p>
-      </div>
+      <div className="two-zone vote-layout">
+        <div className="zone-main">
+          <div className="vote-intro">
+            <h1 className="screen-title">¿Quién es el impostor?</h1>
+            <p className="muted">Decidan en voz alta y marquen al más votado.</p>
+          </div>
 
-      <section className="panel progress-panel">
-        <p className="progress-text">Votaron {view.votes.votedCount} de {view.votes.total}</p>
-        <div className="progress-bar" aria-hidden="true">
-          <span
-            style={{
-              width:
-                view.votes.total > 0
-                  ? `${Math.round((view.votes.votedCount / view.votes.total) * 100)}%`
-                  : '0%',
-            }}
-          />
-        </div>
-        <ul className="vote-status-list">
-          {view.players.map((player) => (
-            <li
-              key={player.id}
-              className={`vote-status${player.voted ? ' voted' : ''}`}
-              aria-label={`${player.name}: ${player.voted ? 'ya votó' : 'falta votar'}`}
+          <section className="panel progress-panel">
+            <p className="progress-text">Votaron {view.votes.votedCount} de {view.votes.total}</p>
+            <div className="progress-bar" aria-hidden="true">
+              <span
+                style={{
+                  width:
+                    view.votes.total > 0
+                      ? `${Math.round((view.votes.votedCount / view.votes.total) * 100)}%`
+                      : '0%',
+                }}
+              />
+            </div>
+          </section>
+
+          <ul className="vote-grid">
+            {targets.map((player) => {
+              const isSelected = selected === player.id;
+              return (
+                <li key={player.id}>
+                  <button
+                    type="button"
+                    className={`vote-card${isSelected ? ' selected' : ''}`}
+                    aria-label={`Votar a ${player.name}`}
+                    aria-pressed={isSelected}
+                    onClick={() => setSelected(player.id)}
+                  >
+                    <span className="vote-avatar" aria-hidden="true">
+                      {player.name.slice(0, 1).toUpperCase()}
+                    </span>
+                    <span className="vote-name">{player.name}</span>
+                    {isSelected ? <span className="vote-selected">ELEGIDO</span> : null}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+
+          {hasVoted ? (
+            <p className="muted center">Voto enviado. Podés cambiarlo hasta que cierren la votación.</p>
+          ) : null}
+
+          <div className="footer-actions">
+            <button
+              type="button"
+              className="pill-btn expand"
+              disabled={selected === null}
+              onClick={() => {
+                if (selected !== null) onVote(selected);
+              }}
             >
-              <span>{player.name}</span>
-              <span aria-hidden="true">{player.voted ? '✓' : '…'}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <ul className="vote-grid">
-        {targets.map((player) => {
-          const isSelected = selected === player.id;
-          return (
-            <li key={player.id}>
+              {confirmLabel}
+            </button>
+            {view.isHost ? (
               <button
                 type="button"
-                className={`vote-card${isSelected ? ' selected' : ''}`}
-                aria-label={`Votar a ${player.name}`}
-                aria-pressed={isSelected}
-                onClick={() => setSelected(player.id)}
+                className="btn ghost"
+                disabled={!view.phase.canCloseVote}
+                onClick={onCloseVote}
               >
-                <span className="vote-avatar" aria-hidden="true">
-                  {player.name.slice(0, 1).toUpperCase()}
-                </span>
-                <span className="vote-name">{player.name}</span>
-                {isSelected ? <span className="vote-selected">ELEGIDO</span> : null}
+                Cerrar votación
               </button>
-            </li>
-          );
-        })}
-      </ul>
+            ) : null}
+          </div>
+        </div>
 
-      {hasVoted ? (
-        <p className="muted center">Voto enviado. Podés cambiarlo hasta que cierren la votación.</p>
-      ) : null}
-
-      <div className="footer-actions">
-        <button
-          type="button"
-          className="pill-btn expand"
-          disabled={selected === null}
-          onClick={() => {
-            if (selected !== null) onVote(selected);
-          }}
-        >
-          {confirmLabel}
-        </button>
-        {view.isHost ? (
-          <button
-            type="button"
-            className="btn ghost"
-            disabled={!view.phase.canCloseVote}
-            onClick={onCloseVote}
-          >
-            Cerrar votación
-          </button>
-        ) : null}
+        <aside className="zone-rail">
+          <section className="panel vote-status-panel">
+            <ul className="vote-status-list">
+              {view.players.map((player) => (
+                <li
+                  key={player.id}
+                  className={`vote-status${player.voted ? ' voted' : ''}`}
+                  aria-label={`${player.name}: ${player.voted ? 'ya votó' : 'falta votar'}`}
+                >
+                  <span>{player.name}</span>
+                  <span aria-hidden="true">{player.voted ? '✓' : '…'}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </aside>
       </div>
     </div>
   );

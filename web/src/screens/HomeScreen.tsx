@@ -29,80 +29,86 @@ export function HomeScreen({
 
   return (
     <div className="home-screen">
-      <header className="top-bar">
+      <header className="top-bar home-top">
         <div className="brand">
           <span className="brand-sticker" aria-hidden="true">
             🎭
           </span>
           <span className="brand-name">El Impostor</span>
         </div>
-        <button type="button" className="icon-btn" onClick={onOpenTheme}>
+        <button type="button" className="icon-btn theme-pill" onClick={onOpenTheme}>
           Tema
         </button>
       </header>
 
-      <div className="home-hero">
-        <p className="kicker">ONLINE · CON AMIGOS</p>
-        <h1 className="hero-title">
-          ¿Quién está <span className="accent-text">mintiendo?</span>
-        </h1>
-        <p className="muted">Jugá online con amigos. Creá una sala o unite con un código.</p>
-      </div>
+      <div className="home-bento">
+        <div className="home-copy">
+          <div className="home-hero">
+            <p className="kicker">ONLINE · CON AMIGOS</p>
+            <h1 className="hero-title">
+              ¿Quién está <span className="accent-text">mintiendo?</span>
+            </h1>
+            <p className="muted">Jugá online con amigos. Creá una sala o unite con un código.</p>
+          </div>
 
-      {error !== null ? (
-        <div className="alert" role="alert">
-          {error}
-        </div>
-      ) : null}
-
-      <div className="panel form-panel">
-        <div className="field">
-          <label htmlFor="player-name">Tu nombre</label>
-          <input
-            id="player-name"
-            value={name}
-            maxLength={MAX_NAME_LENGTH}
-            autoComplete="nickname"
-            onChange={(event) => onNameChange(event.target.value)}
-          />
+          {error !== null ? (
+            <div className="alert" role="alert">
+              {error}
+            </div>
+          ) : null}
         </div>
 
-        <button
-          type="button"
-          className="pill-btn expand"
-          disabled={!canCreate}
-          onClick={onCreate}
-        >
-          {busy ? 'Creando…' : 'Crear sala'}
-        </button>
-      </div>
+        <div className="home-actions">
+          <div className="panel form-panel create-panel">
+            <div className="field">
+              <label htmlFor="player-name">Tu nombre</label>
+              <input
+                id="player-name"
+                value={name}
+                maxLength={MAX_NAME_LENGTH}
+                autoComplete="nickname"
+                onChange={(event) => onNameChange(event.target.value)}
+              />
+            </div>
 
-      <div className="or-divider" aria-hidden="true">
-        <span>o</span>
-      </div>
+            <button
+              type="button"
+              className="pill-btn expand"
+              disabled={!canCreate}
+              onClick={onCreate}
+            >
+              {busy ? 'Creando…' : 'Crear sala'}
+            </button>
+          </div>
 
-      <div className="panel form-panel">
-        <div className="field">
-          <label htmlFor="room-code">Código de sala</label>
-          <input
-            id="room-code"
-            value={code}
-            maxLength={6}
-            autoCapitalize="characters"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="ABC234"
-            onChange={(event) => onCodeChange(event.target.value.toUpperCase())}
-          />
+          <div className="or-divider" aria-hidden="true">
+            <span>o</span>
+          </div>
+
+          <div className="panel form-panel join-panel">
+            <div className="field">
+              <label htmlFor="room-code">Código de sala</label>
+              <input
+                id="room-code"
+                value={code}
+                maxLength={6}
+                autoCapitalize="characters"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="ABC234"
+                onChange={(event) => onCodeChange(event.target.value.toUpperCase())}
+              />
+            </div>
+            <button
+              type="button"
+              className="pill-btn expand ghost"
+              disabled={!canJoin}
+              onClick={onJoin}
+            >
+              Unirme con código
+            </button>
+          </div>
         </div>
-        <button
-          type="button"
-          className="pill-btn expand ghost"
-          disabled={!canJoin}
-          onClick={onJoin}
-        >
-          Unirme con código
-        </button>
       </div>
     </div>
   );
