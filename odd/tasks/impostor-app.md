@@ -89,6 +89,16 @@ Status: T1–T9 done; T10–T14 pending (L8).
   - "Cómo se gana": "Los inocentes ganan si sacan a todos los impostores (y a Mr. White si está). Los impostores ganan si llegan a ser tantos como los inocentes. Un impostor atrapado tiene una última chance: si adivina la palabra, ganan los impostores."
   The sheet closes with a "Entendido" button or by swiping down; it does not change any setting.
 
+- **S31 — Optional "Contrarreloj".** "si hazlo" (L33), approving Contrarreloj + Camaleón. PARTIDA gets a third switch "Contrarreloj" (off by default, persisted; subtitle "90 s para debatir y votar") that combines with every mode and role. When on, every vote screen shows a big countdown starting at 1:30 when the screen opens; the last 10 seconds are highlighted in the accent color with a light haptic tick each second (when animations allow). If it reaches 0:00 before "Revelar a <name>" is confirmed, the round ends: reveal headline "¡SE ACABÓ EL TIEMPO!" with the impostors shown, and the impostors' team wins with the existing scoring (+1 each, a surviving Mr. White included; the Bufón does not win). Each new vote screen in the same round restarts at 1:30. The timer stops when the player leaves the vote screen or the game. The help sheet gets an entry "Contrarreloj (opcional)": "Al abrir la votación hay 90 segundos para decidir. Si se acaba el tiempo sin sacar a nadie, ganan los impostores."
+- **S32 — "Camaleón" mode.** "si hazlo" (L33). MODO gets a sixth option "Camaleón" (3–20 players, persisted). Each round picks one selected category with at least 16 words and shows 16 of its words in a 4×4 grid; one of them is the secret word.
+  - Before the deal, a public screen shows everyone the grid: kicker "ESTAS SON LAS 16 PALABRAS", the category name, the grid, and "Repartir cartas".
+  - Peek: citizens (and the Bufón) see the grid with the secret word highlighted plus the word in large type; the impostor sees "Sos el CAMALEÓN" and the grid with nothing highlighted ("Una de estas es la secreta. Disimulá."). Mr. White sees "Sos MR. WHITE" and the plain grid. "PISTA AL IMPOSTOR" does not apply in this mode (its control stays visible but dimmed with "No aplica en Camaleón").
+  - Clue round, vote and elimination are the existing ones; the vote screen shows the plain grid for reference.
+  - ÚLTIMA CHANCE in Camaleón (for a caught impostor or Mr. White): instead of "Sí, acertó" / "No acertó", the caught player taps one word of the grid; the app checks it automatically and shows whether it was right; the existing win rules then apply.
+  - Result shows the grid with the secret word highlighted.
+  - Help sheet entry "Camaleón": "Todos ven 16 palabras de un tema, pero solo los inocentes saben cuál es la secreta. El camaleón tiene que deducirla. Si lo atrapan, toca la que cree y la app le dice si acertó."
+  - Changelog 0.1.8 "Contrarreloj y Camaleón" with bullets "Nuevo modo Camaleón: todos ven 16 palabras y el camaleón tiene que adivinar cuál es la secreta.", "Contrarreloj opcional: 90 segundos para votar o ganan los impostores.".
+
 ## Tasks
 
 - T1 | S1,S2 | inline | scaffold Flutter Android project, analysis and test setup | c6bc49d ✅
@@ -128,6 +138,8 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - T36 | S27 | worker mxuucw2m-5-y5on + inline cleanup | app-level update controller; panel shows live state after navigating away; single in-flight check/download | c4fcc88 ✅ (139 tests, analyze clean; scope controller made required)
 - T37 | S28 | worker mxuvaua8-6-95wm | Preguntas mode: question bank + validator, deal, answer round, reveal, vote/elimination without last chance, new pair per continued round, result, changelog 0.1.7 | af7b369 ✅ (80 pairs; 2 Argentina-specific questions and mate→café adjusted for Cuban players; 162 tests, analyze clean)
 - T39 | S29,S30 | worker mxuvaua8-6-95wm | full role subtitles + "Cómo se juega" help sheet | af7b369 ✅ (same commit as T37: shared home_screen.dart)
+- T40 | S31,S32 | worker | Contrarreloj switch + Camaleón mode (grid from catalog, tap-to-guess last chance), help entries, changelog 0.1.8 | pending
+- T41 | S31,S32 | inline | publish 0.1.8+9 | pending
 - T38 | S28,S29,S30 | inline | publish 0.1.7+8 | b1d65db ✅ (v0.1.7, sha256 f5a8f745…b2a4b1)
 - T35 | S25,S26,S27 | inline | publish 0.1.6+7 | abeccd1 ✅ (v0.1.6, sha256 e69a2beb…f332d3)
 
@@ -165,3 +177,4 @@ Status: T1–T9 done; T10–T14 pending (L8).
 - L30 (review): T33 worker mxuu4qec-3-pkp4 reported that 4 players + Mr. White clamps impostors to 0 (1 impostor + Mr. White = 2 vs 2 citizens is already parity). Spec bug: Mr. White minimum raised from 4 to 5 players.
 - L31 (user): "sigue" — continue with the next deferred item: Preguntas mode (S28).
 - L32 (user): "en la interfaz grafica en el cuadrado de mister white no sale el texto completo adivida sale a la mitad lo corta arregla eso tambien , ahora agrega en una parte no se al lado de partida en el panel principal un boton con un signo de pregunta que cuandot lo tocas abre un panel con la descripcion de cada modo y de cada cosa porque buffon y mr white no sabes si no lo has jugado que de una descripcion de todos los modos que hay". Routed to the running T37 worker because both touch lib/screens/home_screen.dart.
+- L33 (user): "de las ideas que buscaste que viene quedando ?" then "si hazlo" to the recommendation Contrarreloj + Camaleón. Decisions: Contrarreloj as a 90 s vote countdown switch (impostors win on timeout); Camaleón grid = 16 words of a selected catalog category (no new content), caught player guesses by tapping the grid.
