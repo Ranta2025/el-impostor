@@ -61,7 +61,7 @@ export function ResultScreen({ view, onNextRound }: ResultScreenProps) {
           </div>
 
           <section className="panel word-panel">
-            <p className="kicker">LA PALABRA ERA</p>
+            <p className="kicker sticker">LA PALABRA ERA</p>
             <p className="result-word">{result.word}</p>
             <p className="muted">{result.category}</p>
           </section>

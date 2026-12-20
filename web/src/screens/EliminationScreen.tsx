@@ -28,7 +28,7 @@ export function EliminationScreen({ view, onContinue }: EliminationScreenProps) 
         <div className={`elimination-badge${impostor ? ' danger' : ''}`} aria-hidden="true">
           {impostor ? '🎭' : '🙂'}
         </div>
-        <p className="kicker">QUEDÓ AFUERA</p>
+        <p className="kicker sticker">QUEDÓ AFUERA</p>
         <h1 className="elimination-name">{elimination.name}</h1>
         <h2 className={`elimination-role${impostor ? ' danger-text' : ''}`}>
           {impostor ? '¡ERA IMPOSTOR!' : '¡ERA INOCENTE!'}

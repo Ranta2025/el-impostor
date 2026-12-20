@@ -40,7 +40,7 @@ export function FinalScreen({ view }: FinalScreenProps) {
       <div className="two-zone final-layout">
         <div className="zone-main">
           <div className="final-head">
-            <p className="kicker">FIN DE LA PARTIDA</p>
+            <p className="kicker sticker">FIN DE LA PARTIDA</p>
             <h1 className="screen-title">Podio final</h1>
             <p className="kicker accent-text">¡GANADORES!</p>
             <p className="result-subline">{winnerSentence}</p>

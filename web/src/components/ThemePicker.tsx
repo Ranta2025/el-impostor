@@ -18,7 +18,7 @@ export function ThemePicker({ current, onSelect, onClose }: ThemePickerProps) {
       >
         <div className="sheet-head">
           <div>
-            <p className="kicker">APARIENCIA</p>
+            <p className="kicker sticker">APARIENCIA</p>
             <h2 id="theme-title">Tema</h2>
           </div>
           <button type="button" className="icon-btn" aria-label="Cerrar" onClick={onClose}>

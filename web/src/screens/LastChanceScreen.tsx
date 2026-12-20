@@ -35,7 +35,7 @@ export function LastChanceScreen({ view, onGuess }: LastChanceScreenProps) {
       </div>
 
       <div className="last-chance-head">
-        <p className="kicker accent-text">ÚLTIMA CHANCE</p>
+        <p className="kicker accent-text sticker">ÚLTIMA CHANCE</p>
         <h1 className="screen-title">{name}</h1>
         <p className="muted">
           ¡Era impostor! Si adivina la palabra, ganan los impostores.

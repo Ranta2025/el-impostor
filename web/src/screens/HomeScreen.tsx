@@ -29,22 +29,22 @@ export function HomeScreen({
 
   return (
     <div className="home-screen">
-      <header className="top-bar home-top">
-        <div className="brand">
-          <span className="brand-sticker" aria-hidden="true">
-            🎭
-          </span>
-          <span className="brand-name">El Impostor</span>
-        </div>
-        <button type="button" className="icon-btn theme-pill" onClick={onOpenTheme}>
-          Tema
-        </button>
-      </header>
-
       <div className="home-bento">
         <div className="home-copy">
+          <header className="top-bar home-top">
+            <div className="brand">
+              <span className="brand-sticker" aria-hidden="true">
+                🎭
+              </span>
+              <span className="brand-name">El Impostor</span>
+            </div>
+            <button type="button" className="icon-btn theme-pill" onClick={onOpenTheme}>
+              Tema
+            </button>
+          </header>
+
           <div className="home-hero">
-            <p className="kicker">ONLINE · CON AMIGOS</p>
+            <p className="kicker sticker">ONLINE · CON AMIGOS</p>
             <h1 className="hero-title">
               ¿Quién está <span className="accent-text">mintiendo?</span>
             </h1>

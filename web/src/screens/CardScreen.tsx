@@ -131,6 +131,9 @@ export function CardScreen({ view, onReady }: CardScreenProps) {
         onKeyUp={handleKeyUp}
         onContextMenu={(event) => event.preventDefault()}
       >
+        <span className="hold-icon" aria-hidden="true">
+          ↑
+        </span>
         {pressed ? 'Soltá para ocultar' : 'Tocá y mantené para ver tu carta'}
       </button>
 

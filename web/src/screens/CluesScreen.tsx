@@ -44,7 +44,7 @@ export function CluesScreen({ view, onClue, onSkip }: CluesScreenProps) {
       <div className="two-zone clues-layout">
         <div className="zone-main">
           <section className="panel speaker-panel">
-            <p className="kicker accent-text">AHORA HABLA</p>
+            <p className="kicker accent-text sticker">AHORA HABLA</p>
             <h1 className="speaker-name">{speakerName}</h1>
             <p className="muted">
               {view.phase.isMyTurn

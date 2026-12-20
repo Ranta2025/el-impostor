@@ -152,7 +152,7 @@ export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
       <div className="lobby-grid">
         <div className="lobby-main">
           <section className="panel code-panel">
-            <p className="kicker">CÓDIGO DE SALA</p>
+            <p className="kicker sticker">CÓDIGO DE SALA</p>
             <p className="room-code">{view.code}</p>
             <p className="muted">Compartí el enlace y entran directo a la sala.</p>
             <div className="row wrap">
@@ -313,6 +313,9 @@ export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
                       checked={settings.hint}
                       onChange={(event) => update({ hint: event.target.checked })}
                     />
+                    <span className="switch-track" aria-hidden="true">
+                      <span className="switch-knob" />
+                    </span>
                   </label>
                 </div>
 
@@ -356,25 +359,25 @@ export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
                 <p>Pista al impostor: {settings.hint ? 'Sí' : 'No'}</p>
               </div>
             )}
-          </section>
 
-          {canEdit ? (
-            <div className="footer-actions lobby-start">
-              {startHint !== null ? <p className="muted">{startHint}</p> : null}
-              <button
-                type="button"
-                className="pill-btn expand"
-                disabled={!view.lobby.canStart}
-                onClick={onStart}
-              >
-                Empezar
-              </button>
-            </div>
-          ) : (
-            <p className="muted waiting-line">
-              Esperando que el anfitrión empiece… Hay {playerCount} de {MIN_PLAYERS} jugadores.
-            </p>
-          )}
+            {canEdit ? (
+              <div className="footer-actions lobby-start">
+                {startHint !== null ? <p className="muted">{startHint}</p> : null}
+                <button
+                  type="button"
+                  className="pill-btn expand"
+                  disabled={!view.lobby.canStart}
+                  onClick={onStart}
+                >
+                  Empezar
+                </button>
+              </div>
+            ) : (
+              <p className="muted waiting-line">
+                Esperando que el anfitrión empiece… Hay {playerCount} de {MIN_PLAYERS} jugadores.
+              </p>
+            )}
+          </section>
         </div>
       </div>
     </div>

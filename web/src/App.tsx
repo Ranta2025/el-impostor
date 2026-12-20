@@ -283,11 +283,10 @@ export default function App() {
 
   return (
     <div className="app">
-      <div className="aurora-layer" aria-hidden="true">
-        <span className="aurora-orb orb-0" />
-        <span className="aurora-orb orb-1" />
-        <span className="aurora-orb orb-2" />
-        <span className="aurora-grain" />
+      <div className="poster-layer" aria-hidden="true">
+        <span className="poster-dots" />
+        <span className="poster-stripes" />
+        <span className="poster-ring" />
       </div>
       <main className={`shell${active ? ' room-shell' : ' home-shell'}`}>
         {active ? (
