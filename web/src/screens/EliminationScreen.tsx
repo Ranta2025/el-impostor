@@ -1,3 +1,10 @@
+import {
+  ChevronRightIcon,
+  ClockIcon,
+  MaskIcon,
+  SmileIcon,
+  SparkleIcon,
+} from '../components/icons';
 import { joinNames } from '../rules';
 import type { RoomView } from '../state/roomState';
 
@@ -20,15 +27,19 @@ export function EliminationScreen({ view, onContinue }: EliminationScreenProps) 
     <div className="screen elimination-screen">
       <div className="section-head">
         <p className="kicker">
+          <ClockIcon className="kicker-icon" />
           RONDA {elimination.round} DE {view.phase.totalRounds}
         </p>
       </div>
 
       <div className="elimination-reveal">
         <div className={`elimination-badge${impostor ? ' danger' : ''}`} aria-hidden="true">
-          {impostor ? '🎭' : '🙂'}
+          {impostor ? <MaskIcon /> : <SmileIcon />}
         </div>
-        <p className="kicker sticker">QUEDÓ AFUERA</p>
+        <p className="kicker sticker">
+          <SparkleIcon className="kicker-icon" />
+          QUEDÓ AFUERA
+        </p>
         <h1 className="elimination-name">{elimination.name}</h1>
         <h2 className={`elimination-role${impostor ? ' danger-text' : ''}`}>
           {impostor ? '¡ERA IMPOSTOR!' : '¡ERA INOCENTE!'}
@@ -51,6 +62,7 @@ export function EliminationScreen({ view, onContinue }: EliminationScreenProps) 
 
       <div className="footer-actions">
         <button type="button" className="pill-btn expand" onClick={onContinue}>
+          <ChevronRightIcon />
           Continuar
         </button>
       </div>

@@ -1,3 +1,8 @@
+import {
+  CrownIcon,
+  SparkleIcon,
+  TrophyIcon,
+} from '../components/icons';
 import { joinNames, pointsLabel, sharedRank } from '../rules';
 import type { RoomView } from '../state/roomState';
 
@@ -40,8 +45,14 @@ export function FinalScreen({ view }: FinalScreenProps) {
       <div className="two-zone final-layout">
         <div className="zone-main">
           <div className="final-head">
-            <p className="kicker sticker">FIN DE LA PARTIDA</p>
-            <h1 className="screen-title">Podio final</h1>
+            <p className="kicker sticker">
+              <SparkleIcon className="kicker-icon" />
+              FIN DE LA PARTIDA
+            </p>
+            <h1 className="screen-title">
+              <TrophyIcon className="title-icon" />
+              Podio final
+            </h1>
             <p className="kicker accent-text">¡GANADORES!</p>
             <p className="result-subline">{winnerSentence}</p>
           </div>
@@ -59,7 +70,7 @@ export function FinalScreen({ view }: FinalScreenProps) {
                   >
                     {rank === 1 ? (
                       <span role="img" aria-label="Primer puesto" className="podium-crown">
-                        👑
+                        <CrownIcon />
                       </span>
                     ) : null}
                     <span className="podium-name">{row.name}</span>
@@ -73,10 +84,13 @@ export function FinalScreen({ view }: FinalScreenProps) {
 
         <aside className="zone-rail">
           <section className="panel final-scoreboard">
-            <h2 className="panel-title">Marcador</h2>
+            <h2 className="panel-title">
+              <TrophyIcon className="title-icon" />
+              Marcador
+            </h2>
             <ul className="scoreboard">
               {standings.map((row) => {
-                const pct = maxScore > 0 ? Math.round((row.score / maxScore) * 100) : 0;
+                const pct = maxScore > 0 ? row.score / maxScore : 0;
                 return (
                   <li key={row.id} className="score-row">
                     <span className="score-rank">{sharedRank(row.score, standings)}°</span>
@@ -85,7 +99,7 @@ export function FinalScreen({ view }: FinalScreenProps) {
                       {row.id === view.me?.id ? <span className="tag">vos</span> : null}
                     </span>
                     <span className="score-meter" aria-hidden="true">
-                      <span style={{ width: `${pct}%` }} />
+                      <span style={{ transform: `scaleX(${pct})` }} />
                     </span>
                     <span className="score-value">{row.score}</span>
                   </li>

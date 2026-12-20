@@ -1,4 +1,11 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
+import {
+  CheckIcon,
+  ClockIcon,
+  EyeIcon,
+  HandIcon,
+  MaskIcon,
+} from '../components/icons';
 import type { RoomView } from '../state/roomState';
 
 interface CardScreenProps {
@@ -64,14 +71,20 @@ export function CardScreen({ view, onReady }: CardScreenProps) {
   return (
     <div className="screen card-screen">
       <div className="section-head">
-        <p className="kicker">{roundLabel}</p>
+        <p className="kicker">
+          <ClockIcon className="kicker-icon" />
+          {roundLabel}
+        </p>
         <p className="muted">
           Listos {view.phase.readyCount} de {view.phase.readyTotal}
         </p>
       </div>
 
       <div className="card-heading">
-        <p className="kicker">ESTA CARTA ES PARA</p>
+        <p className="kicker">
+          <EyeIcon className="kicker-icon" />
+          ESTA CARTA ES PARA
+        </p>
         <h1 className="card-owner">{view.me?.name ?? ''}</h1>
       </div>
 
@@ -80,6 +93,9 @@ export function CardScreen({ view, onReady }: CardScreenProps) {
           showImpostorLabel ? (
             <div className="holo-card impostor">
               <div className="holo-card-inner">
+                <span className="card-mark" aria-hidden="true">
+                  <MaskIcon />
+                </span>
                 <p className="card-category">{card.category.toUpperCase()}</p>
                 <p className="card-role-lead">Sos el</p>
                 <p className="card-role">IMPOSTOR</p>
@@ -132,7 +148,7 @@ export function CardScreen({ view, onReady }: CardScreenProps) {
         onContextMenu={(event) => event.preventDefault()}
       >
         <span className="hold-icon" aria-hidden="true">
-          ↑
+          <HandIcon />
         </span>
         {pressed ? 'Soltá para ocultar' : 'Tocá y mantené para ver tu carta'}
       </button>
@@ -151,6 +167,7 @@ export function CardScreen({ view, onReady }: CardScreenProps) {
           disabled={!revealedOnce}
           onClick={onReady}
         >
+          <CheckIcon />
           Listo
         </button>
       </div>

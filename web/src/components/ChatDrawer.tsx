@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { MAX_CHAT_LENGTH } from '../../../shared/protocol';
+import { ChatIcon, SendIcon, XIcon } from './icons';
 import type { ChatView } from '../state/roomState';
 
 interface ChatDrawerProps {
@@ -29,7 +30,9 @@ export function ChatDrawer({ chat, open, onOpenChange, onSend }: ChatDrawerProps
         aria-label={buttonLabel}
         onClick={() => onOpenChange(true)}
       >
-        <span aria-hidden="true">💬</span>
+        <span className="chat-fab-icon" aria-hidden="true">
+          <ChatIcon />
+        </span>
         <span>Chat</span>
         {chat.unread > 0 ? <span className="chat-badge">{chat.unread}</span> : null}
       </button>
@@ -43,14 +46,17 @@ export function ChatDrawer({ chat, open, onOpenChange, onSend }: ChatDrawerProps
             onClick={(event) => event.stopPropagation()}
           >
             <div className="sheet-head">
-              <h2 id="chat-title">Chat</h2>
+              <h2 id="chat-title">
+                <ChatIcon className="title-icon" />
+                Chat
+              </h2>
               <button
                 type="button"
                 className="icon-btn"
                 aria-label="Cerrar chat"
                 onClick={() => onOpenChange(false)}
               >
-                ✕
+                <XIcon />
               </button>
             </div>
             <div className="chat-messages" aria-live="polite">
@@ -86,6 +92,7 @@ export function ChatDrawer({ chat, open, onOpenChange, onSend }: ChatDrawerProps
                   onChange={(event) => setDraft(event.target.value)}
                 />
                 <button type="submit" className="pill-btn compact" disabled={trimmed.length === 0}>
+                  <SendIcon />
                   Enviar
                 </button>
               </div>

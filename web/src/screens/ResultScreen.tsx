@@ -1,3 +1,10 @@
+import {
+  ChevronRightIcon,
+  ClockIcon,
+  MaskIcon,
+  SparkleIcon,
+  TrophyIcon,
+} from '../components/icons';
 import { joinNames, roleLabel, sharedRank } from '../rules';
 import type { RoomView } from '../state/roomState';
 
@@ -43,6 +50,7 @@ export function ResultScreen({ view, onNextRound }: ResultScreenProps) {
     <div className="screen result-screen">
       <div className="section-head">
         <p className="kicker">
+          <ClockIcon className="kicker-icon" />
           RONDA {result.round} DE {result.totalRounds}
         </p>
         <p className="muted">{result.category}</p>
@@ -61,7 +69,10 @@ export function ResultScreen({ view, onNextRound }: ResultScreenProps) {
           </div>
 
           <section className="panel word-panel">
-            <p className="kicker sticker">LA PALABRA ERA</p>
+            <p className="kicker sticker">
+              <SparkleIcon className="kicker-icon" />
+              LA PALABRA ERA
+            </p>
             <p className="result-word">{result.word}</p>
             <p className="muted">{result.category}</p>
           </section>
@@ -72,6 +83,7 @@ export function ResultScreen({ view, onNextRound }: ResultScreenProps) {
                 <p className="muted">Es la última ronda: al seguir se ve el podio.</p>
               ) : null}
               <button type="button" className="pill-btn expand" onClick={onNextRound}>
+                <ChevronRightIcon />
                 Siguiente ronda
               </button>
             </div>
@@ -91,12 +103,16 @@ export function ResultScreen({ view, onNextRound }: ResultScreenProps) {
           ) : null}
 
           <section className="panel">
-            <h2 className="panel-title">Roles y puntos</h2>
+            <h2 className="panel-title">
+              <MaskIcon className="title-icon" />
+              Roles y puntos
+            </h2>
             <ul className="result-roles">
               {result.rows.map((row) => (
                 <li key={row.id} className="result-role-row">
                   <span className="result-role-name">{row.name}</span>
                   <span className={`role-chip${row.isImpostor ? ' impostor' : ''}`}>
+                    {row.isImpostor ? <MaskIcon /> : null}
                     {roleLabel(row.isImpostor ? 'impostor' : 'citizen')}
                   </span>
                   {row.eliminated ? <span className="tag">AFUERA</span> : null}
@@ -107,16 +123,19 @@ export function ResultScreen({ view, onNextRound }: ResultScreenProps) {
           </section>
 
           <section className="panel">
-            <h2 className="panel-title">Marcador</h2>
+            <h2 className="panel-title">
+              <TrophyIcon className="title-icon" />
+              Marcador
+            </h2>
             <ul className="scoreboard">
               {scoreboard.map((row) => {
-                const pct = maxScore > 0 ? Math.round((row.score / maxScore) * 100) : 0;
+                const pct = maxScore > 0 ? row.score / maxScore : 0;
                 return (
                   <li key={row.id} className="score-row">
                     <span className="score-rank">{sharedRank(row.score, scoreboard)}°</span>
                     <span className="score-name">{row.name}</span>
                     <span className="score-meter" aria-hidden="true">
-                      <span style={{ width: `${pct}%` }} />
+                      <span style={{ transform: `scaleX(${pct})` }} />
                     </span>
                     <span className="score-value">{row.score}</span>
                   </li>

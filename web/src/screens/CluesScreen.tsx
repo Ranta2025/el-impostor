@@ -1,5 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { MAX_CLUE_LENGTH } from '../../../shared/protocol';
+import {
+  ChatIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  SendIcon,
+} from '../components/icons';
 import type { PlayerView, RoomView } from '../state/roomState';
 
 interface CluesScreenProps {
@@ -36,6 +43,7 @@ export function CluesScreen({ view, onClue, onSkip }: CluesScreenProps) {
     <div className="screen clues-screen">
       <div className="section-head">
         <p className="kicker">
+          <ClockIcon className="kicker-icon" />
           RONDA {view.phase.round} DE {view.phase.totalRounds}
         </p>
         <p className="muted">Pistas en orden</p>
@@ -44,7 +52,10 @@ export function CluesScreen({ view, onClue, onSkip }: CluesScreenProps) {
       <div className="two-zone clues-layout">
         <div className="zone-main">
           <section className="panel speaker-panel">
-            <p className="kicker accent-text sticker">AHORA HABLA</p>
+            <p className="kicker accent-text sticker">
+              <ChatIcon className="kicker-icon" />
+              AHORA HABLA
+            </p>
             <h1 className="speaker-name">{speakerName}</h1>
             <p className="muted">
               {view.phase.isMyTurn
@@ -70,6 +81,7 @@ export function CluesScreen({ view, onClue, onSkip }: CluesScreenProps) {
                 </p>
               </div>
               <button type="submit" className="pill-btn expand" disabled={trimmed.length === 0}>
+                <SendIcon />
                 Enviar pista
               </button>
             </form>
@@ -77,6 +89,7 @@ export function CluesScreen({ view, onClue, onSkip }: CluesScreenProps) {
 
           {canSkip ? (
             <button type="button" className="btn ghost skip-btn" onClick={onSkip}>
+              <ChevronRightIcon />
               Saltar
             </button>
           ) : null}
@@ -98,7 +111,7 @@ export function CluesScreen({ view, onClue, onSkip }: CluesScreenProps) {
                   {isCurrent ? <span className="badge-speaking">HABLANDO</span> : null}
                   {!isCurrent && isDone ? (
                     <span className="order-done" aria-label="Ya habló">
-                      ✓
+                      <CheckIcon />
                     </span>
                   ) : null}
                 </li>
@@ -108,7 +121,10 @@ export function CluesScreen({ view, onClue, onSkip }: CluesScreenProps) {
 
           <section className="panel clues-feed">
             <div className="section-head">
-              <h2 className="panel-title">Pistas</h2>
+              <h2 className="panel-title">
+                <ChatIcon className="title-icon" />
+                Pistas
+              </h2>
             </div>
             {roundClues.length === 0 ? (
               <p className="muted">Todavía no hay pistas.</p>

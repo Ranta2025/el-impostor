@@ -1,3 +1,14 @@
+import {
+  ChevronDownIcon,
+  EyeOffIcon,
+  KeyIcon,
+  MaskIcon,
+  PaletteIcon,
+  PlusIcon,
+  SparkleIcon,
+  StarIcon,
+  UsersIcon,
+} from '../components/icons';
 import { MAX_NAME_LENGTH, ROOM_CODE_PATTERN } from '../prefs';
 
 interface HomeScreenProps {
@@ -29,26 +40,45 @@ export function HomeScreen({
 
   return (
     <div className="home-screen">
+      <header className="top-bar home-top">
+        <div className="brand">
+          <span className="brand-sticker" aria-hidden="true">
+            <MaskIcon />
+          </span>
+          <span className="brand-name">El Impostor</span>
+        </div>
+        <div className="top-actions">
+          <button type="button" className="icon-btn nav-btn theme-pill" onClick={onOpenTheme}>
+            <PaletteIcon />Tema
+          </button>
+        </div>
+      </header>
+
       <div className="home-bento">
         <div className="home-copy">
-          <header className="top-bar home-top">
-            <div className="brand">
-              <span className="brand-sticker" aria-hidden="true">
-                🎭
-              </span>
-              <span className="brand-name">El Impostor</span>
-            </div>
-            <button type="button" className="icon-btn theme-pill" onClick={onOpenTheme}>
-              Tema
-            </button>
-          </header>
-
           <div className="home-hero">
-            <p className="kicker sticker">ONLINE · CON AMIGOS</p>
+            <p className="kicker sticker">
+              <SparkleIcon className="kicker-icon" />
+              ONLINE · CON AMIGOS
+            </p>
             <h1 className="hero-title">
               ¿Quién está <span className="accent-text">mintiendo?</span>
             </h1>
             <p className="muted">Jugá online con amigos. Creá una sala o unite con un código.</p>
+            <div className="hero-marks" aria-hidden="true">
+              <span className="mark-tile tone-a">
+                <MaskIcon />
+              </span>
+              <span className="mark-tile tone-b">
+                <UsersIcon />
+              </span>
+              <span className="mark-tile tone-d">
+                <EyeOffIcon />
+              </span>
+              <span className="mark-star tone-c">
+                <StarIcon />
+              </span>
+            </div>
           </div>
 
           {error !== null ? (
@@ -77,12 +107,18 @@ export function HomeScreen({
               disabled={!canCreate}
               onClick={onCreate}
             >
+              <PlusIcon />
               {busy ? 'Creando…' : 'Crear sala'}
             </button>
           </div>
 
           <div className="or-divider" aria-hidden="true">
-            <span>o</span>
+            <span className="or-line" />
+            <span className="or-badge">
+              <span className="or-word">o</span>
+              <ChevronDownIcon className="or-chevron" />
+            </span>
+            <span className="or-line" />
           </div>
 
           <div className="panel form-panel join-panel">
@@ -105,6 +141,7 @@ export function HomeScreen({
               disabled={!canJoin}
               onClick={onJoin}
             >
+              <KeyIcon />
               Unirme con código
             </button>
           </div>

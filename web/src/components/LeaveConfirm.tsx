@@ -1,3 +1,5 @@
+import { LogoutIcon } from './icons';
+
 interface LeaveConfirmProps {
   inGame: boolean;
   onCancel: () => void;
@@ -25,6 +27,7 @@ export function LeaveConfirm({ inGame, onCancel, onConfirm }: LeaveConfirmProps)
             Cancelar
           </button>
           <button type="button" className="pill-btn" onClick={onConfirm}>
+            <LogoutIcon />
             Salir
           </button>
         </div>

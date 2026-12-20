@@ -1,5 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { MIN_PLAYERS, type CategoryInfo, type RoomSettings } from '../../../shared/protocol';
+import { MIN_PLAYERS, type CategoryInfo, type GameMode, type RoomSettings } from '../../../shared/protocol';
+import {
+  ChevronRightIcon,
+  CopyIcon,
+  CrownIcon,
+  EyeOffIcon,
+  KeyIcon,
+  MaskIcon,
+  ShareIcon,
+  SlidersIcon,
+  SparkleIcon,
+  UsersIcon,
+} from '../components/icons';
+import { PlayerAvatar } from '../components/PlayerAvatar';
 import { getCategories } from '../net/api';
 import { buildRoomLink } from '../prefs';
 import {
@@ -16,6 +29,12 @@ interface LobbyScreenProps {
   view: RoomView;
   onSettings: (settings: RoomSettings) => void;
   onStart: () => void;
+}
+
+function ModeIcon({ mode }: { mode: GameMode }) {
+  if (mode === 'classic') return <MaskIcon />;
+  if (mode === 'incognito') return <EyeOffIcon />;
+  return <SparkleIcon />;
 }
 
 export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
@@ -152,15 +171,20 @@ export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
       <div className="lobby-grid">
         <div className="lobby-main">
           <section className="panel code-panel">
-            <p className="kicker sticker">CÓDIGO DE SALA</p>
+            <p className="kicker sticker">
+              <KeyIcon className="kicker-icon" />
+              CÓDIGO DE SALA
+            </p>
             <p className="room-code">{view.code}</p>
             <p className="muted">Compartí el enlace y entran directo a la sala.</p>
             <div className="row wrap">
               <button type="button" className="btn ghost" onClick={() => void copyLink()}>
+                <CopyIcon />
                 Copiar enlace
               </button>
               {shareAvailable ? (
                 <button type="button" className="btn ghost" onClick={() => void shareLink()}>
+                  <ShareIcon />
                   Compartir enlace
                 </button>
               ) : null}
@@ -174,12 +198,16 @@ export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
 
           <section className="panel players-panel">
             <div className="section-head">
-              <p className="kicker">JUGADORES · {playerCount}</p>
+              <p className="kicker">
+                <UsersIcon className="kicker-icon" />
+                JUGADORES · {playerCount}
+              </p>
               {view.lobby.isFull ? <span className="tag">Sala llena</span> : null}
             </div>
             <ul className="player-list">
-              {view.players.map((player) => (
+              {view.players.map((player, index) => (
                 <li key={player.id} className="player-row">
+                  <PlayerAvatar name={player.name} index={index} />
                   <span
                     className={`conn-dot ${player.connected ? 'on' : 'off'}`}
                     role="img"
@@ -189,7 +217,7 @@ export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
                   {player.isMe ? <span className="tag">vos</span> : null}
                   {player.isHost ? (
                     <span className="crown" role="img" aria-label="Anfitrión">
-                      👑
+                      <CrownIcon />
                     </span>
                   ) : null}
                 </li>
@@ -201,7 +229,10 @@ export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
         <div className="lobby-side">
           <section className="panel settings-panel">
             <div className="section-head">
-              <p className="kicker">AJUSTES</p>
+              <p className="kicker">
+                <SlidersIcon className="kicker-icon" />
+                AJUSTES
+              </p>
               {!canEdit ? <span className="tag">Solo el anfitrión</span> : null}
             </div>
 
@@ -224,6 +255,9 @@ export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
                           checked={settings.mode === mode}
                           onChange={() => update({ mode })}
                         />
+                        <span className="seg-icon">
+                          <ModeIcon mode={mode} />
+                        </span>
                         <span>{MODE_LABELS[mode]}</span>
                       </label>
                     ))}
@@ -349,14 +383,23 @@ export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
             ) : (
               <div className="readonly-settings">
                 <p>
+                  <ChevronRightIcon className="readonly-icon" />
                   <span className="readonly-label">Modo:</span> {MODE_LABELS[settings.mode]}
                 </p>
                 <p>
+                  <ChevronRightIcon className="readonly-icon" />
                   <span className="readonly-label">Categorías:</span> {categoryNames}
                 </p>
-                <p>Impostores: {settings.impostors}</p>
-                <p>Rondas: {settings.rounds}</p>
-                <p>Pista al impostor: {settings.hint ? 'Sí' : 'No'}</p>
+                <p>
+                  <ChevronRightIcon className="readonly-icon" />Impostores: {settings.impostors}
+                </p>
+                <p>
+                  <ChevronRightIcon className="readonly-icon" />Rondas: {settings.rounds}
+                </p>
+                <p>
+                  <ChevronRightIcon className="readonly-icon" />Pista al impostor:{' '}
+                  {settings.hint ? 'Sí' : 'No'}
+                </p>
               </div>
             )}
 
@@ -369,6 +412,7 @@ export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
                   disabled={!view.lobby.canStart}
                   onClick={onStart}
                 >
+                  <SparkleIcon />
                   Empezar
                 </button>
               </div>

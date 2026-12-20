@@ -1,4 +1,5 @@
 import { PALETTES } from '../theme';
+import { CheckIcon, PaletteIcon, XIcon } from './icons';
 
 interface ThemePickerProps {
   current: string;
@@ -18,11 +19,14 @@ export function ThemePicker({ current, onSelect, onClose }: ThemePickerProps) {
       >
         <div className="sheet-head">
           <div>
-            <p className="kicker sticker">APARIENCIA</p>
+            <p className="kicker sticker">
+              <PaletteIcon className="kicker-icon" />
+              APARIENCIA
+            </p>
             <h2 id="theme-title">Tema</h2>
           </div>
           <button type="button" className="icon-btn" aria-label="Cerrar" onClick={onClose}>
-            ✕
+            <XIcon />
           </button>
         </div>
         <p className="muted">Elegí la paleta del cartel. Se guarda en este dispositivo.</p>
@@ -44,8 +48,19 @@ export function ThemePicker({ current, onSelect, onClose }: ThemePickerProps) {
                   <span className="theme-tile-preview" aria-hidden="true">
                     <span className="theme-mini-card">?</span>
                     <span className="theme-mini-pill">Jugar</span>
+                    <span className="theme-swatches">
+                      <span />
+                      <span />
+                      <span />
+                      <span />
+                    </span>
                   </span>
-                  {selected ? <span className="theme-check">Elegido</span> : null}
+                  {selected ? (
+                    <span className="theme-check">
+                      <CheckIcon />
+                      Elegido
+                    </span>
+                  ) : null}
                 </button>
               </li>
             );

@@ -1,4 +1,11 @@
 import { useEffect, useState } from 'react';
+import {
+  CheckIcon,
+  ClockIcon,
+  MaskIcon,
+  UsersIcon,
+} from '../components/icons';
+import { PlayerAvatar } from '../components/PlayerAvatar';
 import type { PlayerView, RoomView } from '../state/roomState';
 
 interface VoteScreenProps {
@@ -27,11 +34,14 @@ export function VoteScreen({ view, onVote, onCloseVote }: VoteScreenProps) {
       : hasVoted
         ? `Cambiar voto a ${selectedPlayer.name}`
         : `Confirmar voto a ${selectedPlayer.name}`;
+  const voteRatio =
+    view.votes.total > 0 ? view.votes.votedCount / view.votes.total : 0;
 
   return (
     <div className="screen vote-screen">
       <div className="section-head">
         <p className="kicker">
+          <ClockIcon className="kicker-icon" />
           RONDA {view.phase.round} DE {view.phase.totalRounds}
         </p>
         <p className="muted">Voto secreto</p>
@@ -40,26 +50,25 @@ export function VoteScreen({ view, onVote, onCloseVote }: VoteScreenProps) {
       <div className="two-zone vote-layout">
         <div className="zone-main">
           <div className="vote-intro">
+            <div className="title-mark" aria-hidden="true">
+              <MaskIcon />
+            </div>
             <h1 className="screen-title">¿Quién es el impostor?</h1>
             <p className="muted">Decidan en voz alta y marquen al más votado.</p>
           </div>
 
           <section className="panel progress-panel">
-            <p className="progress-text">Votaron {view.votes.votedCount} de {view.votes.total}</p>
+            <p className="progress-text">
+              <UsersIcon className="kicker-icon" />
+              Votaron {view.votes.votedCount} de {view.votes.total}
+            </p>
             <div className="progress-bar" aria-hidden="true">
-              <span
-                style={{
-                  width:
-                    view.votes.total > 0
-                      ? `${Math.round((view.votes.votedCount / view.votes.total) * 100)}%`
-                      : '0%',
-                }}
-              />
+              <span style={{ transform: `scaleX(${voteRatio})` }} />
             </div>
           </section>
 
           <ul className="vote-grid">
-            {targets.map((player) => {
+            {targets.map((player, index) => {
               const isSelected = selected === player.id;
               return (
                 <li key={player.id}>
@@ -70,11 +79,14 @@ export function VoteScreen({ view, onVote, onCloseVote }: VoteScreenProps) {
                     aria-pressed={isSelected}
                     onClick={() => setSelected(player.id)}
                   >
-                    <span className="vote-avatar" aria-hidden="true">
-                      {player.name.slice(0, 1).toUpperCase()}
-                    </span>
+                    <PlayerAvatar name={player.name} index={index} className="vote-avatar" />
                     <span className="vote-name">{player.name}</span>
-                    {isSelected ? <span className="vote-selected">ELEGIDO</span> : null}
+                    {isSelected ? (
+                      <span className="vote-selected">
+                        <CheckIcon />
+                        ELEGIDO
+                      </span>
+                    ) : null}
                   </button>
                 </li>
               );
@@ -94,6 +106,7 @@ export function VoteScreen({ view, onVote, onCloseVote }: VoteScreenProps) {
                 if (selected !== null) onVote(selected);
               }}
             >
+              <CheckIcon />
               {confirmLabel}
             </button>
             {view.isHost ? (
@@ -119,7 +132,9 @@ export function VoteScreen({ view, onVote, onCloseVote }: VoteScreenProps) {
                   aria-label={`${player.name}: ${player.voted ? 'ya votó' : 'falta votar'}`}
                 >
                   <span>{player.name}</span>
-                  <span aria-hidden="true">{player.voted ? '✓' : '…'}</span>
+                  <span className="vote-status-icon" aria-hidden="true">
+                    {player.voted ? <CheckIcon /> : <ClockIcon />}
+                  </span>
                 </li>
               ))}
             </ul>

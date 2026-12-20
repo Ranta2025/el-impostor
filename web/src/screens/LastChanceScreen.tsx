@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { CheckIcon, ClockIcon } from '../components/icons';
 import type { RoomView } from '../state/roomState';
 
 interface LastChanceScreenProps {
@@ -30,12 +31,16 @@ export function LastChanceScreen({ view, onGuess }: LastChanceScreenProps) {
     <div className="screen last-chance-screen">
       <div className="section-head">
         <p className="kicker">
+          <ClockIcon className="kicker-icon" />
           RONDA {view.phase.round} DE {view.phase.totalRounds}
         </p>
       </div>
 
       <div className="last-chance-head">
-        <p className="kicker accent-text sticker">ÚLTIMA CHANCE</p>
+        <p className="kicker accent-text sticker">
+          <ClockIcon className="kicker-icon" />
+          ÚLTIMA CHANCE
+        </p>
         <h1 className="screen-title">{name}</h1>
         <p className="muted">
           ¡Era impostor! Si adivina la palabra, ganan los impostores.
@@ -64,11 +69,15 @@ export function LastChanceScreen({ view, onGuess }: LastChanceScreenProps) {
             />
           </div>
           <button type="submit" className="pill-btn expand" disabled={trimmed.length === 0}>
+            <CheckIcon />
             Adivinar
           </button>
         </form>
       ) : (
         <div className="panel waiting-panel" role="status">
+          <span className="waiting-icon" aria-hidden="true">
+            <ClockIcon />
+          </span>
           <p>Esperando a que {name} escriba su palabra…</p>
         </div>
       )}

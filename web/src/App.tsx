@@ -2,6 +2,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ClientMessage, RoomSettings } from '../../shared/protocol';
 import { ChatDrawer } from './components/ChatDrawer';
 import { ErrorToast } from './components/ErrorToast';
+import {
+  LogoutIcon,
+  MaskIcon,
+  PaletteIcon,
+  SparkleIcon,
+  StarIcon,
+} from './components/icons';
 import { LeaveConfirm } from './components/LeaveConfirm';
 import { ThemePicker } from './components/ThemePicker';
 import { ApiError, createRoom, getRoomInfo } from './net/api';
@@ -283,10 +290,20 @@ export default function App() {
 
   return (
     <div className="app">
-      <div className="poster-layer" aria-hidden="true">
-        <span className="poster-dots" />
-        <span className="poster-stripes" />
-        <span className="poster-ring" />
+      <div className="page-backdrop" aria-hidden="true">
+        <span className="bg-grid" />
+        <span className="bg-blob blob-a" />
+        <span className="bg-blob blob-b" />
+        <span className="bg-ring" />
+        <span className="bg-star bg-star-a">
+          <SparkleIcon />
+        </span>
+        <span className="bg-star bg-star-b">
+          <StarIcon />
+        </span>
+        <span className="bg-star bg-star-c">
+          <StarIcon />
+        </span>
       </div>
       <main className={`shell${active ? ' room-shell' : ' home-shell'}`}>
         {active ? (
@@ -294,12 +311,12 @@ export default function App() {
             <header className="top-bar room-top">
               <div className="brand">
                 <span className="brand-mark" aria-hidden="true">
-                  🎭
+                  <MaskIcon />
                 </span>
                 <span className="brand-name">El Impostor</span>
-                <span className="code-chip">Sala {view.code ?? '…'}</span>
               </div>
               <div className="top-actions">
+                <span className="code-chip">Sala {view.code ?? '…'}</span>
                 <span
                   className={`conn-dot ${view.connection === 'connected' ? 'on' : 'off'}`}
                   role="img"
@@ -307,18 +324,18 @@ export default function App() {
                 />
                 <button
                   type="button"
-                  className="icon-btn"
+                  className="icon-btn nav-btn"
                   onClick={() => setThemeOpen(true)}
                 >
-                  Tema
+                  <PaletteIcon />Tema
                 </button>
                 <button
                   type="button"
-                  className="icon-btn"
+                  className="icon-btn nav-btn"
                   aria-label="Salir de la sala"
                   onClick={() => setLeaveOpen(true)}
                 >
-                  Salir
+                  <LogoutIcon />Salir
                 </button>
               </div>
             </header>
