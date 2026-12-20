@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/api/rooms/:code/ws", "destination": "/api/ws?code=:code" },
+    { "source": "/api/:path*", "destination": "https://impostor-online.ranta2025.workers.dev/api/:path*" }
+  ]
+}

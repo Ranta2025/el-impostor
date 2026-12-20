@@ -64,3 +64,8 @@ web/dist/
 # Generated web build served by the online Worker
 server/public/*
 !server/public/.gitkeep
+
+# Vercel front door build/deploy artifacts
+frontdoor/node_modules/
+frontdoor/public/
+frontdoor/.vercel/
