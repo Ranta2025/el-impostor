@@ -11,6 +11,7 @@ import '../ui/scope.dart';
 import '../ui/widgets.dart';
 import 'categories_screen.dart';
 import 'help_sheet.dart';
+import 'online_home_screen.dart';
 import 'play_screen.dart';
 import 'theme_screen.dart';
 
@@ -164,6 +165,11 @@ class _HomeScreenState extends State<HomeScreen> {
         .push(MaterialPageRoute(builder: (_) => const ThemeScreen()));
   }
 
+  void _openOnline() {
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const OnlineHomeScreen()));
+  }
+
   void _cycleMode() {
     final next = switch (_mode) {
       GameMode.classic => GameMode.incognito,
@@ -262,17 +268,23 @@ class _HomeScreenState extends State<HomeScreen> {
                                       ),
                                     ),
                                     const SizedBox(width: 8),
-                                    Text(
-                                      'El Impostor',
-                                      style: TextStyle(
-                                        fontFamily: 'Archivo Black',
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: -0.2,
-                                        color: p.foreground,
+                                    Expanded(
+                                      child: Text(
+                                        'El Impostor',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: 'Archivo Black',
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: -0.2,
+                                          color: p.foreground,
+                                        ),
                                       ),
                                     ),
-                                    const Spacer(),
+                                    const SizedBox(width: 6),
+                                    _OnlineEntryButton(onTap: _openOnline),
+                                    const SizedBox(width: 8),
                                     GlassIconButton(
                                       icon: Icon(
                                         Icons.tune,
@@ -513,6 +525,53 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OnlineEntryButton extends StatelessWidget {
+  const _OnlineEntryButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ImpostorScope.of(context).palette;
+    return Semantics(
+      button: true,
+      label: 'Jugar online',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          height: 38,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: p.glass,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: p.edge, width: 1.5),
+            boxShadow: [hardShadow(p, dy: 3)],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.public, size: 15, color: p.accent),
+              const SizedBox(width: 4),
+              ExcludeSemantics(
+                child: Text(
+                  'Jugar online',
+                  style: TextStyle(
+                    fontFamily: 'Archivo',
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w900,
+                    color: p.foreground,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

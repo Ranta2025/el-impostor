@@ -1,0 +1,392 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:impostor_app/online/online_api.dart';
+
+void main() {
+  group('protocol (S41)', () {
+    test('client messages serialize exactly like shared/protocol.ts', () {
+      final messages = <ClientMessage>[
+        const JoinMessage(name: 'Ana'),
+        const JoinMessage(name: 'Ana', token: 'tok'),
+        SettingsMessage(
+          RoomSettings(
+            mode: OnlineGameMode.chaos,
+            categories: const ['comida', 'cine'],
+            impostors: 2,
+            hint: false,
+            rounds: 7,
+          ),
+        ),
+        const StartMessage(),
+        const ReadyMessage(),
+        const ClueMessage(text: 'Pizza'),
+        const SkipMessage(),
+        const VoteMessage(target: 'p2'),
+        const CloseVoteMessage(),
+        const GuessMessage(word: 'Pizza'),
+        const NextRoundMessage(),
+        const ChatMessage(text: 'hola'),
+        const LeaveMessage(),
+      ];
+      expect(
+        [for (final m in messages) m.toJson()],
+        [
+          {'type': 'join', 'name': 'Ana'},
+          {'type': 'join', 'name': 'Ana', 'token': 'tok'},
+          {
+            'type': 'settings',
+            'mode': 'chaos',
+            'categories': ['comida', 'cine'],
+            'impostors': 2,
+            'hint': false,
+            'rounds': 7,
+          },
+          {'type': 'start'},
+          {'type': 'ready'},
+          {'type': 'clue', 'text': 'Pizza'},
+          {'type': 'skip'},
+          {'type': 'vote', 'target': 'p2'},
+          {'type': 'closeVote'},
+          {'type': 'guess', 'word': 'Pizza'},
+          {'type': 'nextRound'},
+          {'type': 'chat', 'text': 'hola'},
+          {'type': 'leave'},
+        ],
+      );
+      expect(
+        const ChatMessage(text: 'hola').encode(),
+        '{"type":"chat","text":"hola"}',
+      );
+    });
+
+    test('server messages parse every shared/protocol.ts variant', () {
+      final frames = <String, ServerMessage Function()>{
+        'joined': () => const JoinedMessage(
+          code: 'ABC234',
+          playerId: 'p1',
+          token: 'tok',
+          you: OwnPlayer(id: 'p1', name: 'Ana'),
+          hostId: 'p1',
+          started: false,
+        ),
+        'lobby': () => LobbyMessage(
+          code: 'ABC234',
+          hostId: 'p1',
+          started: false,
+          players: const [PublicPlayer(id: 'p1', name: 'Ana', connected: true)],
+          settings: RoomSettings(
+            mode: OnlineGameMode.classic,
+            categories: const ['comida'],
+            impostors: 1,
+            hint: true,
+            rounds: 5,
+          ),
+        ),
+        'card': () => const CardMessage(
+          round: 1,
+          mode: OnlineGameMode.incognito,
+          role: OnlineRole.impostor,
+          showsImpostorLabel: false,
+          category: 'Comida',
+          categoryId: 'comida',
+          fakeWord: 'Empanada',
+        ),
+        'phase': () => const PhaseMessage(
+          phase: OnlineRoomPhase.clue,
+          round: 1,
+          totalRounds: 5,
+          speakerId: 'p2',
+          order: ['p1', 'p2', 'p3'],
+        ),
+        'ready': () => const ReadyStateMessage(
+          round: 1,
+          playerId: 'p1',
+          readyIds: ['p1'],
+          total: 3,
+        ),
+        'clue': () => const ClueBroadcastMessage(
+          round: 1,
+          playerId: 'p1',
+          name: 'Ana',
+          text: 'Pizza',
+        ),
+        'vote': () => const VoteBroadcastMessage(
+          round: 1,
+          voterId: 'p1',
+          votedIds: ['p1'],
+          total: 3,
+        ),
+        'eliminated': () => const EliminatedMessage(
+          round: 1,
+          playerId: 'p2',
+          name: 'Beto',
+          role: OnlineRole.impostor,
+          tieBreak: true,
+          tieBreakCandidates: ['p2', 'p3'],
+        ),
+        'guessResult': () =>
+            const GuessResultMessage(round: 1, playerId: 'p2', correct: false),
+        'result': () => sampleResultMessage(),
+        'final': () => const FinalMessage(
+          podium: [FinalStanding(id: 'p1', name: 'Ana', score: 2, place: 1)],
+          standings: [
+            FinalStanding(id: 'p1', name: 'Ana', score: 2, place: 1),
+            FinalStanding(id: 'p2', name: 'Beto', score: 0, place: 2),
+          ],
+        ),
+        'chat': () => const ChatBroadcastMessage(
+          playerId: 'p1',
+          name: 'Ana',
+          text: 'hola',
+          at: 1234,
+        ),
+        'system': () => const SystemMessage(text: 'Beto entró', at: 1234),
+        'error': () => const ErrorMessage(
+          code: 'name_taken',
+          message: 'Ya hay alguien con ese nombre en la sala',
+        ),
+      };
+      for (final entry in frames.entries) {
+        final expected = entry.value();
+        final json = _serverJson(expected);
+        final parsed = parseServerMessage(jsonEncode(json));
+        expect(parsed.runtimeType, expected.runtimeType, reason: entry.key);
+        expect(_serverJson(parsed), json, reason: entry.key);
+      }
+    });
+
+    test('invalid or unknown server frames are rejected', () {
+      expect(() => parseServerMessage('{not json'), throwsFormatException);
+      expect(
+        () => parseServerMessage('{"type":"bailar"}'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseServerMessage('{"type":"route"}'),
+        throwsFormatException,
+      );
+    });
+
+    test('error mapping covers every server code with Spanish copy', () {
+      const codes = [
+        'not_implemented',
+        'not_found',
+        'invalid_body',
+        'invalid_json',
+        'invalid_message',
+        'unknown_message',
+        'join_required',
+        'already_joined',
+        'invalid_name',
+        'name_taken',
+        'full',
+        'started',
+        'invalid_token',
+        'not_host',
+        'invalid_settings',
+        'not_enough_players',
+        'wrong_phase',
+        'not_your_turn',
+        'invalid_clue',
+        'invalid_target',
+        'self_vote',
+        'no_votes',
+        'invalid_chat',
+        'invalid_guess',
+        'rate_limited',
+      ];
+      for (final code in codes) {
+        final message = onlineErrorMessageEs(code);
+        expect(message, isNot('Ocurrió un error inesperado'), reason: code);
+        expect(message, isNot(code), reason: code);
+      }
+      expect(onlineErrorMessageEs('not_found'), 'No existe esa sala');
+      expect(onlineErrorMessageEs('id_rancio'), 'Ocurrió un error inesperado');
+      expect(
+        onlineErrorMessageEs('name_taken', 'Ese nombre ya está'),
+        'Ese nombre ya está',
+      );
+      expect(
+        onlineErrorMessageEs('name_taken', '   '),
+        'Ya hay alguien con ese nombre en la sala',
+      );
+    });
+
+    test('reconnect backoff doubles from 1 s and caps at 10 s', () {
+      expect(
+        [for (var i = 1; i <= 7; i++) onlineReconnectDelayMs(i)],
+        [1000, 2000, 4000, 8000, 10000, 10000, 10000],
+      );
+      expect(onlineReconnectDelayMs(0), 1000);
+    });
+
+    test('impostor limit matches the offline and server rule', () {
+      expect(maxOnlineImpostorsFor(3), 1);
+      expect(maxOnlineImpostorsFor(4), 1);
+      expect(maxOnlineImpostorsFor(5), 2);
+      expect(maxOnlineImpostorsFor(6), 2);
+      expect(maxOnlineImpostorsFor(7), 3);
+      expect(maxOnlineImpostorsFor(20), 3);
+    });
+  });
+}
+
+ResultMessage sampleResultMessage() => const ResultMessage(
+  round: 1,
+  totalRounds: 5,
+  mode: OnlineGameMode.classic,
+  word: 'Pizza',
+  category: 'Comida',
+  accusedId: 'p2',
+  accusedRole: OnlineRole.impostor,
+  eliminated: [
+    ResultEliminated(id: 'p2', name: 'Beto', role: OnlineRole.impostor),
+  ],
+  impostorIds: ['p2'],
+  citizensWin: true,
+  escapeGuessed: false,
+  tieBreak: false,
+  tieBreakCandidates: [],
+  gains: {'p1': 1, 'p3': 1},
+  scores: {'p1': 1, 'p2': 0, 'p3': 1},
+  finalRound: false,
+);
+
+Map<String, dynamic> _serverJson(ServerMessage message) => switch (message) {
+  JoinedMessage() => {
+    'type': 'joined',
+    'code': message.code,
+    'playerId': message.playerId,
+    'token': message.token,
+    'you': {'id': message.you.id, 'name': message.you.name},
+    'hostId': message.hostId,
+    'started': message.started,
+  },
+  LobbyMessage() => {
+    'type': 'lobby',
+    'code': message.code,
+    'hostId': message.hostId,
+    'started': message.started,
+    'players': [
+      for (final p in message.players)
+        {'id': p.id, 'name': p.name, 'connected': p.connected},
+    ],
+    'settings': message.settings.toJson(),
+  },
+  CardMessage() => {
+    'type': 'card',
+    'round': message.round,
+    'mode': message.mode.wire,
+    'role': message.role.wire,
+    'showsImpostorLabel': message.showsImpostorLabel,
+    'category': message.category,
+    'categoryId': message.categoryId,
+    if (message.word != null) 'word': message.word,
+    if (message.hint != null) 'hint': message.hint,
+    if (message.fakeWord != null) 'fakeWord': message.fakeWord,
+  },
+  PhaseMessage() => {
+    'type': 'phase',
+    'phase': message.phase.wire,
+    'round': message.round,
+    'totalRounds': message.totalRounds,
+    if (message.speakerId != null) 'speakerId': message.speakerId,
+    if (message.order != null) 'order': message.order,
+    if (message.readyIds != null) 'readyIds': message.readyIds,
+    if (message.votedIds != null) 'votedIds': message.votedIds,
+    if (message.targetId != null) 'targetId': message.targetId,
+  },
+  ReadyStateMessage() => {
+    'type': 'ready',
+    'round': message.round,
+    'playerId': message.playerId,
+    'readyIds': message.readyIds,
+    'total': message.total,
+  },
+  ClueBroadcastMessage() => {
+    'type': 'clue',
+    'round': message.round,
+    'playerId': message.playerId,
+    'name': message.name,
+    'text': message.text,
+  },
+  VoteBroadcastMessage() => {
+    'type': 'vote',
+    'round': message.round,
+    'voterId': message.voterId,
+    'votedIds': message.votedIds,
+    'total': message.total,
+  },
+  EliminatedMessage() => {
+    'type': 'eliminated',
+    'round': message.round,
+    'playerId': message.playerId,
+    'name': message.name,
+    'role': message.role.wire,
+    'tieBreak': message.tieBreak,
+    'tieBreakCandidates': message.tieBreakCandidates,
+  },
+  GuessResultMessage() => {
+    'type': 'guessResult',
+    'round': message.round,
+    'playerId': message.playerId,
+    'correct': message.correct,
+  },
+  ResultMessage() => {
+    'type': 'result',
+    'round': message.round,
+    'totalRounds': message.totalRounds,
+    'mode': message.mode.wire,
+    'word': message.word,
+    'category': message.category,
+    'accusedId': message.accusedId,
+    'accusedRole': message.accusedRole.wire,
+    'eliminated': [
+      for (final e in message.eliminated)
+        {'id': e.id, 'name': e.name, 'role': e.role.wire},
+    ],
+    'impostorIds': message.impostorIds,
+    'citizensWin': message.citizensWin,
+    'escapeGuessed': message.escapeGuessed,
+    'tieBreak': message.tieBreak,
+    'tieBreakCandidates': message.tieBreakCandidates,
+    'gains': message.gains,
+    'scores': message.scores,
+    'finalRound': message.finalRound,
+  },
+  FinalMessage() => {
+    'type': 'final',
+    'podium': [
+      for (final row in message.podium)
+        {
+          'id': row.id,
+          'name': row.name,
+          'score': row.score,
+          'place': row.place,
+        },
+    ],
+    'standings': [
+      for (final row in message.standings)
+        {
+          'id': row.id,
+          'name': row.name,
+          'score': row.score,
+          'place': row.place,
+        },
+    ],
+  },
+  ChatBroadcastMessage() => {
+    'type': 'chat',
+    'playerId': message.playerId,
+    'name': message.name,
+    'text': message.text,
+    'at': message.at,
+  },
+  SystemMessage() => {'type': 'system', 'text': message.text, 'at': message.at},
+  ErrorMessage() => {
+    'type': 'error',
+    'code': message.code,
+    'message': message.message,
+  },
+};

@@ -522,6 +522,26 @@ void main() {
   );
 
   testWidgets(
+    'Jugar online abre la pantalla online sin tocar el modo offline (S41)',
+    (tester) async {
+      final prefs = await testPrefs();
+      await pumpImpostorApp(tester, prefs);
+      expect(find.text('Jugar online'), findsOneWidget);
+      expect(find.text('Partida local'), findsNothing);
+
+      await tester.tap(find.text('Jugar online'));
+      await tester.pumpAndSettle();
+      expect(find.text('Crear sala'), findsOneWidget);
+      expect(find.text('Unirme con código'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Volver'));
+      await tester.pumpAndSettle();
+      expect(find.text('Repartir cartas'), findsOneWidget);
+      expect(prefs.mode, GameMode.classic);
+    },
+  );
+
+  testWidgets(
     'el botón ? abre la hoja "Cómo se juega" con las 13 entradas y la cierra (S30, S31, S32, S33, S34)',
     (tester) async {
       final prefs = await testPrefs();

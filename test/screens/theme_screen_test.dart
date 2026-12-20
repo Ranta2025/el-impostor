@@ -402,7 +402,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Qué trae la 0.1.5'), findsOneWidget);
-      expect(find.text('Lo último: 0.1.9'), findsNothing);
+      expect(find.text('Lo último: 0.2.0'), findsNothing);
       // The bullet list and the big button are gone from Ajustes.
       expect(
         find.text('El dibujo se ve en la votación y en el resultado.'),
@@ -428,7 +428,7 @@ void main() {
       await tester.tap(find.byTooltip('Ajustes y tema'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Lo último: 0.1.9'), findsOneWidget);
+      expect(find.text('Lo último: 0.2.0'), findsOneWidget);
       expect(find.text('Qué trae la 0.1.0'), findsNothing);
       expect(find.text('Dos palabras e Infiltrado'), findsNothing);
       expect(

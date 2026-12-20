@@ -19,8 +19,9 @@ int _compareVersions(String a, String b) {
 void main() {
   group('changelog (S26)', () {
     test('ships the newest entries first with their copy', () {
-      expect(releaseNotes, hasLength(9));
+      expect(releaseNotes, hasLength(10));
       expect(releaseNotes.map((n) => (n.version, n.title, n.date)).toList(), [
+        ('0.2.0', 'Jugar online', null),
         ('0.1.9', 'Dos palabras e Infiltrado', null),
         ('0.1.8', 'Contrarreloj y Camaleón', null),
         ('0.1.7', 'Modo Preguntas', null),
@@ -32,39 +33,43 @@ void main() {
         ('0.1.1', 'Primera versión', '2026-12-18'),
       ]);
       expect(releaseNotes.first.bullets, [
+        'Nuevo botón Jugar online en la app: creá una sala o unite con un código desde el teléfono.',
+        'Jugá con amigos desde la app o la web: cartas privadas, pistas, votación secreta, última chance, resultado, podio y chat.',
+      ]);
+      expect(releaseNotes[1].bullets, [
         'Nuevo modo Dos palabras: tu pista tiene que servir para dos palabras a la vez, y el impostor ve solo una.',
         'Nuevo modo Infiltrado: adivinen la palabra preguntando al Maestro y descubran quién ya la sabía.',
         'Ajustes más ordenado: temas en su propia pantalla y ayuda en un solo lugar.',
       ]);
-      expect(releaseNotes[1].bullets, [
+      expect(releaseNotes[2].bullets, [
         'Nuevo modo Camaleón: todos ven 16 palabras y el camaleón tiene que adivinar cuál es la secreta.',
         'Contrarreloj opcional: 90 segundos para votar o ganan los impostores.',
       ]);
-      expect(releaseNotes[2].bullets, [
+      expect(releaseNotes[3].bullets, [
         'Nuevo modo Preguntas: todos responden una pregunta y el impostor recibe otra parecida sin saberlo.',
         'Más de 70 pares de preguntas para responder corto y en voz alta.',
       ]);
-      expect(releaseNotes[3].bullets, [
+      expect(releaseNotes[4].bullets, [
         'Nuevos roles opcionales en PARTIDA: Mr. White (no tiene palabra y puede ganar solo si adivina) y Bufón (gana solo si lo votan).',
         'Nueva sección Novedades en Ajustes con lo que trae cada versión.',
         'Si salís de Ajustes durante una descarga, al volver la ves seguir y no se empieza otra.',
       ]);
-      expect(releaseNotes[4].bullets, [
+      expect(releaseNotes[5].bullets, [
         'Nuevo modo Dibujo: cada uno hace un trazo por turno, en dos vueltas, y el impostor solo ve la categoría.',
         'El dibujo se ve en la votación y en el resultado.',
       ]);
-      expect(releaseNotes[5].bullets, [
+      expect(releaseNotes[6].bullets, [
         'Buscar actualizaciones muestra que está cargando y reintenta sola si la conexión falla.',
         'Reportá errores o sugerí mejoras desde Ajustes → Ayuda, sin cuenta.',
       ]);
-      expect(releaseNotes[6].bullets, [
+      expect(releaseNotes[7].bullets, [
         'Si se corta la descarga de una actualización, sigue desde donde quedó.',
       ]);
-      expect(releaseNotes[7].bullets, [
+      expect(releaseNotes[8].bullets, [
         'Diseño nuevo con 8 temas: 6 oscuros con neón y 2 claros.',
         'Pistas más sutiles que guían sin delatar la palabra.',
       ]);
-      expect(releaseNotes[8].bullets, [
+      expect(releaseNotes[9].bullets, [
         '16 categorías, modos Clásico, Incógnito y Caos.',
         'Eliminación por votos, última chance del impostor y marcador.',
         'Jugadores guardados y actualizaciones desde la app.',
@@ -93,6 +98,8 @@ void main() {
     });
 
     test('lookup by version returns the entry or null', () {
+      expect(releaseNoteFor('0.2.0')?.title, 'Jugar online');
+      expect(releaseNoteFor('0.2.0')?.date, isNull);
       expect(releaseNoteFor('0.1.9')?.title, 'Dos palabras e Infiltrado');
       expect(releaseNoteFor('0.1.9')?.date, isNull);
       expect(releaseNoteFor('0.1.8')?.title, 'Contrarreloj y Camaleón');

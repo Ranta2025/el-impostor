@@ -6,6 +6,7 @@ import 'package:impostor_app/app.dart';
 import 'package:impostor_app/game/game.dart';
 import 'package:impostor_app/feedback/feedback.dart';
 import 'package:impostor_app/game/prefs.dart';
+import 'package:impostor_app/online/online_controller.dart';
 import 'package:impostor_app/update/updater.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -21,6 +22,7 @@ Future<void> pumpImpostorApp(
   GameFactory? createGame,
   Updater? updater,
   FeedbackLauncher? feedback,
+  OnlineController? onlineController,
 }) async {
   await tester.pumpWidget(
     ImpostorApp(
@@ -28,6 +30,7 @@ Future<void> pumpImpostorApp(
       createGame: createGame,
       updater: updater ?? FakeUpdater(),
       feedback: feedback ?? FakeFeedback(),
+      onlineController: onlineController,
     ),
   );
   await tester.pumpAndSettle();

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'feedback/feedback.dart';
 import 'game/game.dart';
 import 'game/prefs.dart';
+import 'online/online_controller.dart';
 import 'screens/home_screen.dart';
 import 'theme/app_theme.dart';
 import 'theme/palettes.dart';
@@ -23,6 +24,7 @@ class ImpostorApp extends StatefulWidget {
     this.createGame,
     this.updater,
     this.feedback,
+    this.onlineController,
   });
 
   final AppPrefs prefs;
@@ -30,6 +32,7 @@ class ImpostorApp extends StatefulWidget {
   final GameFactory? createGame;
   final Updater? updater;
   final FeedbackLauncher? feedback;
+  final OnlineController? onlineController;
 
   @override
   State<ImpostorApp> createState() => _ImpostorAppState();
@@ -42,6 +45,9 @@ class _ImpostorAppState extends State<ImpostorApp> {
   late final Updater _updater = widget.updater ?? PlatformUpdater();
   late final UpdateController _updateController = UpdateController(_updater);
   late final FeedbackLauncher _feedback = widget.feedback ?? PlatformFeedback();
+  late final OnlineController _onlineController =
+      widget.onlineController ?? OnlineController();
+  late final bool _ownsOnlineController = widget.onlineController == null;
 
   @override
   void initState() {
@@ -50,11 +56,13 @@ class _ImpostorAppState extends State<ImpostorApp> {
     _animations = widget.prefs.animations;
     _fallbackRandom = widget.random ?? Random();
     unawaited(_updateController.loadInstalled());
+    unawaited(_onlineController.initialize());
   }
 
   @override
   void dispose() {
     _updateController.dispose();
+    if (_ownsOnlineController) _onlineController.dispose();
     super.dispose();
   }
 
@@ -96,6 +104,7 @@ class _ImpostorAppState extends State<ImpostorApp> {
       updater: _updater,
       updateController: _updateController,
       feedback: _feedback,
+      onlineController: _onlineController,
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: buildImpostorTheme(_palette),

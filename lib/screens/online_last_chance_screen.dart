@@ -1,0 +1,231 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../online/online_controller.dart';
+import '../ui/scope.dart';
+import '../ui/widgets.dart';
+import 'online_common.dart';
+
+class OnlineLastChanceScreen extends StatefulWidget {
+  const OnlineLastChanceScreen({super.key, required this.controller});
+
+  final OnlineController controller;
+
+  @override
+  State<OnlineLastChanceScreen> createState() => _OnlineLastChanceScreenState();
+}
+
+class _OnlineLastChanceScreenState extends State<OnlineLastChanceScreen> {
+  final TextEditingController _guessController = TextEditingController();
+
+  @override
+  void dispose() {
+    _guessController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ImpostorScope.of(context).palette;
+    final controller = widget.controller;
+    final lastChance = controller.lastChance;
+    if (lastChance == null) {
+      return Center(
+        child: Text(
+          'No hay una última chance en este momento.',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: p.soft,
+          ),
+        ),
+      );
+    }
+    final elimination = controller.elimination;
+    final roundLabel = controller.totalRounds > 0
+        ? 'RONDA ${controller.round} DE ${controller.totalRounds}'
+        : 'RONDA ${controller.round}';
+    final trimmed = _guessController.text.trim();
+    final candidateNames = elimination == null
+        ? const <String>[]
+        : [
+            for (final id in elimination.tieBreakCandidates)
+              controller.playerName(id),
+          ];
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(roundLabel, style: kickerStyle(p)),
+          const SizedBox(height: 12),
+          Text(
+            'ÚLTIMA CHANCE',
+            textAlign: TextAlign.center,
+            style: kickerStyle(p, color: p.accent),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            lastChance.name,
+            textAlign: TextAlign.center,
+            style: titleStyle(p, size: 34),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '¡ERA IMPOSTOR!',
+            textAlign: TextAlign.center,
+            style: titleStyle(p, size: 22, color: p.danger),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '¡Era impostor! Si adivina la palabra, ganan los impostores.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.3,
+              fontWeight: FontWeight.w800,
+              color: p.soft,
+            ),
+          ),
+          if (elimination?.tieBreak ?? false) ...[
+            const SizedBox(height: 12),
+            GlassPanel(
+              borderRadius: 20,
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('EMPATE', style: kickerStyle(p, color: p.accent)),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Empate entre ${joinNames(candidateNames)}; se eligió al azar.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.3,
+                      fontWeight: FontWeight.w700,
+                      color: p.foreground,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (lastChance.guessResult != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              lastChance.guessResult!.correct
+                  ? '¡Acertó la palabra!'
+                  : 'No acertó la palabra.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w900,
+                color: lastChance.guessResult!.correct ? p.accent : p.danger,
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
+          if (lastChance.isMyGuess)
+            GlassPanel(
+              borderRadius: 22,
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Tu palabra',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: p.foreground,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    key: const ValueKey('online-guess'),
+                    controller: _guessController,
+                    maxLength: 60,
+                    maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    textCapitalization: TextCapitalization.none,
+                    onChanged: (_) => setState(() {}),
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: p.cardInk,
+                    ),
+                    cursorColor: p.accent,
+                    decoration: InputDecoration(
+                      counterText: '',
+                      hintText: 'Escribí la palabra que creés que era',
+                      hintStyle: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: p.cardInk.withValues(alpha: 0.5),
+                      ),
+                      filled: true,
+                      fillColor: p.card,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide.none,
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(color: p.accent, width: 2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  PillButton(
+                    label: 'Adivinar',
+                    expand: true,
+                    height: 48,
+                    onPressed: trimmed.isEmpty
+                        ? null
+                        : () {
+                            controller.sendGuess(trimmed);
+                            _guessController.clear();
+                            setState(() {});
+                          },
+                  ),
+                ],
+              ),
+            )
+          else
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: p.glass,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: p.edge, width: 1.5),
+                boxShadow: [hardShadow(p, dy: 4)],
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.schedule, size: 22, color: p.accent),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Esperando a que ${lastChance.name} escriba su palabra…',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        height: 1.3,
+                        fontWeight: FontWeight.w800,
+                        color: p.foreground,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

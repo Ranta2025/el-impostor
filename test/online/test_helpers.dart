@@ -1,0 +1,187 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:impostor_app/online/online_api.dart';
+import 'package:impostor_app/online/online_controller.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../screens/test_helpers.dart';
+import 'fakes.dart';
+
+class OnlineHarness {
+  OnlineHarness({
+    required this.controller,
+    required this.client,
+    required this.api,
+  });
+
+  final OnlineController controller;
+  final FakeOnlineClient client;
+  final FakeOnlineApi api;
+}
+
+Future<OnlineHarness> pumpOnlineApp(
+  WidgetTester tester, {
+  FakeOnlineClient? client,
+  FakeOnlineApi? api,
+  Map<String, Object> prefValues = const {},
+}) async {
+  final prefs = await testPrefs(prefValues);
+  final fakeClient = client ?? FakeOnlineClient();
+  final fakeApi = api ?? FakeOnlineApi();
+  final controller = OnlineController(client: fakeClient, api: fakeApi);
+  await pumpImpostorApp(tester, prefs, onlineController: controller);
+  await tester.tap(find.text('Jugar online'));
+  await tester.pumpAndSettle();
+  addTearDown(() async {
+    controller.dispose();
+    await fakeClient.dispose();
+  });
+  return OnlineHarness(
+    controller: controller,
+    client: fakeClient,
+    api: fakeApi,
+  );
+}
+
+const ana = PublicPlayer(id: 'p1', name: 'Ana', connected: true);
+const beto = PublicPlayer(id: 'p2', name: 'Beto', connected: true);
+const carla = PublicPlayer(id: 'p3', name: 'Carla', connected: true);
+const dani = PublicPlayer(id: 'p4', name: 'Dani', connected: true);
+
+void joinRoom(
+  OnlineHarness harness, {
+  String code = 'ABC234',
+  String myId = 'p1',
+  String myName = 'Ana',
+  String? hostId,
+  List<PublicPlayer> players = const [ana, beto, carla],
+  RoomSettings? settings,
+  bool started = false,
+}) {
+  harness.client.simulateConnected(playerId: myId, token: 'tok-$myId');
+  harness.client.simulateJoined(
+    code: code,
+    playerId: myId,
+    name: myName,
+    token: 'tok-$myId',
+    hostId: hostId ?? myId,
+    started: started,
+  );
+  harness.client.simulateLobby(
+    code: code,
+    hostId: hostId ?? myId,
+    started: started,
+    players: players,
+    settings: settings ?? defaultOnlineSettings(),
+  );
+}
+
+void emitCard(
+  OnlineHarness harness, {
+  int round = 1,
+  int totalRounds = 5,
+  OnlineGameMode mode = OnlineGameMode.classic,
+  OnlineRole role = OnlineRole.citizen,
+  bool showsImpostorLabel = false,
+  String category = 'Comida',
+  String? word = 'Pizza',
+  String? hint,
+  String? fakeWord,
+}) {
+  harness.client.emitMessage(
+    CardMessage(
+      round: round,
+      mode: mode,
+      role: role,
+      showsImpostorLabel: showsImpostorLabel,
+      category: category,
+      categoryId: 'comida',
+      word: word,
+      hint: hint,
+      fakeWord: fakeWord,
+    ),
+  );
+  harness.client.emitMessage(
+    PhaseMessage(
+      phase: OnlineRoomPhase.ready,
+      round: round,
+      totalRounds: totalRounds,
+      order: const ['p1', 'p2', 'p3'],
+      readyIds: const [],
+    ),
+  );
+}
+
+void emitPhase(
+  OnlineHarness harness, {
+  required OnlineRoomPhase phase,
+  int round = 1,
+  int totalRounds = 5,
+  List<String> order = const ['p1', 'p2', 'p3'],
+  String? speakerId,
+  List<String>? readyIds,
+  List<String>? votedIds,
+  String? targetId,
+}) {
+  harness.client.emitMessage(
+    PhaseMessage(
+      phase: phase,
+      round: round,
+      totalRounds: totalRounds,
+      order: order,
+      speakerId: speakerId,
+      readyIds: readyIds,
+      votedIds: votedIds,
+      targetId: targetId,
+    ),
+  );
+}
+
+ResultMessage sampleResult({
+  int round = 1,
+  int totalRounds = 5,
+  bool citizensWin = true,
+  bool escapeGuessed = false,
+  bool tieBreak = false,
+  List<String> tieBreakCandidates = const [],
+  Map<String, int>? gains,
+  Map<String, int>? scores,
+  bool finalRound = false,
+}) => ResultMessage(
+  round: round,
+  totalRounds: totalRounds,
+  mode: OnlineGameMode.classic,
+  word: 'Pizza',
+  category: 'Comida',
+  accusedId: 'p2',
+  accusedRole: OnlineRole.impostor,
+  eliminated: const [
+    ResultEliminated(id: 'p2', name: 'Beto', role: OnlineRole.impostor),
+  ],
+  impostorIds: const ['p2'],
+  citizensWin: citizensWin,
+  escapeGuessed: escapeGuessed,
+  tieBreak: tieBreak,
+  tieBreakCandidates: tieBreakCandidates,
+  gains: gains ?? const {'p1': 1, 'p3': 1},
+  scores: scores ?? const {'p1': 1, 'p2': 0, 'p3': 1},
+  finalRound: finalRound,
+);
+
+Future<void> holdCard(WidgetTester tester, {bool release = true}) async {
+  final gesture = await tester.startGesture(
+    tester.getCenter(find.byKey(const ValueKey('online-card'))),
+  );
+  await tester.pump();
+  if (release) {
+    await gesture.up();
+    await tester.pumpAndSettle();
+  }
+}
+
+Future<void> tapText(WidgetTester tester, String text) async {
+  final finder = find.text(text);
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}

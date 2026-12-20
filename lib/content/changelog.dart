@@ -18,6 +18,14 @@ class ReleaseNote {
 /// Bundled release notes, newest first (S26). Every release adds its entry.
 const List<ReleaseNote> releaseNotes = [
   ReleaseNote(
+    version: '0.2.0',
+    title: 'Jugar online',
+    bullets: [
+      'Nuevo botón Jugar online en la app: creá una sala o unite con un código desde el teléfono.',
+      'Jugá con amigos desde la app o la web: cartas privadas, pistas, votación secreta, última chance, resultado, podio y chat.',
+    ],
+  ),
+  ReleaseNote(
     version: '0.1.9',
     title: 'Dos palabras e Infiltrado',
     bullets: [

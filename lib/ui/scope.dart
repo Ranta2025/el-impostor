@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../feedback/feedback.dart';
 import '../game/game.dart';
 import '../game/prefs.dart';
+import '../online/online_controller.dart';
 import '../theme/palettes.dart';
 import '../update/update_controller.dart';
 import '../update/updater.dart';
@@ -25,6 +26,7 @@ class ImpostorScope extends InheritedWidget {
     required this.updater,
     required this.updateController,
     required this.feedback,
+    this.onlineController,
     required super.child,
   });
 
@@ -36,6 +38,7 @@ class ImpostorScope extends InheritedWidget {
   final Updater updater;
   final UpdateController updateController;
   final FeedbackLauncher feedback;
+  final OnlineController? onlineController;
 
   static ImpostorScope of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<ImpostorScope>();
@@ -47,5 +50,6 @@ class ImpostorScope extends InheritedWidget {
   bool updateShouldNotify(ImpostorScope oldWidget) =>
       oldWidget.palette.id != palette.id ||
       oldWidget.animations != animations ||
-      oldWidget.prefs != prefs;
+      oldWidget.prefs != prefs ||
+      !identical(oldWidget.onlineController, onlineController);
 }
