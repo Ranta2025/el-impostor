@@ -5,6 +5,7 @@ import 'package:impostor_app/app.dart';
 import 'package:impostor_app/feedback/feedback.dart';
 import 'package:impostor_app/game/prefs.dart';
 import 'package:impostor_app/theme/palettes.dart';
+import 'package:impostor_app/ui/widgets.dart';
 import 'package:impostor_app/update/updater.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -54,60 +55,177 @@ class _HeldDownloadUpdater implements Updater {
 }
 
 void main() {
-  testWidgets('elegir un tema repinta la app y persiste en AppPrefs', (
-    tester,
-  ) async {
-    final prefs = await testPrefs();
-    await pumpImpostorApp(tester, prefs);
-    expect(scaffoldBackground(tester), ImpostorPalette.aurora_.background);
+  group('ajustes (S35)', () {
+    testWidgets('lista Ajustes con los grupos en orden y filas tappables', (
+      tester,
+    ) async {
+      final prefs = await testPrefs();
+      await pumpImpostorApp(tester, prefs);
+      await tester.tap(find.byTooltip('Ajustes y tema'));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Ajustes y tema'));
-    await tester.pumpAndSettle();
-    expect(find.text('Tema'), findsOneWidget);
-    expect(find.text('Animaciones'), findsOneWidget);
-    expect(find.text('Volteos, brillos y confeti'), findsOneWidget);
-    expect(find.text('Mazo'), findsOneWidget);
-    expect(find.text('Confeti'), findsOneWidget);
+      expect(find.text('Ajustes'), findsOneWidget);
+      expect(find.text('APARIENCIA'), findsOneWidget);
+      expect(find.text('APP'), findsOneWidget);
+      expect(find.text('AYUDA'), findsOneWidget);
+      expect(find.text('TEMAS'), findsNothing);
+      expect(find.text('NOVEDADES'), findsNothing);
+      expect(find.text('ACTUALIZACIONES'), findsNothing);
 
-    await tester.ensureVisible(find.text('Mazo'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Mazo'));
-    await tester.pumpAndSettle();
-    expect(scaffoldBackground(tester), ImpostorPalette.mazo.background);
+      final yApariencia = tester.getTopLeft(find.text('APARIENCIA')).dy;
+      final yApp = tester.getTopLeft(find.text('APP')).dy;
+      final yAyuda = tester.getTopLeft(find.text('AYUDA')).dy;
+      expect(yApariencia, lessThan(yApp));
+      expect(yApp, lessThan(yAyuda));
 
-    final reloaded = await AppPrefs.load();
-    expect(reloaded.themeId, 'mazo');
+      for (final title in [
+        'Tema',
+        'Animaciones',
+        'Novedades',
+        'Cómo se juega',
+        'Reportar un error',
+        'Sugerir una mejora',
+      ]) {
+        final row = find.bySemanticsLabel(title);
+        expect(row, findsOneWidget, reason: title);
+        expect(
+          tester.getSize(row).height,
+          greaterThanOrEqualTo(48),
+          reason: title,
+        );
+      }
 
-    await tester.pumpWidget(ImpostorApp(prefs: reloaded));
-    await tester.pumpAndSettle();
-    expect(scaffoldBackground(tester), ImpostorPalette.mazo.background);
-  });
+      // Every navigation row has a trailing chevron; Animaciones has the switch.
+      expect(find.text('›'), findsNWidgets(5));
+      expect(find.byType(ToggleSwitch), findsOneWidget);
 
-  testWidgets('el switch de Animaciones persiste su valor', (tester) async {
-    final prefs = await testPrefs();
-    await pumpImpostorApp(tester, prefs);
-    await tester.tap(find.byTooltip('Ajustes y tema'));
-    await tester.pumpAndSettle();
+      // Tema row shows the current theme name and its three palette dots.
+      final themeRow = find.bySemanticsLabel('Tema');
+      expect(
+        find.descendant(of: themeRow, matching: find.text('Aurora')),
+        findsOneWidget,
+      );
+      final expectedDots = [
+        ImpostorPalette.aurora_.background,
+        ImpostorPalette.aurora_.accent,
+        ImpostorPalette.aurora_.card,
+      ];
+      for (var i = 0; i < expectedDots.length; i++) {
+        final dot = find.byKey(ValueKey('theme-dot-$i'));
+        expect(dot, findsOneWidget);
+        final container = tester.widget<Container>(dot);
+        final decoration = container.decoration! as BoxDecoration;
+        expect(decoration.color, expectedDots[i]);
+      }
+    });
 
-    await tester.ensureVisible(find.text('Animaciones'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Animaciones'));
-    await tester.pump();
-    expect(
-      ImpostorScope.of(tester.element(find.byType(Scaffold).last)).animations,
-      isTrue,
-    );
-    expect((await AppPrefs.load()).animations, isTrue);
+    testWidgets('elegir un tema repinta la app y persiste en AppPrefs', (
+      tester,
+    ) async {
+      final prefs = await testPrefs();
+      await pumpImpostorApp(tester, prefs);
+      expect(scaffoldBackground(tester), ImpostorPalette.aurora_.background);
 
-    await tester.ensureVisible(find.text('Animaciones'));
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(find.text('Animaciones'));
-    await tester.pumpAndSettle();
-    expect(
-      ImpostorScope.of(tester.element(find.byType(Scaffold).last)).animations,
-      isFalse,
-    );
-    expect((await AppPrefs.load()).animations, isFalse);
+      await tester.tap(find.byTooltip('Ajustes y tema'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ajustes'), findsOneWidget);
+      expect(find.text('Tema'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('Tema'));
+      await tester.pumpAndSettle();
+      expect(find.text('TEMAS'), findsOneWidget);
+      expect(find.text('Mazo'), findsOneWidget);
+      expect(find.text('Confeti'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Vista previa del tema Aurora')),
+        findsOneWidget,
+      );
+
+      await tester.ensureVisible(find.text('Mazo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mazo'));
+      await tester.pumpAndSettle();
+      expect(scaffoldBackground(tester), ImpostorPalette.mazo.background);
+      expect(
+        find.bySemanticsLabel(RegExp('Vista previa del tema Mazo')),
+        findsOneWidget,
+      );
+
+      final reloaded = await AppPrefs.load();
+      expect(reloaded.themeId, 'mazo');
+
+      await tester.ensureVisible(find.byTooltip('Volver'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Volver'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.bySemanticsLabel('Tema'),
+          matching: find.text('Mazo'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(ImpostorApp(prefs: reloaded));
+      await tester.pumpAndSettle();
+      expect(scaffoldBackground(tester), ImpostorPalette.mazo.background);
+    });
+
+    testWidgets('el switch de Animaciones persiste su valor', (tester) async {
+      final prefs = await testPrefs();
+      await pumpImpostorApp(tester, prefs);
+      await tester.tap(find.byTooltip('Ajustes y tema'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Animaciones'), findsOneWidget);
+      expect(find.text('Volteos, brillos y confeti'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Animaciones'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Animaciones'));
+      await tester.pump();
+      expect(
+        ImpostorScope.of(tester.element(find.byType(Scaffold).last)).animations,
+        isTrue,
+      );
+      expect((await AppPrefs.load()).animations, isTrue);
+
+      await tester.ensureVisible(find.text('Animaciones'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('Animaciones'));
+      await tester.pumpAndSettle();
+      expect(
+        ImpostorScope.of(tester.element(find.byType(Scaffold).last)).animations,
+        isFalse,
+      );
+      expect((await AppPrefs.load()).animations, isFalse);
+    });
+
+    testWidgets('la fila Cómo se juega abre la misma hoja que el botón ?', (
+      tester,
+    ) async {
+      await pumpImpostorApp(tester, await testPrefs(), updater: FakeUpdater());
+      await tester.tap(find.byTooltip('Ajustes y tema'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.bySemanticsLabel('Cómo se juega'));
+      await tester.pumpAndSettle();
+      final sheet = find.byKey(const ValueKey('help-sheet'));
+      expect(sheet, findsOneWidget);
+      expect(
+        find.descendant(of: sheet, matching: find.text('Cómo se juega')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sheet, matching: find.text('Clásico')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Entendido'));
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+      expect(find.text('Ajustes'), findsOneWidget);
+    });
   });
 
   group('actualizaciones (S14)', () {
@@ -124,7 +242,7 @@ void main() {
       tester,
     ) async {
       await openSettings(tester, FakeUpdater());
-      expect(find.text('ACTUALIZACIONES'), findsOneWidget);
+      expect(find.text('APP'), findsOneWidget);
       expect(find.text('Versión 0.1.0'), findsOneWidget);
       await tester.tap(find.text('Buscar actualizaciones'));
       await tester.pumpAndSettle();
@@ -273,31 +391,8 @@ void main() {
     });
   });
 
-  group('novedades (S26)', () {
-    testWidgets('sin entrada de la versión instalada muestra lo último', (
-      tester,
-    ) async {
-      await pumpImpostorApp(tester, await testPrefs(), updater: FakeUpdater());
-      await tester.tap(find.byTooltip('Ajustes y tema'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('NOVEDADES'), findsOneWidget);
-      expect(find.text('Lo último:'), findsOneWidget);
-      expect(find.text('Dos palabras e Infiltrado'), findsOneWidget);
-      expect(
-        find.text(
-          'Nuevo modo Dos palabras: tu pista tiene que servir para dos palabras a la vez, y el impostor ve solo una.',
-        ),
-        findsOneWidget,
-      );
-      // NOVEDADES sits above ACTUALIZACIONES.
-      expect(
-        tester.getTopLeft(find.text('NOVEDADES')).dy,
-        lessThan(tester.getTopLeft(find.text('ACTUALIZACIONES')).dy),
-      );
-    });
-
-    testWidgets('muestra la entrada de la versión instalada', (tester) async {
+  group('novedades (S26, S35)', () {
+    testWidgets('la fila Novedades usa la versión instalada', (tester) async {
       await pumpImpostorApp(
         tester,
         await testPrefs(),
@@ -306,30 +401,66 @@ void main() {
       await tester.tap(find.byTooltip('Ajustes y tema'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Lo último:'), findsNothing);
+      expect(find.text('Qué trae la 0.1.5'), findsOneWidget);
+      expect(find.text('Lo último: 0.1.9'), findsNothing);
+      // The bullet list and the big button are gone from Ajustes.
+      expect(
+        find.text('El dibujo se ve en la votación y en el resultado.'),
+        findsNothing,
+      );
+      expect(find.text('Modo Dibujo'), findsNothing);
+      expect(find.text('Ver todas las novedades'), findsNothing);
+
+      await tester.tap(find.bySemanticsLabel('Novedades'));
+      await tester.pumpAndSettle();
+      expect(find.text('Novedades'), findsOneWidget);
       expect(find.text('Modo Dibujo'), findsOneWidget);
       expect(
         find.text('El dibujo se ve en la votación y en el resultado.'),
         findsOneWidget,
       );
-      expect(find.text('Mr. White y Bufón'), findsNothing);
     });
 
-    testWidgets('Ver todas las novedades lista todo y Volver regresa', (
+    testWidgets('sin entrada de la versión instalada usa Lo último', (
       tester,
     ) async {
       await pumpImpostorApp(tester, await testPrefs(), updater: FakeUpdater());
       await tester.tap(find.byTooltip('Ajustes y tema'));
       await tester.pumpAndSettle();
 
-      final all = find.text('Ver todas las novedades');
-      await tester.ensureVisible(all);
+      expect(find.text('Lo último: 0.1.9'), findsOneWidget);
+      expect(find.text('Qué trae la 0.1.0'), findsNothing);
+      expect(find.text('Dos palabras e Infiltrado'), findsNothing);
+      expect(
+        find.text(
+          'Nuevo modo Dos palabras: tu pista tiene que servir para dos palabras a la vez, y el impostor ve solo una.',
+        ),
+        findsNothing,
+      );
+
+      await tester.tap(find.bySemanticsLabel('Novedades'));
       await tester.pumpAndSettle();
-      await tester.tap(all);
+      expect(find.text('Dos palabras e Infiltrado'), findsOneWidget);
+      expect(
+        find.text(
+          'Nuevo modo Dos palabras: tu pista tiene que servir para dos palabras a la vez, y el impostor ve solo una.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Novedades lista todo y Volver regresa a Ajustes', (
+      tester,
+    ) async {
+      await pumpImpostorApp(tester, await testPrefs(), updater: FakeUpdater());
+      await tester.tap(find.byTooltip('Ajustes y tema'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.bySemanticsLabel('Novedades'));
       await tester.pumpAndSettle();
 
       expect(find.text('Novedades'), findsOneWidget);
-      for (final version in [
+      final versions = [
         '0.1.9',
         '0.1.8',
         '0.1.7',
@@ -339,18 +470,21 @@ void main() {
         '0.1.3',
         '0.1.2',
         '0.1.1',
-      ]) {
+      ];
+      for (final version in versions) {
+        await tester.ensureVisible(find.text('Versión $version'));
+        await tester.pumpAndSettle();
         expect(find.text('Versión $version'), findsOneWidget);
       }
       expect(find.text('2026-12-19'), findsNWidgets(2));
       expect(find.text('2026-12-18'), findsNWidgets(3));
-      final newest = tester.getTopLeft(find.text('Versión 0.1.9')).dy;
-      final oldest = tester.getTopLeft(find.text('Versión 0.1.1')).dy;
-      expect(newest, lessThan(oldest));
 
+      await tester.ensureVisible(find.byTooltip('Volver'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Volver'));
       await tester.pumpAndSettle();
-      expect(find.text('NOVEDADES'), findsOneWidget);
+      expect(find.text('Ajustes'), findsOneWidget);
+      expect(find.bySemanticsLabel('Novedades'), findsOneWidget);
     });
   });
 
@@ -370,7 +504,7 @@ void main() {
       await tester.tap(find.byTooltip('Ajustes y tema'));
       await tester.pumpAndSettle();
       expect(find.text('AYUDA'), findsOneWidget);
-      expect(find.text('¿Un error o una idea?'), findsOneWidget);
+      expect(find.text('¿Un error o una idea?'), findsNothing);
       final button = find.text(
         kind == FeedbackKind.bug ? 'Reportar un error' : 'Sugerir una mejora',
       );
@@ -426,7 +560,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Volver a Ajustes'));
       await tester.pumpAndSettle();
-      expect(find.text('¿Un error o una idea?'), findsOneWidget);
+      expect(find.text('Ajustes'), findsOneWidget);
+      expect(find.bySemanticsLabel('Reportar un error'), findsOneWidget);
     });
 
     testWidgets('la sugerencia de mejora usa su propio formulario', (

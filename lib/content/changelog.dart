@@ -23,6 +23,7 @@ const List<ReleaseNote> releaseNotes = [
     bullets: [
       'Nuevo modo Dos palabras: tu pista tiene que servir para dos palabras a la vez, y el impostor ve solo una.',
       'Nuevo modo Infiltrado: adivinen la palabra preguntando al Maestro y descubran quién ya la sabía.',
+      'Ajustes más ordenado: temas en su propia pantalla y ayuda en un solo lugar.',
     ],
   ),
   ReleaseNote(

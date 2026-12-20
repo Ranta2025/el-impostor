@@ -372,6 +372,94 @@ class ToggleSwitch extends StatelessWidget {
   }
 }
 
+/// One tappable row of the settings list (S35): title, optional subtitle and
+/// icon, with a trailing chevron or a custom trailing widget. Semantics label
+/// is exactly [title].
+class SettingsRow extends StatelessWidget {
+  const SettingsRow({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.icon,
+    this.onTap,
+    this.trailing,
+    this.chevron = true,
+    this.toggled,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? icon;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+  final bool chevron;
+  final bool? toggled;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ImpostorScope.of(context).palette;
+    final content = Container(
+      constraints: const BoxConstraints(minHeight: 56),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(
+        children: [
+          if (icon != null) ...[icon!, const SizedBox(width: 10)],
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: p.foreground,
+                  ),
+                ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle!,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: p.dim,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+          if (chevron && onTap != null) ...[
+            const SizedBox(width: 6),
+            Text(
+              '›',
+              style: TextStyle(
+                fontSize: 22,
+                height: 1,
+                fontWeight: FontWeight.w700,
+                color: p.dim,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+    return Semantics(
+      button: onTap != null,
+      toggled: toggled,
+      label: title,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ExcludeSemantics(child: content),
+      ),
+    );
+  }
+}
+
 class DashedRoundedBorderPainter extends CustomPainter {
   DashedRoundedBorderPainter({
     required this.color,
