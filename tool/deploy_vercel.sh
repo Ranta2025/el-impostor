@@ -14,7 +14,7 @@ cp -r server/public "$stage/public"
 rm -f "$stage/public/.gitkeep"
 trap 'rm -rf "$stage_root"' EXIT
 
-(cd "$stage" && vercel deploy --prod --yes --name importor)
+(cd "$stage" && vercel link --yes --project importor >/dev/null && vercel deploy --prod --yes)
 
 echo "Verifying https://importor.vercel.app …"
 curl -fsS https://importor.vercel.app/api/categories | grep -q '"id":"comida"'
