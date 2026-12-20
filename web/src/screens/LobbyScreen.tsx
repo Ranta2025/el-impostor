@@ -1,0 +1,376 @@
+import { useEffect, useRef, useState } from 'react';
+import { MIN_PLAYERS, type CategoryInfo, type RoomSettings } from '../../../shared/protocol';
+import { getCategories } from '../net/api';
+import { buildRoomLink } from '../prefs';
+import {
+  GAME_MODES,
+  MAX_ROUNDS,
+  MIN_IMPOSTORS,
+  MIN_ROUNDS,
+  MODE_LABELS,
+  maxImpostorsFor,
+} from '../rules';
+import type { RoomView } from '../state/roomState';
+
+interface LobbyScreenProps {
+  view: RoomView;
+  onSettings: (settings: RoomSettings) => void;
+  onStart: () => void;
+}
+
+export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
+  const settingsProp = view.lobby.settings;
+  const canEdit = view.lobby.isHost;
+  const playerCount = view.players.length;
+  const maxImpostors = maxImpostorsFor(playerCount);
+
+  const [draft, setDraft] = useState<RoomSettings | null>(settingsProp);
+  const [categories, setCategories] = useState<CategoryInfo[] | null>(null);
+  const [categoriesError, setCategoriesError] = useState<string | null>(null);
+  const [loadingCategories, setLoadingCategories] = useState(true);
+  const [loadNonce, setLoadNonce] = useState(0);
+  const [shareStatus, setShareStatus] = useState<string | null>(null);
+  const lastClampRef = useRef('');
+
+  useEffect(() => {
+    setDraft(settingsProp);
+  }, [settingsProp]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingCategories(true);
+    setCategoriesError(null);
+    getCategories()
+      .then((list) => {
+        if (cancelled) return;
+        setCategories(list);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setCategoriesError('No se pudieron cargar las categorías');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCategories(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadNonce]);
+
+  useEffect(() => {
+    const current = view.lobby.settings;
+    if (!canEdit || current === null) return;
+    if (current.impostors <= maxImpostors) {
+      lastClampRef.current = '';
+      return;
+    }
+    const key = `${current.impostors}:${maxImpostors}:${playerCount}`;
+    if (lastClampRef.current === key) return;
+    lastClampRef.current = key;
+    onSettings({ ...current, impostors: maxImpostors });
+  }, [canEdit, maxImpostors, onSettings, playerCount, view.lobby.settings]);
+
+  const settings = draft ?? settingsProp;
+  const currentImpostors =
+    settings === null ? MIN_IMPOSTORS : Math.min(settings.impostors, maxImpostors);
+
+  const update = (patch: Partial<RoomSettings>): void => {
+    const base = draft ?? settingsProp;
+    if (base === null) return;
+    const next: RoomSettings = {
+      ...base,
+      ...patch,
+      categories: [...(patch.categories ?? base.categories)],
+      impostors: Math.min(
+        maxImpostors,
+        Math.max(MIN_IMPOSTORS, patch.impostors ?? base.impostors),
+      ),
+      rounds: Math.min(MAX_ROUNDS, Math.max(MIN_ROUNDS, patch.rounds ?? base.rounds)),
+    };
+    setDraft(next);
+    onSettings(next);
+  };
+
+  const toggleCategory = (id: string, checked: boolean): void => {
+    const base = draft ?? settingsProp;
+    if (base === null) return;
+    const nextCategories = checked
+      ? [...new Set([...base.categories, id])]
+      : base.categories.filter((categoryId) => categoryId !== id);
+    if (nextCategories.length === 0) return;
+    update({ categories: nextCategories });
+  };
+
+  const link = buildRoomLink(view.lobby.code);
+  const shareAvailable =
+    typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+  const copyLink = async (): Promise<void> => {
+    try {
+      if (typeof navigator.clipboard?.writeText !== 'function') {
+        throw new Error('clipboard unavailable');
+      }
+      await navigator.clipboard.writeText(link);
+      setShareStatus('Enlace copiado');
+    } catch {
+      setShareStatus('No se pudo copiar el enlace');
+    }
+  };
+
+  const shareLink = async (): Promise<void> => {
+    if (typeof navigator.share !== 'function') return;
+    try {
+      await navigator.share({
+        title: 'El Impostor',
+        text: `Entrá a la sala ${view.code} de El Impostor`,
+        url: link,
+      });
+      setShareStatus('Enlace compartido');
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      setShareStatus('No se pudo compartir el enlace');
+    }
+  };
+
+  const categoryNames =
+    settings === null
+      ? ''
+      : settings.categories
+          .map(
+            (id) =>
+              categories?.find((category) => category.id === id)?.name ?? id,
+          )
+          .join(', ');
+
+  const startHint =
+    playerCount < MIN_PLAYERS
+      ? 'Se necesitan al menos 3 jugadores para empezar'
+      : null;
+
+  return (
+    <div className="screen lobby-screen">
+      <section className="panel code-panel">
+        <p className="kicker">CÓDIGO DE SALA</p>
+        <p className="room-code">{view.code}</p>
+        <p className="muted">Compartí el enlace y entran directo a la sala.</p>
+        <div className="row wrap">
+          <button type="button" className="btn ghost" onClick={() => void copyLink()}>
+            Copiar enlace
+          </button>
+          {shareAvailable ? (
+            <button type="button" className="btn ghost" onClick={() => void shareLink()}>
+              Compartir enlace
+            </button>
+          ) : null}
+        </div>
+        {shareStatus !== null ? (
+          <p role="status" className="status-line">
+            {shareStatus}
+          </p>
+        ) : null}
+      </section>
+
+      <section className="panel">
+        <div className="section-head">
+          <p className="kicker">JUGADORES · {playerCount}</p>
+          {view.lobby.isFull ? <span className="tag">Sala llena</span> : null}
+        </div>
+        <ul className="player-list">
+          {view.players.map((player) => (
+            <li key={player.id} className="player-row">
+              <span
+                className={`conn-dot ${player.connected ? 'on' : 'off'}`}
+                role="img"
+                aria-label={player.connected ? 'Conectado' : 'Desconectado'}
+              />
+              <span className="player-name">{player.name}</span>
+              {player.isMe ? <span className="tag">vos</span> : null}
+              {player.isHost ? (
+                <span className="crown" role="img" aria-label="Anfitrión">
+                  👑
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="panel settings-panel">
+        <div className="section-head">
+          <p className="kicker">AJUSTES</p>
+          {!canEdit ? <span className="tag">Solo el anfitrión</span> : null}
+        </div>
+
+        {settings === null ? (
+          <p className="muted">Cargando ajustes…</p>
+        ) : canEdit ? (
+          <div className="settings-form">
+            <fieldset className="field">
+              <legend>Modo</legend>
+              <div className="segmented">
+                {GAME_MODES.map((mode) => (
+                  <label
+                    key={mode}
+                    className={`seg-option${settings.mode === mode ? ' selected' : ''}`}
+                  >
+                    <input
+                      type="radio"
+                      name="mode"
+                      value={mode}
+                      checked={settings.mode === mode}
+                      onChange={() => update({ mode })}
+                    />
+                    <span>{MODE_LABELS[mode]}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset className="field">
+              <legend>Categorías</legend>
+              {loadingCategories ? (
+                <p className="muted">Cargando categorías…</p>
+              ) : categoriesError !== null ? (
+                <div className="inline-error">
+                  <p role="alert">{categoriesError}</p>
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    onClick={() => setLoadNonce((value) => value + 1)}
+                  >
+                    Reintentar
+                  </button>
+                </div>
+              ) : (
+                <ul className="category-list">
+                  {(categories ?? []).map((category) => {
+                    const checked = settings.categories.includes(category.id);
+                    const onlyOne = checked && settings.categories.length <= 1;
+                    return (
+                      <li key={category.id}>
+                        <label className="check-item">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={onlyOne}
+                            onChange={(event) =>
+                              toggleCategory(category.id, event.target.checked)
+                            }
+                          />
+                          <span>
+                            {category.name}{' '}
+                            <span className="count">({category.wordCount})</span>
+                          </span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </fieldset>
+
+            <div className="field">
+              <span className="field-label" id="impostores-label">
+                Impostores
+              </span>
+              <div className="stepper">
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Menos impostores"
+                  disabled={currentImpostors <= MIN_IMPOSTORS}
+                  onClick={() => update({ impostors: currentImpostors - 1 })}
+                >
+                  −
+                </button>
+                <output aria-label="Impostores">{currentImpostors}</output>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Más impostores"
+                  disabled={currentImpostors >= maxImpostors}
+                  onClick={() => update({ impostors: currentImpostors + 1 })}
+                >
+                  +
+                </button>
+              </div>
+              <p className="hint">
+                1 a {maxImpostors} con {playerCount} jugadores
+              </p>
+            </div>
+
+            <div className="field">
+              <label className="switch-row">
+                <span>Pista al impostor</span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-label="Pista al impostor"
+                  checked={settings.hint}
+                  onChange={(event) => update({ hint: event.target.checked })}
+                />
+              </label>
+            </div>
+
+            <div className="field">
+              <span className="field-label" id="rondas-label">
+                Rondas
+              </span>
+              <div className="stepper">
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Menos rondas"
+                  disabled={settings.rounds <= MIN_ROUNDS}
+                  onClick={() => update({ rounds: settings.rounds - 1 })}
+                >
+                  −
+                </button>
+                <output aria-label="Rondas">{settings.rounds}</output>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Más rondas"
+                  disabled={settings.rounds >= MAX_ROUNDS}
+                  onClick={() => update({ rounds: settings.rounds + 1 })}
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="readonly-settings">
+            <p>
+              <span className="readonly-label">Modo:</span> {MODE_LABELS[settings.mode]}
+            </p>
+            <p>
+              <span className="readonly-label">Categorías:</span> {categoryNames}
+            </p>
+            <p>Impostores: {settings.impostors}</p>
+            <p>Rondas: {settings.rounds}</p>
+            <p>Pista al impostor: {settings.hint ? 'Sí' : 'No'}</p>
+          </div>
+        )}
+      </section>
+
+      {canEdit ? (
+        <div className="footer-actions">
+          {startHint !== null ? <p className="muted">{startHint}</p> : null}
+          <button
+            type="button"
+            className="pill-btn expand"
+            disabled={!view.lobby.canStart}
+            onClick={onStart}
+          >
+            Empezar
+          </button>
+        </div>
+      ) : (
+        <p className="muted waiting-line">
+          Esperando que el anfitrión empiece… Hay {playerCount} de {MIN_PLAYERS} jugadores.
+        </p>
+      )}
+    </div>
+  );
+}

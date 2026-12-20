@@ -1,12 +1,14 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
+import { NAME_STORAGE_KEY } from '../src/prefs';
 import { SESSION_STORAGE_KEY, loadSession, saveSession } from '../src/session';
+import { THEME_STORAGE_KEY } from '../src/theme';
 import { FakeSocket } from './fakeSocket';
 
 let sockets: FakeSocket[] = [];
 
-function jsonResponse(body: unknown, status: number): Response {
+function jsonResponse(body: unknown, status = 200): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
@@ -14,10 +16,54 @@ function jsonResponse(body: unknown, status: number): Response {
   } as unknown as Response;
 }
 
-describe('App shell (S11)', () => {
+const CATEGORIES = [
+  { id: 'comida', name: 'Comida', wordCount: 20 },
+  { id: 'cine', name: 'Cine', wordCount: 15 },
+];
+
+function roomFetch(): ReturnType<typeof vi.fn> {
+  return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith('/api/categories')) return jsonResponse(CATEGORIES);
+    if (url.endsWith('/api/rooms') && init?.method === 'POST') {
+      return jsonResponse({ code: 'ABC234' }, 201);
+    }
+    if (url.endsWith('/api/rooms/XYZ789')) {
+      return jsonResponse({ exists: true, players: 0, started: false });
+    }
+    return jsonResponse({ error: { code: 'not_found', message: 'No existe esa sala' } }, 404);
+  });
+}
+
+function joinedAndLobby(socket: FakeSocket, name = 'Ana'): void {
+  socket.message({
+    type: 'joined',
+    code: 'ABC234',
+    playerId: 'p1',
+    token: 'tok123',
+    you: { id: 'p1', name },
+    hostId: 'p1',
+    started: false,
+  });
+  socket.message({
+    type: 'lobby',
+    code: 'ABC234',
+    hostId: 'p1',
+    started: false,
+    players: [
+      { id: 'p1', name, connected: true },
+      { id: 'p2', name: 'Beto', connected: true },
+      { id: 'p3', name: 'Carla', connected: true },
+    ],
+    settings: { mode: 'classic', categories: ['comida'], impostors: 1, hint: true, rounds: 5 },
+  });
+}
+
+describe('App screens and session flows (S12)', () => {
   beforeEach(() => {
     sockets = [];
     window.localStorage.clear();
+    window.history.replaceState({}, '', '/');
     vi.stubGlobal(
       'WebSocket',
       class extends FakeSocket {
@@ -33,63 +79,57 @@ describe('App shell (S11)', () => {
     cleanup();
     vi.unstubAllGlobals();
     window.localStorage.clear();
+    window.history.replaceState({}, '', '/');
   });
 
-  it('creates a room from home, saves the session and shows the RoomView debug shell', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({ code: 'ABC234' }, 201));
+  it('creates a room from home, saves the session, shows the lobby and confirms leaving', async () => {
+    const fetchMock = roomFetch();
     vi.stubGlobal('fetch', fetchMock);
 
     render(<App />);
     fireEvent.change(screen.getByLabelText('Tu nombre'), { target: { value: ' Ana ' } });
+    await waitFor(() => expect(window.localStorage.getItem(NAME_STORAGE_KEY)).toBe('Ana'));
     fireEvent.click(screen.getByRole('button', { name: 'Crear sala' }));
 
     await waitFor(() => expect(sockets).toHaveLength(1));
-    expect(fetchMock).toHaveBeenCalledTimes(1);
     const socket = sockets[0]!;
     expect(socket.url).toMatch(/\/api\/rooms\/ABC234\/ws$/);
 
     act(() => {
       socket.open();
-      socket.message({
-        type: 'joined',
-        code: 'ABC234',
-        playerId: 'p1',
-        token: 'tok123',
-        you: { id: 'p1', name: 'Ana' },
-        hostId: 'p1',
-        started: false,
-      });
-      socket.message({
-        type: 'lobby',
-        code: 'ABC234',
-        hostId: 'p1',
-        started: false,
-        players: [{ id: 'p1', name: 'Ana', connected: true }],
-        settings: { mode: 'classic', categories: ['comida'], impostors: 1, hint: true, rounds: 5 },
-      });
+      joinedAndLobby(socket);
     });
 
-    await waitFor(() => {
-      const view = screen.getByTestId('room-view').textContent ?? '';
-      expect(view).toContain('"code": "ABC234"');
-      expect(view).toContain('"name": "Ana"');
-    });
+    await waitFor(() => expect(screen.getByText('ABC234')).toBeTruthy());
+    expect(screen.getAllByText('Ana').length).toBeGreaterThan(0);
     expect(loadSession()).toEqual({ code: 'ABC234', playerId: 'p1', token: 'tok123', name: 'Ana' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Salir' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salir de la sala' }));
+    const dialog = screen.getByRole('dialog', { name: '¿Salir de la sala?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(loadSession()).not.toBeNull();
+    expect(socket.closed).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salir de la sala' }));
+    const confirmDialog = screen.getByRole('dialog', { name: '¿Salir de la sala?' });
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Salir' }));
     expect(loadSession()).toBeNull();
     expect(socket.closed?.code).toBe(1000);
-    expect(screen.getByLabelText('Tu nombre')).toBeTruthy();
+    expect((screen.getByLabelText('Tu nombre') as HTMLInputElement).value).toBe('Ana');
   });
 
   it('auto-rejoins a stored session on load with its token after checking the room', async () => {
     saveSession({ code: 'XYZ789', playerId: 'p9', token: 'tok9', name: 'Dani' });
-    const fetchMock = vi.fn(async () => jsonResponse({ exists: true, players: 0, started: false }, 200));
+    const fetchMock = roomFetch();
     vi.stubGlobal('fetch', fetchMock);
 
     render(<App />);
     await waitFor(() => expect(sockets).toHaveLength(1));
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/rooms/XYZ789'),
+      expect.anything(),
+    );
     const socket = sockets[0]!;
     expect(socket.url).toMatch(/\/api\/rooms\/XYZ789\/ws$/);
 
@@ -111,5 +151,70 @@ describe('App shell (S11)', () => {
     });
     expect(loadSession()).toBeNull();
     expect(sockets).toHaveLength(0);
+  });
+
+  it('pre-fills the room code from ?sala= and remembers the player name', () => {
+    window.localStorage.setItem(NAME_STORAGE_KEY, 'Dani');
+    window.history.replaceState({}, '', '/?sala=xyz789');
+    vi.stubGlobal('fetch', roomFetch());
+    render(<App />);
+    expect((screen.getByLabelText('Tu nombre') as HTMLInputElement).value).toBe('Dani');
+    expect((screen.getByLabelText('Código de sala') as HTMLInputElement).value).toBe('XYZ789');
+  });
+
+  it('shows unread chat, sends chat, shows error toasts and the reconnecting banner', async () => {
+    vi.stubGlobal('fetch', roomFetch());
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('Tu nombre'), { target: { value: 'Ana' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear sala' }));
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    const socket = sockets[0]!;
+    act(() => {
+      socket.open();
+      joinedAndLobby(socket);
+    });
+    await waitFor(() => expect(screen.getByText('ABC234')).toBeTruthy());
+
+    act(() => {
+      socket.message({ type: 'chat', playerId: 'p2', name: 'Beto', text: 'hola', at: 1000 });
+    });
+    await waitFor(() => expect(screen.getByRole('button', { name: /Chat/ }).textContent).toContain('1'));
+    fireEvent.click(screen.getByRole('button', { name: /Chat/ }));
+    expect(screen.getByRole('dialog', { name: 'Chat' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Chat/ }).textContent).not.toContain('1');
+    fireEvent.change(screen.getByLabelText('Mensaje'), { target: { value: 'buenas' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    expect(socket.sentJson()).toContainEqual({ type: 'chat', text: 'buenas' });
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar chat' }));
+
+    act(() => {
+      socket.message({ type: 'error', code: 'rate_limited', message: '' });
+    });
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Demasiados mensajes seguidos. Esperá un momento.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar aviso' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    act(() => socket.serverClose());
+    await waitFor(() => {
+      const banner = screen.getByText(/Se perdió la conexión/);
+      expect(banner.getAttribute('role')).toBe('status');
+      expect(banner.textContent).toContain('reconectando');
+      expect(banner.textContent).toContain('intento 1');
+    });
+  });
+
+  it('switches theme from the picker and persists it in localStorage', async () => {
+    vi.stubGlobal('fetch', roomFetch());
+    render(<App />);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('aurora');
+    fireEvent.click(screen.getByRole('button', { name: 'Tema' }));
+    const dialog = screen.getByRole('dialog', { name: 'Tema' });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Chicle/ }));
+    expect(document.documentElement.getAttribute('data-theme')).toBe('chicle');
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('chicle');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cerrar' }));
+    expect(screen.queryByRole('dialog', { name: 'Tema' })).toBeNull();
   });
 });

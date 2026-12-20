@@ -1,0 +1,86 @@
+import { joinNames, pointsLabel, sharedRank } from '../rules';
+import type { RoomView } from '../state/roomState';
+
+interface FinalScreenProps {
+  view: RoomView;
+}
+
+export function FinalScreen({ view }: FinalScreenProps) {
+  const final = view.final;
+  if (final === null) {
+    return (
+      <div className="screen final-screen">
+        <p className="muted">Cerrando el podio…</p>
+      </div>
+    );
+  }
+
+  const standings = final.standings;
+  const maxScore =
+    standings.length > 0 ? Math.max(...standings.map((row) => row.score)) : 0;
+  const winnerNames = standings
+    .filter((row) => row.score === maxScore)
+    .map((row) => row.name);
+  const winnerSentence =
+    winnerNames.length === 0
+      ? ''
+      : `${joinNames(winnerNames)} ${winnerNames.length === 1 ? 'ganó' : 'empataron'} con ${pointsLabel(maxScore)}`;
+
+  const podiumSource = final.podium.length > 0 ? final.podium : standings.slice(0, 3);
+  const top = [...podiumSource].slice(0, 3);
+  const slots =
+    top.length <= 1
+      ? [0]
+      : top.length === 2
+        ? [1, 0]
+        : [1, 0, 2];
+
+  return (
+    <div className="screen final-screen">
+      <div className="final-head">
+        <p className="kicker">FIN DE LA PARTIDA</p>
+        <h1 className="screen-title">Podio final</h1>
+        <p className="kicker accent-text">¡GANADORES!</p>
+        <p className="result-subline">{winnerSentence}</p>
+      </div>
+
+      <div className="podium" aria-label="Podio">
+        {slots.map((slot) => {
+          const row = top[slot];
+          if (row === undefined) return null;
+          const rank = sharedRank(row.score, standings);
+          return (
+            <div
+              key={`${row.id}-${slot}`}
+              className={`podium-tile podium-rank-${Math.min(rank, 3)}`}
+            >
+              {rank === 1 ? (
+                <span role="img" aria-label="Primer puesto" className="podium-crown">
+                  👑
+                </span>
+              ) : null}
+              <span className="podium-name">{row.name}</span>
+              <span className="podium-step">{row.score}</span>
+            </div>
+          );
+        })}
+      </div>
+
+      <section className="panel">
+        <h2 className="panel-title">Marcador</h2>
+        <ul className="scoreboard">
+          {standings.map((row) => (
+            <li key={row.id} className="score-row">
+              <span className="score-rank">{sharedRank(row.score, standings)}°</span>
+              <span className="score-name">
+                {row.name}
+                {row.id === view.me?.id ? <span className="tag">vos</span> : null}
+              </span>
+              <span className="score-value">{row.score}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}

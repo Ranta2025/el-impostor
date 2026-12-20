@@ -1,6 +1,26 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { ClientMessage, RoomSettings } from '../../shared/protocol';
+import { ChatDrawer } from './components/ChatDrawer';
+import { ErrorToast } from './components/ErrorToast';
+import { LeaveConfirm } from './components/LeaveConfirm';
+import { ThemePicker } from './components/ThemePicker';
 import { ApiError, createRoom, getRoomInfo } from './net/api';
-import { RoomClient } from './net/RoomClient';
+import { RoomClient, type ConnectionStatus } from './net/RoomClient';
+import {
+  ROOM_CODE_PATTERN,
+  loadPlayerName,
+  roomCodeFromSearch,
+  savePlayerName,
+} from './prefs';
+import { CardScreen } from './screens/CardScreen';
+import { CluesScreen } from './screens/CluesScreen';
+import { EliminationScreen } from './screens/EliminationScreen';
+import { FinalScreen } from './screens/FinalScreen';
+import { HomeScreen } from './screens/HomeScreen';
+import { LastChanceScreen } from './screens/LastChanceScreen';
+import { LobbyScreen } from './screens/LobbyScreen';
+import { ResultScreen } from './screens/ResultScreen';
+import { VoteScreen } from './screens/VoteScreen';
 import { clearSession, clearSessionOnServerError, loadSession, saveSession } from './session';
 import {
   createInitialState,
@@ -9,10 +29,9 @@ import {
   selectRoomView,
   type RoomState,
 } from './state/roomState';
+import { applyTheme, loadThemeId, saveThemeId } from './theme';
 
-const ROOM_CODE_PATTERN = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/;
-
-function connectionLabel(connection: RoomState['connection']): string {
+function connectionLabel(connection: ConnectionStatus): string {
   switch (connection) {
     case 'idle':
       return 'Sin conectar';
@@ -27,17 +46,46 @@ function connectionLabel(connection: RoomState['connection']): string {
   }
 }
 
+function initialCodeFromUrl(): string {
+  try {
+    return typeof location !== 'undefined' ? roomCodeFromSearch(location.search) : '';
+  } catch {
+    return '';
+  }
+}
+
 export default function App() {
   const [roomState, setRoomState] = useState<RoomState>(() => createInitialState());
   const [active, setActive] = useState(false);
-  const [name, setName] = useState('');
-  const [code, setCode] = useState('');
+  const [name, setName] = useState(() => loadPlayerName());
+  const [code, setCode] = useState(() => initialCodeFromUrl());
   const [homeError, setHomeError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [themeId, setThemeId] = useState(() => loadThemeId());
+  const [themeOpen, setThemeOpen] = useState(false);
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [dismissedRevealKey, setDismissedRevealKey] = useState<string | null>(null);
   const clientRef = useRef<RoomClient | null>(null);
   const view = useMemo(() => selectRoomView(roomState), [roomState]);
 
+  useEffect(() => {
+    applyTheme(themeId);
+  }, [themeId]);
+
+  useEffect(() => {
+    savePlayerName(name);
+  }, [name]);
+
+  useEffect(() => {
+    if (view.error === null) return;
+    const timer = setTimeout(() => {
+      setRoomState((previous) => roomReducer(previous, { type: 'clearError' }));
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [view.error]);
+
   const connectToRoom = (roomCode: string, playerName: string, token?: string): void => {
+    setName(playerName);
     clientRef.current?.close();
     const client = new RoomClient();
     clientRef.current = client;
@@ -49,19 +97,26 @@ export default function App() {
           token: event.token,
           name: event.you.name,
         });
+        setDismissedRevealKey(null);
       }
-      if (event.type === 'error' && clearSessionOnServerError(event)) {
-        setHomeError(errorMessageEs(event.code, event.message));
-        client.close();
-        if (clientRef.current === client) clientRef.current = null;
-        setRoomState(createInitialState());
-        setActive(false);
-        return;
+      if (event.type === 'error') {
+        const sessionInvalid = clearSessionOnServerError(event);
+        if (sessionInvalid || client.playerId === null) {
+          setHomeError(errorMessageEs(event.code, event.message));
+          client.close();
+          if (clientRef.current === client) clientRef.current = null;
+          setRoomState(createInitialState());
+          setActive(false);
+          setLeaveOpen(false);
+          return;
+        }
       }
       setRoomState((previous) => roomReducer(previous, event));
     });
     setRoomState(createInitialState());
     setActive(true);
+    setLeaveOpen(false);
+    setDismissedRevealKey(null);
     client.connect(roomCode, playerName, token);
   };
 
@@ -93,10 +148,8 @@ export default function App() {
         connectToRoom(session.code, session.name, session.token);
         return;
       }
-      if (typeof location !== 'undefined') {
-        const fromUrl = new URLSearchParams(location.search).get('sala');
-        if (fromUrl !== null && fromUrl.length > 0) setCode(fromUrl.trim().toUpperCase());
-      }
+      const fromUrl = initialCodeFromUrl();
+      if (fromUrl.length > 0) setCode(fromUrl);
     };
     void restore();
     return () => {
@@ -130,84 +183,191 @@ export default function App() {
     connectToRoom(trimmedCode, trimmedName);
   };
 
-  const handleLeave = (): void => {
+  const send = (message: ClientMessage): void => {
+    clientRef.current?.send(message);
+  };
+
+  const handleLeaveConfirmed = (): void => {
     clearSession();
     clientRef.current?.close();
     clientRef.current = null;
     setRoomState(createInitialState());
     setActive(false);
+    setLeaveOpen(false);
     setHomeError(null);
+    setDismissedRevealKey(null);
+    setCode('');
   };
 
-  if (active) {
+  const selectTheme = (id: string): void => {
+    setThemeId(id);
+    saveThemeId(id);
+    applyTheme(id);
+  };
+
+  const updateChatOpen = (open: boolean): void => {
+    setRoomState((previous) => roomReducer(previous, { type: 'chatVisibility', open }));
+  };
+
+  const clearRoomError = (): void => {
+    setRoomState((previous) => roomReducer(previous, { type: 'clearError' }));
+  };
+
+  const renderActiveScreen = (): ReactNode => {
+    const phase = view.phase.phase;
+    const eliminationKey =
+      view.elimination === null
+        ? null
+        : `${view.elimination.round}:${view.elimination.playerId}`;
+    const showReveal =
+      eliminationKey !== null &&
+      dismissedRevealKey !== eliminationKey &&
+      (phase === 'lastChance' || phase === 'clue');
+
+    if (phase === 'final' && view.final !== null) {
+      return <FinalScreen view={view} />;
+    }
+    if (phase === 'result' && view.result !== null) {
+      return <ResultScreen view={view} onNextRound={() => send({ type: 'nextRound' })} />;
+    }
+    if (phase === 'lastChance') {
+      if (showReveal) {
+        return (
+          <EliminationScreen
+            view={view}
+            onContinue={() => setDismissedRevealKey(eliminationKey)}
+          />
+        );
+      }
+      return <LastChanceScreen view={view} onGuess={(word) => send({ type: 'guess', word })} />;
+    }
+    if (phase === 'ready') {
+      return <CardScreen view={view} onReady={() => send({ type: 'ready' })} />;
+    }
+    if (phase === 'clue') {
+      if (showReveal) {
+        return (
+          <EliminationScreen
+            view={view}
+            onContinue={() => setDismissedRevealKey(eliminationKey)}
+          />
+        );
+      }
+      return (
+        <CluesScreen
+          view={view}
+          onClue={(text) => send({ type: 'clue', text })}
+          onSkip={() => send({ type: 'skip' })}
+        />
+      );
+    }
+    if (phase === 'vote') {
+      return (
+        <VoteScreen
+          view={view}
+          onVote={(target) => send({ type: 'vote', target })}
+          onCloseVote={() => send({ type: 'closeVote' })}
+        />
+      );
+    }
     return (
-      <main className="shell">
-        <header className="shell-header">
-          <h1>Sala {view.code ?? '…'}</h1>
-          <span className={`status status-${view.connection}`}>
-            {connectionLabel(view.connection)}
-          </span>
-        </header>
-        {view.reconnecting ? (
-          <p role="status" className="banner">
-            Se perdió la conexión; reconectando (intento {view.reconnectAttempt})…
-          </p>
-        ) : null}
-        {view.error !== null ? (
-          <p role="alert" className="error">
-            {view.error.message}
-          </p>
-        ) : null}
-        <button type="button" onClick={handleLeave}>
-          Salir
-        </button>
-        <pre data-testid="room-view">{JSON.stringify(view, null, 2)}</pre>
-      </main>
+      <LobbyScreen
+        view={view}
+        onSettings={(settings: RoomSettings) => send({ type: 'settings', ...settings })}
+        onStart={() => send({ type: 'start' })}
+      />
     );
-  }
+  };
+
+  const inGame = view.phase.phase !== 'lobby';
 
   return (
-    <main className="shell">
-      <h1>El Impostor</h1>
-      <p>Jugá online con amigos. Creá una sala o unite con un código.</p>
-      {homeError !== null ? (
-        <p role="alert" className="error">
-          {homeError}
-        </p>
+    <div className="app">
+      <div className="poster-layer" aria-hidden="true">
+        <span className="poster-stripes" />
+        <span className="poster-ring" />
+      </div>
+      <main className="shell">
+        {active ? (
+          <>
+            <header className="top-bar room-top">
+              <div className="brand">
+                <span className="brand-name">El Impostor</span>
+                <span className="code-chip">Sala {view.code ?? '…'}</span>
+              </div>
+              <div className="top-actions">
+                <span
+                  className={`conn-dot ${view.connection === 'connected' ? 'on' : 'off'}`}
+                  role="img"
+                  aria-label={connectionLabel(view.connection)}
+                />
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setThemeOpen(true)}
+                >
+                  Tema
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Salir de la sala"
+                  onClick={() => setLeaveOpen(true)}
+                >
+                  Salir
+                </button>
+              </div>
+            </header>
+
+            {view.reconnecting ? (
+              <p role="status" className="banner reconnecting-banner">
+                Se perdió la conexión; reconectando (intento {view.reconnectAttempt})…
+              </p>
+            ) : null}
+
+            {renderActiveScreen()}
+
+            <ChatDrawer
+              chat={view.chat}
+              open={roomState.chatOpen}
+              onOpenChange={updateChatOpen}
+              onSend={(text) => send({ type: 'chat', text })}
+            />
+
+            {view.error !== null ? (
+              <ErrorToast message={view.error.message} onDismiss={clearRoomError} />
+            ) : null}
+          </>
+        ) : (
+          <HomeScreen
+            name={name}
+            code={code}
+            busy={busy}
+            error={homeError}
+            onNameChange={setName}
+            onCodeChange={setCode}
+            onCreate={() => void handleCreate()}
+            onJoin={handleJoin}
+            onOpenTheme={() => setThemeOpen(true)}
+          />
+        )}
+      </main>
+
+      {themeOpen ? (
+        <ThemePicker
+          current={themeId}
+          onSelect={selectTheme}
+          onClose={() => setThemeOpen(false)}
+        />
       ) : null}
-      <div className="field">
-        <label htmlFor="player-name">Tu nombre</label>
-        <input
-          id="player-name"
-          value={name}
-          maxLength={16}
-          autoComplete="nickname"
-          onChange={(event) => setName(event.target.value)}
+
+      {active && leaveOpen ? (
+        <LeaveConfirm
+          inGame={inGame}
+          onCancel={() => setLeaveOpen(false)}
+          onConfirm={handleLeaveConfirmed}
         />
-      </div>
-      <div className="field">
-        <button type="button" onClick={() => void handleCreate()} disabled={trimmedName.length === 0 || busy}>
-          Crear sala
-        </button>
-      </div>
-      <div className="field">
-        <label htmlFor="room-code">Código de sala</label>
-        <input
-          id="room-code"
-          value={code}
-          maxLength={6}
-          autoCapitalize="characters"
-          autoComplete="off"
-          onChange={(event) => setCode(event.target.value.toUpperCase())}
-        />
-        <button
-          type="button"
-          onClick={handleJoin}
-          disabled={trimmedName.length === 0 || !ROOM_CODE_PATTERN.test(trimmedCode)}
-        >
-          Unirme con código
-        </button>
-      </div>
-    </main>
+      ) : null}
+    </div>
   );
 }

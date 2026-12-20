@@ -69,5 +69,9 @@ export default defineConfig({
     include: ['test/**/*.test.{ts,tsx}'],
     setupFiles: ['./test/setup.ts'],
     restoreMocks: true,
+    testTimeout: 20_000,
+    hookTimeout: 20_000,
+    // The build test spawns vite build; serial files keep timers reliable on loaded machines.
+    maxWorkers: 1,
   },
 });
