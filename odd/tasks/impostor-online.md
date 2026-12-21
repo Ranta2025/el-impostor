@@ -96,7 +96,8 @@ Status: planned; implementation starts after 0.1.9 is published (L2). Research: 
 - T5 | S4,S6 | merged into T3a/T3b | React PWA hosted as Worker static assets
 - T6 | S1–S7 | pending | stage 1 release: test from Cuban mobile data (app + PWA); Android 0.2.0 published (sha256 5d98f68a…0c435a)
 - T6b | S43 | inline | Vercel front door (WS bridge + HTTP rewrites + static web) at importor.vercel.app; Android base URL + visible web URL in Online home ("DESDE LA WEB · importor.vercel.app" with Copiar) | deployed; smoke-tested OK; Android base URL switched and tested
-- T7 | S3,S6,S45 | pending | stage 2: open-mic voice via Cloudflare Realtime SFU/TURN with data-usage indicator; early reachability test from Cuba (needs SFU app + TURN key values configured in the Worker)
+- T7a | S45 | worker | server voice membership + voiceSignal relay + web voice (P2P mesh, STUN) | pending
+- T7b | S45 | pending | Android voice with flutter_webrtc | pending
 - T8 | S5 | pending | later: online Dibujo, Preguntas, Camaleón, Dos palabras, Infiltrado, roles, Contrarreloj
 
 ## Log
