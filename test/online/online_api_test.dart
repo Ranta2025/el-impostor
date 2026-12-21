@@ -28,6 +28,13 @@ void main() {
         const NextRoundMessage(),
         const ChatMessage(text: 'hola'),
         const LeaveMessage(),
+        const VoiceJoinMessage(),
+        const VoiceLeaveMessage(),
+        const VoiceMuteMessage(muted: true),
+        const VoiceSignalMessage(
+          to: 'p2',
+          data: VoiceSignalData(kind: VoiceSignalKind.offer, sdp: 'v=0'),
+        ),
       ];
       expect(
         [for (final m in messages) m.toJson()],
@@ -52,6 +59,14 @@ void main() {
           {'type': 'nextRound'},
           {'type': 'chat', 'text': 'hola'},
           {'type': 'leave'},
+          {'type': 'voiceJoin'},
+          {'type': 'voiceLeave'},
+          {'type': 'voiceMute', 'muted': true},
+          {
+            'type': 'voiceSignal',
+            'to': 'p2',
+            'data': {'kind': 'offer', 'sdp': 'v=0'},
+          },
         ],
       );
       expect(
@@ -82,6 +97,10 @@ void main() {
             hint: true,
             rounds: 5,
           ),
+          voice: const [
+            VoiceMember(playerId: 'p1', muted: false),
+            VoiceMember(playerId: 'p2', muted: true),
+          ],
         ),
         'card': () => const CardMessage(
           round: 1,
@@ -146,6 +165,10 @@ void main() {
           reason: 'host_left',
           message: 'El anfitrión cerró la sala.',
         ),
+        'voiceSignal': () => const VoiceSignalBroadcastMessage(
+          from: 'p2',
+          data: VoiceSignalData(kind: VoiceSignalKind.answer, sdp: 'v=0'),
+        ),
         'error': () => const ErrorMessage(
           code: 'name_taken',
           message: 'Ya hay alguien con ese nombre en la sala',
@@ -156,20 +179,56 @@ void main() {
         final json = _serverJson(expected);
         final parsed = parseServerMessage(jsonEncode(json));
         expect(parsed.runtimeType, expected.runtimeType, reason: entry.key);
-        expect(_serverJson(parsed), json, reason: entry.key);
+        expect(_serverJson(parsed!), json, reason: entry.key);
       }
     });
 
-    test('invalid or unknown server frames are rejected', () {
+    test('unknown server message types are ignored, invalid frames reject', () {
+      expect(parseServerMessage('{"type":"bailar"}'), isNull);
+      expect(parseServerMessage('{"type":"route"}'), isNull);
+      expect(serverMessageFromJson(const {'type': 'futureMessage'}), isNull);
+      expect(
+        () => parseServerMessage('{"type":"lobby","voice":[]}'),
+        throwsFormatException,
+      );
       expect(() => parseServerMessage('{not json'), throwsFormatException);
       expect(
-        () => parseServerMessage('{"type":"bailar"}'),
+        () => parseServerMessage('{"type": 42}'),
         throwsFormatException,
       );
       expect(
-        () => parseServerMessage('{"type":"route"}'),
+        () => parseServerMessage('{"type":"lobby"}'),
         throwsFormatException,
       );
+      expect(
+        () => parseServerMessage(
+          '{"type":"voiceSignal","from":"p2","data":{"kind":"ice","sdp":""}}',
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('lobby without voice field parses as an empty voice list', () {
+      final parsed = parseServerMessage(
+        jsonEncode({
+          'type': 'lobby',
+          'code': 'ABC234',
+          'hostId': 'p1',
+          'started': false,
+          'players': [
+            {'id': 'p1', 'name': 'Ana', 'connected': true},
+          ],
+          'settings': {
+            'mode': 'classic',
+            'categories': ['comida'],
+            'impostors': 1,
+            'hint': true,
+            'rounds': 5,
+          },
+        }),
+      );
+      expect(parsed, isA<LobbyMessage>());
+      expect((parsed as LobbyMessage).voice, isEmpty);
     });
 
     test('error mapping covers every server code with Spanish copy', () {
@@ -199,6 +258,8 @@ void main() {
         'invalid_chat',
         'invalid_guess',
         'rate_limited',
+        'voice_full',
+        'invalid_voice',
       ];
       for (final code in codes) {
         final message = onlineErrorMessageEs(code);
@@ -206,6 +267,10 @@ void main() {
         expect(message, isNot(code), reason: code);
       }
       expect(onlineErrorMessageEs('not_found'), 'No existe esa sala');
+      expect(
+        onlineErrorMessageEs('voice_full'),
+        'La voz está llena (máximo 8).',
+      );
       expect(onlineErrorMessageEs('id_rancio'), 'Ocurrió un error inesperado');
       expect(
         onlineErrorMessageEs('name_taken', 'Ese nombre ya está'),
@@ -277,6 +342,10 @@ Map<String, dynamic> _serverJson(ServerMessage message) => switch (message) {
         {'id': p.id, 'name': p.name, 'connected': p.connected},
     ],
     'settings': message.settings.toJson(),
+    'voice': [
+      for (final member in message.voice)
+        {'playerId': member.playerId, 'muted': member.muted},
+    ],
   },
   CardMessage() => {
     'type': 'card',
@@ -392,6 +461,11 @@ Map<String, dynamic> _serverJson(ServerMessage message) => switch (message) {
     'type': 'roomClosed',
     'reason': message.reason,
     'message': message.message,
+  },
+  VoiceSignalBroadcastMessage() => {
+    'type': 'voiceSignal',
+    'from': message.from,
+    'data': message.data.toJson(),
   },
   ErrorMessage() => {
     'type': 'error',

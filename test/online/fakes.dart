@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:impostor_app/online/online_api.dart';
+import 'package:impostor_app/online/voice_rtc.dart';
 
 class FakeOnlineClient implements OnlineClientBase {
   final StreamController<OnlineEvent> _events =
@@ -110,6 +111,7 @@ class FakeOnlineClient implements OnlineClientBase {
     bool started = false,
     List<PublicPlayer>? players,
     RoomSettings? settings,
+    List<VoiceMember> voice = const [],
   }) {
     emitMessage(
       LobbyMessage(
@@ -120,6 +122,7 @@ class FakeOnlineClient implements OnlineClientBase {
             players ??
             const [PublicPlayer(id: 'p1', name: 'Ana', connected: true)],
         settings: settings ?? defaultOnlineSettings(),
+        voice: voice,
       ),
     );
   }
@@ -182,5 +185,106 @@ class FakeOnlineApi extends OnlineApi {
     categoryCalls++;
     if (categoriesError != null) throw categoriesError!;
     return categoriesList;
+  }
+}
+
+
+class FakeVoiceLocalStream implements VoiceLocalStream {
+  bool disposed = false;
+  bool muted = false;
+  int muteCalls = 0;
+
+  @override
+  Future<void> setMuted(bool value) async {
+    muted = value;
+    muteCalls++;
+  }
+
+  @override
+  Future<void> dispose() async {
+    disposed = true;
+  }
+}
+
+class FakeVoicePeerConnection implements VoicePeerConnection {
+  FakeVoicePeerConnection({
+    this.offerSdp = 'offer-sdp',
+    this.answerSdp = 'answer-sdp',
+  });
+
+  final String offerSdp;
+  final String answerSdp;
+  final StreamController<VoicePeerState> _states =
+      StreamController<VoicePeerState>.broadcast(sync: true);
+  final List<(VoiceSignalKind, String)> remoteDescriptions = [];
+  final List<VoiceLocalStream> attachedStreams = [];
+  bool closed = false;
+  int bytesTransferred = 0;
+  String? closeError;
+
+  @override
+  Stream<VoicePeerState> get states => _states.stream;
+
+  @override
+  Future<void> attachLocalStream(VoiceLocalStream stream) async {
+    attachedStreams.add(stream);
+  }
+
+  @override
+  Future<String> createOffer() async {
+    await Future<void>.value();
+    return offerSdp;
+  }
+
+  @override
+  Future<String> createAnswer() async {
+    await Future<void>.value();
+    return answerSdp;
+  }
+
+  @override
+  Future<void> setRemoteDescription(
+    VoiceSignalKind kind,
+    String sdp,
+  ) async {
+    remoteDescriptions.add((kind, sdp));
+  }
+
+  @override
+  Future<int> getBytesTransferred() async => bytesTransferred;
+
+  @override
+  Future<void> close() async {
+    closed = true;
+    await _states.close();
+  }
+
+  void emitState(VoicePeerState state) {
+    if (!_states.isClosed) _states.add(state);
+  }
+}
+
+class FakeVoiceRtcEngine implements VoiceRtcEngine {
+  bool denyMic = false;
+  int captureCalls = 0;
+  final List<FakeVoicePeerConnection> peers = [];
+  List<Map<String, dynamic>>? lastIceServers;
+  FakeVoiceLocalStream? localStream;
+
+  @override
+  Future<VoiceLocalStream> captureMicrophone() async {
+    captureCalls++;
+    if (denyMic) throw Exception('mic denied');
+    return localStream ??= FakeVoiceLocalStream();
+  }
+
+  @override
+  Future<VoicePeerConnection> createPeerConnection({
+    required List<Map<String, dynamic>> iceServers,
+  }) async {
+    lastIceServers = iceServers;
+    final peer = FakeVoicePeerConnection();
+    peers.add(peer);
+    return peer;
   }
 }

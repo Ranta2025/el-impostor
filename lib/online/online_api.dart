@@ -20,6 +20,7 @@ const int maxOnlineRounds = 50;
 const int maxOnlineNameLength = 16;
 const int maxClueLength = 24;
 const int maxChatLength = 200;
+const int maxVoiceMembers = 8;
 
 final RegExp onlineRoomCodePattern = RegExp(
   '^[$roomCodeAlphabet]{$roomCodeLength}\$',
@@ -58,6 +59,8 @@ const Map<String, String> _errorMessagesEs = {
   'invalid_chat': 'El mensaje debe tener entre 1 y 200 caracteres',
   'invalid_guess': 'Escribí la palabra que creés que era',
   'rate_limited': 'Demasiados mensajes seguidos. Esperá un momento.',
+  'voice_full': 'La voz está llena (máximo 8).',
+  'invalid_voice': 'El mensaje de voz no es válido',
   'exists': 'Esa sala ya existe',
   'invalid_code': 'Código de sala inválido',
   'upgrade_required': 'Se necesita una conexión WebSocket',
@@ -252,6 +255,64 @@ class PublicPlayer {
 
   @override
   int get hashCode => Object.hash(id, name, connected);
+}
+
+class VoiceMember {
+  const VoiceMember({required this.playerId, required this.muted});
+
+  final String playerId;
+  final bool muted;
+
+  factory VoiceMember.fromJson(Map<String, dynamic> json) => VoiceMember(
+    playerId: _string(json, 'playerId'),
+    muted: _bool(json, 'muted'),
+  );
+
+  Map<String, dynamic> toJson() => {'playerId': playerId, 'muted': muted};
+
+  @override
+  bool operator ==(Object other) =>
+      other is VoiceMember &&
+      other.playerId == playerId &&
+      other.muted == muted;
+
+  @override
+  int get hashCode => Object.hash(playerId, muted);
+}
+
+enum VoiceSignalKind {
+  offer('offer'),
+  answer('answer');
+
+  const VoiceSignalKind(this.wire);
+  final String wire;
+
+  static VoiceSignalKind fromWire(String value) => values.firstWhere(
+    (kind) => kind.wire == value,
+    orElse: () => throw FormatException('Unknown voice signal kind: $value'),
+  );
+}
+
+class VoiceSignalData {
+  const VoiceSignalData({required this.kind, required this.sdp});
+
+  final VoiceSignalKind kind;
+  final String sdp;
+
+  factory VoiceSignalData.fromJson(Map<String, dynamic> json) =>
+      VoiceSignalData(
+        kind: VoiceSignalKind.fromWire(_string(json, 'kind')),
+        sdp: _string(json, 'sdp'),
+      );
+
+  Map<String, dynamic> toJson() => {'kind': kind.wire, 'sdp': sdp};
+
+  @override
+  bool operator ==(Object other) =>
+      other is VoiceSignalData && other.kind == kind && other.sdp == sdp;
+
+  @override
+  int get hashCode => Object.hash(kind, sdp);
 }
 
 class OwnPlayer {
@@ -465,6 +526,43 @@ class LeaveMessage extends ClientMessage {
   Map<String, dynamic> toJson() => {'type': 'leave'};
 }
 
+class VoiceJoinMessage extends ClientMessage {
+  const VoiceJoinMessage();
+
+  @override
+  Map<String, dynamic> toJson() => {'type': 'voiceJoin'};
+}
+
+class VoiceLeaveMessage extends ClientMessage {
+  const VoiceLeaveMessage();
+
+  @override
+  Map<String, dynamic> toJson() => {'type': 'voiceLeave'};
+}
+
+class VoiceMuteMessage extends ClientMessage {
+  const VoiceMuteMessage({required this.muted});
+
+  final bool muted;
+
+  @override
+  Map<String, dynamic> toJson() => {'type': 'voiceMute', 'muted': muted};
+}
+
+class VoiceSignalMessage extends ClientMessage {
+  const VoiceSignalMessage({required this.to, required this.data});
+
+  final String to;
+  final VoiceSignalData data;
+
+  @override
+  Map<String, dynamic> toJson() => {
+    'type': 'voiceSignal',
+    'to': to,
+    'data': data.toJson(),
+  };
+}
+
 /* ------------------------------ server messages -------------------------- */
 
 sealed class ServerMessage {
@@ -510,6 +608,7 @@ class LobbyMessage extends ServerMessage {
     required this.started,
     required this.players,
     required this.settings,
+    this.voice = const [],
   });
 
   final String code;
@@ -517,6 +616,7 @@ class LobbyMessage extends ServerMessage {
   final bool started;
   final List<PublicPlayer> players;
   final RoomSettings settings;
+  final List<VoiceMember> voice;
 
   factory LobbyMessage.fromJson(Map<String, dynamic> json) => LobbyMessage(
     code: _string(json, 'code'),
@@ -526,6 +626,12 @@ class LobbyMessage extends ServerMessage {
       _mapList(json, 'players').map(PublicPlayer.fromJson),
     ),
     settings: RoomSettings.fromJson(_map(json, 'settings')),
+    voice: List.unmodifiable(
+      (json['voice'] == null
+              ? const <Map<String, dynamic>>[]
+              : _mapList(json, 'voice'))
+          .map(VoiceMember.fromJson),
+    ),
   );
 
   @override
@@ -937,6 +1043,22 @@ class RoomClosedMessage extends ServerMessage {
   String get type => 'roomClosed';
 }
 
+class VoiceSignalBroadcastMessage extends ServerMessage {
+  const VoiceSignalBroadcastMessage({required this.from, required this.data});
+
+  final String from;
+  final VoiceSignalData data;
+
+  factory VoiceSignalBroadcastMessage.fromJson(Map<String, dynamic> json) =>
+      VoiceSignalBroadcastMessage(
+        from: _string(json, 'from'),
+        data: VoiceSignalData.fromJson(_map(json, 'data')),
+      );
+
+  @override
+  String get type => 'voiceSignal';
+}
+
 class ErrorMessage extends ServerMessage {
   const ErrorMessage({required this.code, required this.message});
 
@@ -1022,7 +1144,7 @@ Map<String, int> _intMap(Map<String, dynamic> json, String key) {
   return result;
 }
 
-ServerMessage serverMessageFromJson(Map<String, dynamic> json) {
+ServerMessage? serverMessageFromJson(Map<String, dynamic> json) {
   final type = _string(json, 'type');
   return switch (type) {
     'joined' => JoinedMessage.fromJson(json),
@@ -1039,12 +1161,13 @@ ServerMessage serverMessageFromJson(Map<String, dynamic> json) {
     'chat' => ChatBroadcastMessage.fromJson(json),
     'system' => SystemMessage.fromJson(json),
     'roomClosed' => RoomClosedMessage.fromJson(json),
+    'voiceSignal' => VoiceSignalBroadcastMessage.fromJson(json),
     'error' => ErrorMessage.fromJson(json),
-    _ => throw FormatException('Unknown server message type: $type'),
+    _ => null,
   };
 }
 
-ServerMessage parseServerMessage(String raw) {
+ServerMessage? parseServerMessage(String raw) {
   final decoded = jsonDecode(raw);
   return serverMessageFromJson(_asMap(decoded, 'message'));
 }
@@ -1503,7 +1626,7 @@ class OnlineClient implements OnlineClientBase {
       );
       return;
     }
-    ServerMessage message;
+    ServerMessage? message;
     try {
       message = parseServerMessage(raw);
     } on FormatException {
@@ -1517,6 +1640,7 @@ class OnlineClient implements OnlineClientBase {
       );
       return;
     }
+    if (message == null) return;
     if (message is RoomClosedMessage) {
       _manualClose = true;
       _clearReconnectTimer();

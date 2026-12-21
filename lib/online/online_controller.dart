@@ -4,7 +4,10 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'flutter_voice_rtc.dart';
 import 'online_api.dart';
+import 'voice_controller.dart';
+import 'voice_rtc.dart';
 
 class StoredSession {
   const StoredSession({
@@ -177,15 +180,23 @@ class OnlineController extends ChangeNotifier {
     OnlineClientBase? client,
     OnlineApi api = const OnlineApi(),
     OnlineSessionStore? store,
+    VoiceRtcEngine? voiceRtc,
   }) : _api = api,
        _client = client ?? OnlineClient(api: api),
        _store = store ?? const OnlineSessionStore() {
+    _voice = VoiceController(
+      engine: voiceRtc ?? FlutterVoiceRtcEngine(),
+      send: (message) => _client.send(message),
+      playerName: playerName,
+    );
+    _voice.addListener(_onVoiceChanged);
     _subscription = _client.events.listen(_onEvent);
   }
 
   final OnlineClientBase _client;
   final OnlineApi _api;
   final OnlineSessionStore _store;
+  late final VoiceController _voice;
   late final StreamSubscription<OnlineEvent> _subscription;
   Future<void>? _initFuture;
   bool _disposed = false;
@@ -271,6 +282,7 @@ class OnlineController extends ChangeNotifier {
   List<CategoryInfo>? get categories => _categories;
   bool get loadingCategories => _loadingCategories;
   String? get categoriesError => _categoriesError;
+  VoiceController get voice => _voice;
 
   bool get isHost => _playerId != null && _hostId == _playerId;
   bool get isReady => _playerId != null && _readyIds.contains(_playerId);
@@ -495,6 +507,33 @@ class OnlineController extends ChangeNotifier {
     _notify();
   }
 
+  Future<void> enableVoice() => _voice.enable();
+
+  Future<void> disableVoice() => _voice.disable();
+
+  Future<void> toggleVoiceMute() => _voice.toggleMute();
+
+  String? voiceStatusFor(String playerId) {
+    final member = _voice.memberFor(playerId);
+    if (playerId == _playerId) {
+      if (!_voice.active) return null;
+      if (!_voice.confirmedInServer) return 'conectando';
+      return _voice.muted ? 'silenciado' : 'con voz';
+    }
+    final peerState = _voice.peerStateFor(playerId);
+    if (member == null && peerState == null) return null;
+    if (peerState == VoicePeerState.failed ||
+        peerState == VoicePeerState.disconnected) {
+      return 'sin audio';
+    }
+    if (peerState == VoicePeerState.connecting) return 'conectando';
+    if (peerState == VoicePeerState.connected) {
+      return (member?.muted ?? false) ? 'silenciado' : 'con voz';
+    }
+    if (member == null) return null;
+    return member.muted ? 'silenciado' : 'con voz';
+  }
+
   Future<void> loadCategories({bool force = false}) async {
     if (_loadingCategories) return;
     if (!force && _categories != null) return;
@@ -571,6 +610,7 @@ class OnlineController extends ChangeNotifier {
         _settings = lobby.settings;
         if (!lobby.started) _phase = OnlineRoomPhase.lobby;
         _replayingHistory = false;
+        _voice.onLobbyVoice(lobby.voice, selfId: _playerId);
       case final CardMessage card:
         if (_round != card.round) {
           _readyIds = const [];
@@ -672,6 +712,9 @@ class OnlineController extends ChangeNotifier {
             at: system.at,
           ),
         ];
+      case final VoiceSignalBroadcastMessage signal:
+        _voice.onSignal(signal.from, signal.data);
+        return;
       case final RoomClosedMessage closed:
         _savedSession = null;
         unawaited(_store.clearSession());
@@ -693,6 +736,9 @@ class OnlineController extends ChangeNotifier {
         final fatal =
             error.code == 'invalid_token' || error.code == 'not_found';
         final preJoin = _playerId == null;
+        if (error.code == 'voice_full') {
+          _voice.onJoinRejected();
+        }
         if (fatal) {
           _savedSession = null;
           unawaited(_store.clearSession());
@@ -739,6 +785,11 @@ class OnlineController extends ChangeNotifier {
     _chatOpen = false;
     _replayingHistory = false;
     _error = null;
+    _voice.reset();
+  }
+
+  void _onVoiceChanged() {
+    _notify();
   }
 
   void _notify() {
@@ -748,6 +799,8 @@ class OnlineController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _voice.removeListener(_onVoiceChanged);
+    _voice.dispose();
     unawaited(_subscription.cancel());
     unawaited(_client.close());
     super.dispose();

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impostor_app/online/online_api.dart';
 import 'package:impostor_app/online/online_controller.dart';
+import 'package:impostor_app/online/voice_rtc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../screens/test_helpers.dart';
@@ -22,12 +23,17 @@ Future<OnlineHarness> pumpOnlineApp(
   WidgetTester tester, {
   FakeOnlineClient? client,
   FakeOnlineApi? api,
+  VoiceRtcEngine? voiceRtc,
   Map<String, Object> prefValues = const {},
 }) async {
   final prefs = await testPrefs(prefValues);
   final fakeClient = client ?? FakeOnlineClient();
   final fakeApi = api ?? FakeOnlineApi();
-  final controller = OnlineController(client: fakeClient, api: fakeApi);
+  final controller = OnlineController(
+    client: fakeClient,
+    api: fakeApi,
+    voiceRtc: voiceRtc,
+  );
   await pumpImpostorApp(tester, prefs, onlineController: controller);
   await tester.tap(find.text('Jugar online'));
   await tester.pumpAndSettle();
@@ -56,6 +62,7 @@ void joinRoom(
   List<PublicPlayer> players = const [ana, beto, carla],
   RoomSettings? settings,
   bool started = false,
+  List<VoiceMember> voice = const [],
 }) {
   harness.client.simulateConnected(playerId: myId, token: 'tok-$myId');
   harness.client.simulateJoined(
@@ -72,6 +79,7 @@ void joinRoom(
     started: started,
     players: players,
     settings: settings ?? defaultOnlineSettings(),
+    voice: voice,
   );
 }
 
