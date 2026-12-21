@@ -43,6 +43,7 @@ const SERVER_MESSAGE_TYPES: ReadonlySet<string> = new Set([
   'chat',
   'system',
   'roomClosed',
+  'voiceSignal',
   'error',
 ]);
 

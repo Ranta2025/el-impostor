@@ -7,15 +7,18 @@ import {
   ClockIcon,
   SendIcon,
 } from '../components/icons';
+import { VoiceChip } from '../components/VoiceChip';
+import type { VoiceState } from '../net/voice';
 import type { PlayerView, RoomView } from '../state/roomState';
 
 interface CluesScreenProps {
   view: RoomView;
+  voiceState?: VoiceState;
   onClue: (text: string) => void;
   onSkip: () => void;
 }
 
-export function CluesScreen({ view, onClue, onSkip }: CluesScreenProps) {
+export function CluesScreen({ view, voiceState, onClue, onSkip }: CluesScreenProps) {
   const [draft, setDraft] = useState('');
   const orderIds =
     view.phase.order.length > 0 ? view.phase.order : view.players.map((player) => player.id);
@@ -108,6 +111,12 @@ export function CluesScreen({ view, onClue, onSkip }: CluesScreenProps) {
                 >
                   <span className="order-number">{String(index + 1).padStart(2, '0')}</span>
                   <span className="order-name">{player.name}</span>
+                  <VoiceChip
+                    playerId={player.id}
+                    voice={view.voice}
+                    voiceState={voiceState}
+                    myPlayerId={view.playerId}
+                  />
                   {isCurrent ? <span className="badge-speaking">HABLANDO</span> : null}
                   {!isCurrent && isDone ? (
                     <span className="order-done" aria-label="Ya habló">

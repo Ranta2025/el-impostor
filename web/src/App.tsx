@@ -11,8 +11,10 @@ import {
 } from './components/icons';
 import { LeaveConfirm } from './components/LeaveConfirm';
 import { ThemePicker } from './components/ThemePicker';
+import { VoiceBar } from './components/VoiceBar';
 import { ApiError, createRoom, getRoomInfo } from './net/api';
 import { RoomClient, type ConnectionStatus } from './net/RoomClient';
+import { VoiceController, createInitialVoiceState, type VoiceState } from './net/voice';
 import {
   ROOM_CODE_PATTERN,
   loadPlayerName,
@@ -72,7 +74,10 @@ export default function App() {
   const [themeOpen, setThemeOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [dismissedRevealKey, setDismissedRevealKey] = useState<string | null>(null);
+  const [voiceState, setVoiceState] = useState<VoiceState>(() => createInitialVoiceState());
   const clientRef = useRef<RoomClient | null>(null);
+  const voiceRef = useRef<VoiceController | null>(null);
+  const voiceUnsubRef = useRef<(() => void) | null>(null);
   const view = useMemo(() => selectRoomView(roomState), [roomState]);
 
   useEffect(() => {
@@ -91,12 +96,34 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [view.error]);
 
+  const teardownVoice = (): void => {
+    voiceUnsubRef.current?.();
+    voiceUnsubRef.current = null;
+    voiceRef.current?.dispose();
+    voiceRef.current = null;
+  };
+
+  const resetVoice = (): void => {
+    teardownVoice();
+    setVoiceState(createInitialVoiceState());
+  };
+
   const connectToRoom = (roomCode: string, playerName: string, token?: string): void => {
     setName(playerName);
+    resetVoice();
     clientRef.current?.close();
     const client = new RoomClient();
     clientRef.current = client;
+    const voice = new VoiceController({
+      send: (message) => client.send(message),
+    });
+    voiceRef.current = voice;
+    voiceUnsubRef.current = voice.subscribe((next) => setVoiceState(next));
     client.subscribe((event) => {
+      if (event.type === 'voiceSignal') {
+        voice.handleSignal(event.from, event.data);
+        return;
+      }
       if (event.type === 'joined') {
         saveSession({
           code: event.code,
@@ -107,6 +134,7 @@ export default function App() {
         setDismissedRevealKey(null);
       }
       if (event.type === 'roomClosed') {
+        resetVoice();
         clearSession();
         client.close();
         if (clientRef.current === client) clientRef.current = null;
@@ -123,6 +151,7 @@ export default function App() {
       if (event.type === 'error') {
         const sessionInvalid = clearSessionOnServerError(event);
         if (sessionInvalid || client.playerId === null) {
+          resetVoice();
           setHomeError(errorMessageEs(event.code, event.message));
           client.close();
           if (clientRef.current === client) clientRef.current = null;
@@ -175,10 +204,18 @@ export default function App() {
     void restore();
     return () => {
       cancelled = true;
+      teardownVoice();
       clientRef.current?.close();
       clientRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (!active) return;
+    const voice = voiceRef.current;
+    if (voice === null) return;
+    voice.syncMembers(roomState.voice, roomState.playerId, roomState.players);
+  }, [active, roomState.voice, roomState.playerId, roomState.players]);
 
   const trimmedName = name.trim();
   const trimmedCode = code.trim().toUpperCase();
@@ -210,6 +247,7 @@ export default function App() {
 
   const handleLeaveConfirmed = (): void => {
     send({ type: 'leave' });
+    resetVoice();
     clearSession();
     clientRef.current?.close();
     clientRef.current = null;
@@ -247,10 +285,10 @@ export default function App() {
       (phase === 'lastChance' || phase === 'clue');
 
     if (phase === 'final' && view.final !== null) {
-      return <FinalScreen view={view} />;
+      return <FinalScreen view={view} voiceState={voiceState} />;
     }
     if (phase === 'result' && view.result !== null) {
-      return <ResultScreen view={view} onNextRound={() => send({ type: 'nextRound' })} />;
+      return <ResultScreen view={view} voiceState={voiceState} onNextRound={() => send({ type: 'nextRound' })} />;
     }
     if (phase === 'lastChance') {
       if (showReveal) {
@@ -278,6 +316,7 @@ export default function App() {
       return (
         <CluesScreen
           view={view}
+          voiceState={voiceState}
           onClue={(text) => send({ type: 'clue', text })}
           onSkip={() => send({ type: 'skip' })}
         />
@@ -287,6 +326,7 @@ export default function App() {
       return (
         <VoteScreen
           view={view}
+          voiceState={voiceState}
           onVote={(target) => send({ type: 'vote', target })}
           onCloseVote={() => send({ type: 'closeVote' })}
         />
@@ -295,6 +335,7 @@ export default function App() {
     return (
       <LobbyScreen
         view={view}
+        voiceState={voiceState}
         onSettings={(settings: RoomSettings) => send({ type: 'settings', ...settings })}
         onStart={() => send({ type: 'start' })}
       />
@@ -360,6 +401,15 @@ export default function App() {
                 Se perdió la conexión; reconectando (intento {view.reconnectAttempt})…
               </p>
             ) : null}
+
+            <VoiceBar
+              state={voiceState}
+              onJoin={() => {
+                void voiceRef.current?.join();
+              }}
+              onLeave={() => voiceRef.current?.leave()}
+              onToggleMute={() => voiceRef.current?.setMuted(!voiceState.muted)}
+            />
 
             {renderActiveScreen()}
 

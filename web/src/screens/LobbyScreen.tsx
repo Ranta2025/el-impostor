@@ -14,7 +14,9 @@ import {
 } from '../components/icons';
 import { CategoryIcon } from '../components/categoryIcons';
 import { PlayerAvatar, toneClass } from '../components/PlayerAvatar';
+import { VoiceChip } from '../components/VoiceChip';
 import { getCategories } from '../net/api';
+import type { VoiceState } from '../net/voice';
 import { buildRoomLink } from '../prefs';
 import {
   GAME_MODES,
@@ -28,6 +30,7 @@ import type { RoomView } from '../state/roomState';
 
 interface LobbyScreenProps {
   view: RoomView;
+  voiceState?: VoiceState;
   onSettings: (settings: RoomSettings) => void;
   onStart: () => void;
 }
@@ -38,7 +41,7 @@ function ModeIcon({ mode }: { mode: GameMode }) {
   return <SparkleIcon />;
 }
 
-export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
+export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScreenProps) {
   const settingsProp = view.lobby.settings;
   const canEdit = view.lobby.isHost;
   const playerCount = view.players.length;
@@ -217,6 +220,12 @@ export function LobbyScreen({ view, onSettings, onStart }: LobbyScreenProps) {
                     aria-label={player.connected ? 'Conectado' : 'Desconectado'}
                   />
                   <span className="player-name">{player.name}</span>
+                  <VoiceChip
+                    playerId={player.id}
+                    voice={view.voice}
+                    voiceState={voiceState}
+                    myPlayerId={view.playerId}
+                  />
                   {player.isMe ? <span className="tag">vos</span> : null}
                   {player.isHost ? (
                     <span className="crown" role="img" aria-label="Anfitrión">

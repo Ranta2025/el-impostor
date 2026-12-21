@@ -5,15 +5,18 @@ import {
   SparkleIcon,
   TrophyIcon,
 } from '../components/icons';
+import { VoiceChip } from '../components/VoiceChip';
+import type { VoiceState } from '../net/voice';
 import { joinNames, roleLabel, sharedRank } from '../rules';
 import type { RoomView } from '../state/roomState';
 
 interface ResultScreenProps {
   view: RoomView;
+  voiceState?: VoiceState;
   onNextRound: () => void;
 }
 
-export function ResultScreen({ view, onNextRound }: ResultScreenProps) {
+export function ResultScreen({ view, voiceState, onNextRound }: ResultScreenProps) {
   const result = view.result;
   if (result === null) {
     return (
@@ -110,7 +113,15 @@ export function ResultScreen({ view, onNextRound }: ResultScreenProps) {
             <ul className="result-roles">
               {result.rows.map((row) => (
                 <li key={row.id} className="result-role-row">
-                  <span className="result-role-name">{row.name}</span>
+                  <span className="result-role-name">
+                    {row.name}
+                    <VoiceChip
+                      playerId={row.id}
+                      voice={view.voice}
+                      voiceState={voiceState}
+                      myPlayerId={view.playerId}
+                    />
+                  </span>
                   <span className={`role-chip${row.isImpostor ? ' impostor' : ''}`}>
                     {row.isImpostor ? <MaskIcon /> : null}
                     {roleLabel(row.isImpostor ? 'impostor' : 'citizen')}
@@ -133,7 +144,15 @@ export function ResultScreen({ view, onNextRound }: ResultScreenProps) {
                 return (
                   <li key={row.id} className="score-row">
                     <span className="score-rank">{sharedRank(row.score, scoreboard)}°</span>
-                    <span className="score-name">{row.name}</span>
+                    <span className="score-name">
+                      {row.name}
+                      <VoiceChip
+                        playerId={row.id}
+                        voice={view.voice}
+                        voiceState={voiceState}
+                        myPlayerId={view.playerId}
+                      />
+                    </span>
                     <span className="score-meter" aria-hidden="true">
                       <span style={{ transform: `scaleX(${pct})` }} />
                     </span>

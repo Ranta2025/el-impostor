@@ -6,15 +6,18 @@ import {
   UsersIcon,
 } from '../components/icons';
 import { PlayerAvatar } from '../components/PlayerAvatar';
+import { VoiceChip } from '../components/VoiceChip';
+import type { VoiceState } from '../net/voice';
 import type { PlayerView, RoomView } from '../state/roomState';
 
 interface VoteScreenProps {
   view: RoomView;
+  voiceState?: VoiceState;
   onVote: (targetId: string) => void;
   onCloseVote: () => void;
 }
 
-export function VoteScreen({ view, onVote, onCloseVote }: VoteScreenProps) {
+export function VoteScreen({ view, voiceState, onVote, onCloseVote }: VoteScreenProps) {
   const [selected, setSelected] = useState<string | null>(null);
 
   useEffect(() => {
@@ -81,6 +84,12 @@ export function VoteScreen({ view, onVote, onCloseVote }: VoteScreenProps) {
                   >
                     <PlayerAvatar name={player.name} index={index} className="vote-avatar" />
                     <span className="vote-name">{player.name}</span>
+                    <VoiceChip
+                      playerId={player.id}
+                      voice={view.voice}
+                      voiceState={voiceState}
+                      myPlayerId={view.playerId}
+                    />
                     {isSelected ? (
                       <span className="vote-selected">
                         <CheckIcon />
@@ -131,7 +140,15 @@ export function VoteScreen({ view, onVote, onCloseVote }: VoteScreenProps) {
                   className={`vote-status${player.voted ? ' voted' : ''}`}
                   aria-label={`${player.name}: ${player.voted ? 'ya votó' : 'falta votar'}`}
                 >
-                  <span>{player.name}</span>
+                  <span>
+                    {player.name}
+                    <VoiceChip
+                      playerId={player.id}
+                      voice={view.voice}
+                      voiceState={voiceState}
+                      myPlayerId={view.playerId}
+                    />
+                  </span>
                   <span className="vote-status-icon" aria-hidden="true">
                     {player.voted ? <CheckIcon /> : <ClockIcon />}
                   </span>

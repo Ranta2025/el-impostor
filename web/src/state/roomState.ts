@@ -18,6 +18,7 @@ import {
   type RoomPhase,
   type RoomSettings,
   type ServerMessage,
+  type VoiceMember,
 } from '../../../shared/protocol';
 import type { ClientEvent, ConnectionStatus } from '../net/RoomClient';
 
@@ -49,6 +50,8 @@ export const ERROR_MESSAGES_ES: Record<ErrorCode, string> = {
   invalid_chat: 'El mensaje debe tener entre 1 y 200 caracteres',
   invalid_guess: 'Escribí la palabra que creés que era',
   rate_limited: 'Demasiados mensajes seguidos. Esperá un momento.',
+  voice_full: 'La voz está llena (máximo 8).',
+  invalid_voice: 'No estás en la voz',
 };
 
 export function errorMessageEs(code: ErrorCode | string, serverMessage?: string): string {
@@ -85,6 +88,7 @@ export interface RoomState {
   started: boolean;
   players: PublicPlayer[];
   settings: RoomSettings | null;
+  voice: VoiceMember[];
   phase: RoomPhase;
   round: number;
   totalRounds: number;
@@ -121,6 +125,7 @@ export function createInitialState(): RoomState {
     started: false,
     players: [],
     settings: null,
+    voice: [],
     phase: 'lobby',
     round: 0,
     totalRounds: 0,
@@ -248,6 +253,7 @@ export function roomReducer(
         started: action.started,
         players: action.players,
         settings: action.settings,
+        voice: action.voice ?? [],
         phase: action.started ? state.phase : 'lobby',
         replayingHistory: false,
       };
@@ -380,6 +386,9 @@ export function roomReducer(
           },
         ],
       };
+
+    case 'voiceSignal':
+      return state;
 
     case 'roomClosed':
       return {
@@ -561,6 +570,7 @@ export interface RoomView {
   isHost: boolean;
   players: PlayerView[];
   lobby: LobbyView;
+  voice: VoiceMember[];
   card: CardView | null;
   phase: PhaseView;
   clues: ClueView[];
@@ -787,6 +797,7 @@ export function selectRoomView(state: RoomState): RoomView {
     isHost,
     players,
     lobby,
+    voice: state.voice,
     card,
     phase,
     clues,

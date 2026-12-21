@@ -3,14 +3,17 @@ import {
   SparkleIcon,
   TrophyIcon,
 } from '../components/icons';
+import { VoiceChip } from '../components/VoiceChip';
+import type { VoiceState } from '../net/voice';
 import { joinNames, pointsLabel, sharedRank } from '../rules';
 import type { RoomView } from '../state/roomState';
 
 interface FinalScreenProps {
   view: RoomView;
+  voiceState?: VoiceState;
 }
 
-export function FinalScreen({ view }: FinalScreenProps) {
+export function FinalScreen({ view, voiceState }: FinalScreenProps) {
   const final = view.final;
   if (final === null) {
     return (
@@ -97,6 +100,12 @@ export function FinalScreen({ view }: FinalScreenProps) {
                     <span className="score-name">
                       {row.name}
                       {row.id === view.me?.id ? <span className="tag">vos</span> : null}
+                      <VoiceChip
+                        playerId={row.id}
+                        voice={view.voice}
+                        voiceState={voiceState}
+                        myPlayerId={view.playerId}
+                      />
                     </span>
                     <span className="score-meter" aria-hidden="true">
                       <span style={{ transform: `scaleX(${pct})` }} />
