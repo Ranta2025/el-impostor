@@ -24,11 +24,22 @@ export const SOCKET_WINDOW_MS = 1000;
 export const MAX_VOICE_MEMBERS = 8;
 /** Voice signals carry a full SDP with gathered candidates, so they get a larger cap. */
 export const MAX_VOICE_SIGNAL_BYTES = 16 * 1024;
+/** Optional roles need at least this many players (S46). */
+export const MIN_PLAYERS_WITH_OPTIONAL_ROLE = 5;
+/** Contrarreloj vote phase duration in ms (S47). */
+export const VOTE_DURATION_MS = 90 * 1000;
+/** Camaleón shows a 4×4 grid from one category (S49). */
+export const CAMALEON_GRID_SIZE = 16;
 
-export type GameMode = 'classic' | 'incognito' | 'chaos';
+export type GameMode =
+  | 'classic'
+  | 'incognito'
+  | 'chaos'
+  | 'dosPalabras'
+  | 'camaleon';
 export type GamePhase = 'ready' | 'clue' | 'vote' | 'lastChance' | 'result' | 'final';
 export type RoomPhase = 'lobby' | GamePhase;
-export type Role = 'impostor' | 'citizen';
+export type Role = 'impostor' | 'citizen' | 'mrWhite' | 'bufon';
 
 export interface RoomSettings {
   mode: GameMode;
@@ -36,6 +47,11 @@ export interface RoomSettings {
   impostors: number;
   hint: boolean;
   rounds: number;
+  /** Optional roles (S46); omitted/false means off. */
+  mrWhite?: boolean;
+  bufon?: boolean;
+  /** Contrarreloj 90 s vote timer (S47); omitted/false means off. */
+  contrarreloj?: boolean;
 }
 
 export interface PublicPlayer {
@@ -76,6 +92,11 @@ export interface SettingsMessage {
   impostors: number;
   hint: boolean;
   rounds: number;
+  /** Optional roles (S46); omitted/false means off. */
+  mrWhite?: boolean;
+  bufon?: boolean;
+  /** Contrarreloj 90 s vote timer (S47); omitted/false means off. */
+  contrarreloj?: boolean;
 }
 
 export interface StartMessage {
@@ -189,14 +210,19 @@ export interface CardMessage {
   mode: GameMode;
   role: Role;
   showsImpostorLabel: boolean;
-  category: string;
-  categoryId: string;
-  /** Citizens' secret word (also Bufón in later modes). */
+  /** Category name; omitted for Mr. White (no category, S46). */
+  category?: string;
+  categoryId?: string;
+  /** Secret word (citizens/Bufón; also Camaleón secret word). Dos palabras: first word for citizens/Bufón, the one visible word for the impostor. */
   word?: string;
-  /** Classic/chaos impostor hint when hints are on. */
+  /** Dos palabras second word for citizens and Bufón (S48). */
+  secondWord?: string;
+  /** Classic/chaos impostor hint when hints are on. Never sent in Dos palabras/Camaleón. */
   hint?: string;
   /** Incógnito impostor fake word of the same category. */
   fakeWord?: string;
+  /** Camaleón 4×4 grid including the secret word (S49); plain for impostor and Mr. White. */
+  grid?: string[];
 }
 
 export interface PhaseMessage {
@@ -209,6 +235,12 @@ export interface PhaseMessage {
   readyIds?: string[];
   votedIds?: string[];
   targetId?: string;
+  /** Contrarreloj server-authoritative vote deadline epoch ms (only in vote when enabled, S47). */
+  voteDeadline?: number;
+  /** Camaleón public 4×4 grid (ready/clue/vote/lastChance, S49). */
+  grid?: string[];
+  /** Camaleón public category name (ready/clue/vote/lastChance, S49). */
+  category?: string;
 }
 
 export interface ReadyStateMessage {
@@ -233,6 +265,10 @@ export interface VoteBroadcastMessage {
   voterId: string;
   votedIds: string[];
   total: number;
+  /** Contrarreloj server-authoritative vote deadline epoch ms when enabled (S47). */
+  voteDeadline?: number;
+  /** Camaleón public 4×4 grid (S49). */
+  grid?: string[];
 }
 
 export interface EliminatedMessage {
@@ -264,6 +300,10 @@ export interface ResultMessage {
   totalRounds: number;
   mode: GameMode;
   word: string;
+  /** Dos palabras second secret word (S48). */
+  secondWord?: string;
+  /** Camaleón 4×4 grid with the secret word highlighted via `word` (S49). */
+  grid?: string[];
   category: string;
   accusedId: string;
   accusedRole: Role;
@@ -271,6 +311,14 @@ export interface ResultMessage {
   impostorIds: string[];
   citizensWin: boolean;
   escapeGuessed: boolean;
+  /** Contrarreloj timeout outcome (S47). */
+  timedOut?: boolean;
+  /** Mr. White guessed the word and won alone (S46). */
+  mrWhiteWon?: boolean;
+  /** Bufón was voted out and won alone (S46). */
+  bufonWon?: boolean;
+  /** All active players' roles revealed for this round (S46). */
+  roles?: Record<string, Role>;
   tieBreak: boolean;
   tieBreakCandidates: string[];
   gains: Record<string, number>;

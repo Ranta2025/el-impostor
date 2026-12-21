@@ -72,6 +72,9 @@ describe('room lifecycle (S1/S9)', () => {
       impostors: 1,
       hint: true,
       rounds: 5,
+      mrWhite: false,
+      bufon: false,
+      contrarreloj: false,
     });
     expect(lobby.players).toEqual([
       { id: ana.id, name: 'Ana', connected: true },
@@ -246,6 +249,9 @@ describe('lobby settings and start (S9)', () => {
       impostors: 1,
       hint: false,
       rounds: 1,
+      mrWhite: false,
+      bufon: false,
+      contrarreloj: false,
     });
   });
 

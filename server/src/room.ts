@@ -3,16 +3,19 @@ import {
   CHAT_LIMIT,
   CHAT_WINDOW_MS,
   MAX_CHAT_LENGTH,
+  CAMALEON_GRID_SIZE,
   MAX_CLUE_LENGTH,
   MAX_MESSAGE_BYTES,
   MAX_PLAYERS,
   MAX_VOICE_MEMBERS,
   MAX_VOICE_SIGNAL_BYTES,
   MIN_PLAYERS,
+  MIN_PLAYERS_WITH_OPTIONAL_ROLE,
   RECONNECT_GRACE_MS,
   ROOM_EXPIRY_MS,
   SOCKET_LIMIT,
   SOCKET_WINDOW_MS,
+  VOTE_DURATION_MS,
   type CardMessage,
   type ChatBroadcastMessage,
   type EliminatedMessage,
@@ -35,7 +38,7 @@ import {
   type SystemMessage,
   type VoiceMember,
 } from '../../shared/protocol';
-import { CATALOG, normalizeWord } from './catalog';
+import { CATALOG, catalogByIds, normalizeWord } from './catalog';
 import type { Env } from './env';
 import {
   Game,
@@ -46,7 +49,13 @@ import {
 } from './engine/game';
 
 const KNOWN_CATEGORIES = new Set(CATALOG.map((category) => category.id));
-const SUPPORTED_MODES: readonly GameMode[] = ['classic', 'incognito', 'chaos'];
+const SUPPORTED_MODES: readonly GameMode[] = [
+  'classic',
+  'incognito',
+  'chaos',
+  'dosPalabras',
+  'camaleon',
+];
 const MAX_ROUNDS = 50;
 const MAX_NAME_LENGTH = 16;
 
@@ -56,6 +65,9 @@ const DEFAULT_SETTINGS: RoomSettings = {
   impostors: 1,
   hint: true,
   rounds: 5,
+  mrWhite: false,
+  bufon: false,
+  contrarreloj: false,
 };
 
 interface StoredPlayer {
@@ -101,6 +113,8 @@ interface StoredRoomState {
   emptySince: number | null;
   expiryAt: number | null;
   alarmAt: number | null;
+  /** Contrarreloj vote deadline epoch ms (S47); null outside a timed vote. */
+  voteDeadline: number | null;
   /** Voice call members in join order (S45); missing in rooms stored before voice. */
   voice: VoiceMember[];
 }
@@ -251,6 +265,16 @@ export class Room implements DurableObject {
       loaded.nextPlayerId = Math.max(max + 1, loaded.players.length + 1);
     }
     if (!Array.isArray(loaded.voice)) loaded.voice = [];
+    loaded.settings = {
+      ...loaded.settings,
+      categories: Array.isArray(loaded.settings.categories)
+        ? loaded.settings.categories
+        : [...DEFAULT_SETTINGS.categories],
+      mrWhite: loaded.settings.mrWhite ?? false,
+      bufon: loaded.settings.bufon ?? false,
+      contrarreloj: loaded.settings.contrarreloj ?? false,
+    };
+    if (loaded.voteDeadline === undefined) loaded.voteDeadline = null;
     const legacy = loaded as unknown as Record<string, unknown>;
     delete legacy.hostLeftAt;
     delete legacy.hostDeadline;
@@ -265,6 +289,7 @@ export class Room implements DurableObject {
       'INSERT OR REPLACE INTO room_state (id, json) VALUES (1, ?)',
       JSON.stringify(this.state),
     );
+    await this.scheduleNextAlarm(Date.now());
   }
 
   private async createRoom(code: string): Promise<void> {
@@ -289,6 +314,7 @@ export class Room implements DurableObject {
       emptySince: now,
       expiryAt: now + ROOM_EXPIRY_MS,
       alarmAt: null,
+      voteDeadline: null,
       voice: [],
     };
     this.loaded = true;
@@ -578,6 +604,14 @@ export class Room implements DurableObject {
       .filter((id): id is string => id !== undefined);
   }
 
+  private phaseExtras(round: NonNullable<Game['current']>): {
+    grid?: string[];
+    category?: string;
+  } {
+    if (round.mode !== 'camaleon' || round.camaleonGrid === null) return {};
+    return { grid: [...round.camaleonGrid], category: round.category.name };
+  }
+
   private playerIndex(state: StoredRoomState, playerId: string): number {
     return state.players.findIndex((player) => player.id === playerId);
   }
@@ -597,13 +631,20 @@ export class Room implements DurableObject {
       totalRounds: state.settings.rounds,
     };
     if (state.phase === 'ready') {
-      this.sendTo(ws, { ...base, phase: 'ready', readyIds: [...state.readyIds], order });
+      this.sendTo(ws, {
+        ...base,
+        phase: 'ready',
+        readyIds: [...state.readyIds],
+        order,
+        ...this.phaseExtras(round),
+      });
     } else if (state.phase === 'clue') {
       this.sendTo(ws, {
         ...base,
         phase: 'clue',
         speakerId: order[state.speakerIndex],
         order,
+        ...this.phaseExtras(round),
       });
     } else if (state.phase === 'vote') {
       this.sendTo(ws, {
@@ -611,6 +652,8 @@ export class Room implements DurableObject {
         phase: 'vote',
         order,
         votedIds: Object.keys(state.votes),
+        ...this.phaseExtras(round),
+        ...(state.voteDeadline === null ? {} : { voteDeadline: state.voteDeadline }),
       });
     } else if (state.phase === 'lastChance') {
       this.sendTo(ws, {
@@ -618,6 +661,7 @@ export class Room implements DurableObject {
         phase: 'lastChance',
         order,
         targetId: state.lastElimination?.playerId,
+        ...this.phaseExtras(round),
       });
     } else if (state.phase === 'result') {
       if (round.result !== null) this.sendTo(ws, this.resultMessage(state, game));
@@ -632,18 +676,26 @@ export class Room implements DurableObject {
       type: 'card',
       round: round.number,
       mode: round.mode,
-      role: card.isImpostor ? 'impostor' : 'citizen',
+      role: card.role,
       showsImpostorLabel: card.showsImpostorLabel,
-      category: card.categoryName,
-      categoryId: round.category.id,
     };
-    if (!card.isImpostor) {
-      if (card.text !== null) message.word = card.text;
-    } else if (round.mode === 'incognito') {
-      if (card.text !== null) message.fakeWord = card.text;
-    } else if (card.text !== null) {
-      message.hint = card.text;
+    if (card.categoryName !== null) {
+      message.category = card.categoryName;
+      message.categoryId = round.category.id;
     }
+    if (card.role === 'impostor') {
+      if (round.mode === 'incognito') {
+        if (card.text !== null) message.fakeWord = card.text;
+      } else if (round.mode === 'dosPalabras' || round.mode === 'camaleon') {
+        if (card.text !== null) message.word = card.text;
+      } else if (card.text !== null) {
+        message.hint = card.text;
+      }
+    } else {
+      if (card.text !== null) message.word = card.text;
+      if (card.secondWord !== null) message.secondWord = card.secondWord;
+    }
+    if (card.grid !== null) message.grid = [...card.grid];
     return message;
   }
 
@@ -670,7 +722,7 @@ export class Room implements DurableObject {
       return {
         id: player.id,
         name: player.name,
-        role: round.impostors.has(index) ? ('impostor' as const) : ('citizen' as const),
+        role: round.roleFor(index),
       };
     });
     const impostorIds = [...round.impostors]
@@ -678,6 +730,12 @@ export class Room implements DurableObject {
       .map((index) => state.players[index]!)
       .filter((player) => !player.left)
       .map((player) => player.id);
+    const roles: Record<string, Role> = {};
+    for (let i = 0; i < state.players.length; i++) {
+      const player = state.players[i]!;
+      if (player.left) continue;
+      roles[player.id] = round.roleFor(i);
+    }
     const gains: Record<string, number> = {};
     for (const [key, value] of Object.entries(result.gains)) {
       const player = state.players[Number(key)];
@@ -688,18 +746,21 @@ export class Room implements DurableObject {
       if (state.players[i]!.left) continue;
       scores[state.players[i]!.id] = game.scores[i] ?? 0;
     }
-    const accusedIndex =
-      result.eliminated.length > 0
+    const accusedIndex = result.timedOut
+      ? -1
+      : result.eliminated.length > 0
         ? result.accused
         : state.lastElimination === null
           ? -1
           : this.playerIndex(state, state.lastElimination.playerId);
     const accusedPlayer = accusedIndex >= 0 ? state.players[accusedIndex] : undefined;
     const last = state.lastElimination;
-    const tieBreakCandidates = (last?.tieBreakCandidates ?? []).filter((id) =>
-      this.isActivePlayer(state, id),
-    );
-    return {
+    const tieBreakCandidates = result.timedOut
+      ? []
+      : (last?.tieBreakCandidates ?? []).filter((id) =>
+          this.isActivePlayer(state, id),
+        );
+    const message: ResultMessage = {
       type: 'result',
       round: round.number,
       totalRounds: state.settings.rounds,
@@ -707,18 +768,24 @@ export class Room implements DurableObject {
       word: round.word.word,
       category: round.category.name,
       accusedId: accusedPlayer?.id ?? '',
-      accusedRole:
-        accusedIndex >= 0 && round.impostors.has(accusedIndex) ? 'impostor' : 'citizen',
+      accusedRole: accusedIndex >= 0 ? round.roleFor(accusedIndex) : 'citizen',
       eliminated,
       impostorIds,
       citizensWin: result.citizensWin,
       escapeGuessed: result.escapeGuessed,
-      tieBreak: last?.tieBreak ?? false,
+      timedOut: result.timedOut,
+      mrWhiteWon: result.mrWhiteWon,
+      bufonWon: result.bufonWon,
+      roles,
+      tieBreak: result.timedOut ? false : (last?.tieBreak ?? false),
       tieBreakCandidates,
       gains,
       scores,
       finalRound: round.number >= state.settings.rounds,
     };
+    if (round.secondWord !== null) message.secondWord = round.secondWord.word;
+    if (round.camaleonGrid !== null) message.grid = [...round.camaleonGrid];
+    return message;
   }
 
   private finalMessage(state: StoredRoomState, game: Game): FinalMessage {
@@ -754,6 +821,7 @@ export class Room implements DurableObject {
       if (player.disconnectDeadline !== null) deadlines.push(player.disconnectDeadline);
     }
     if (state.expiryAt !== null) deadlines.push(state.expiryAt);
+    if (state.voteDeadline !== null) deadlines.push(state.voteDeadline);
     if (deadlines.length === 0) {
       state.alarmAt = null;
       await this.ctx.storage.deleteAlarm();
@@ -773,6 +841,7 @@ export class Room implements DurableObject {
     state.speakerIndex = 0;
     state.votes = {};
     state.readyIds = [];
+    state.voteDeadline = null;
     this.advanceSpeakerOrVote(state, game, now);
   }
 
@@ -802,6 +871,7 @@ export class Room implements DurableObject {
       totalRounds: state.settings.rounds,
       speakerId,
       order,
+      ...this.phaseExtras(round),
     });
   }
 
@@ -814,6 +884,9 @@ export class Room implements DurableObject {
     if (round === null) return;
     state.phase = 'vote';
     state.votes = {};
+    state.voteDeadline = state.settings.contrarreloj
+      ? now + VOTE_DURATION_MS
+      : null;
     this.broadcast(state, {
       type: 'phase',
       phase: 'vote',
@@ -821,8 +894,9 @@ export class Room implements DurableObject {
       totalRounds: state.settings.rounds,
       order: this.currentOrder(state, game),
       votedIds: [],
+      ...this.phaseExtras(round),
+      ...(state.voteDeadline === null ? {} : { voteDeadline: state.voteDeadline }),
     });
-    void now;
   }
 
   private validateSettingsInput(
@@ -844,8 +918,41 @@ export class Room implements DurableObject {
       }
       if (!categories.includes(entry)) categories.push(entry);
     }
+    const mrWhite = raw.mrWhite === undefined ? false : raw.mrWhite;
+    if (typeof mrWhite !== 'boolean') {
+      return { error: 'Mr. White debe estar activado o desactivado' };
+    }
+    const bufon = raw.bufon === undefined ? false : raw.bufon;
+    if (typeof bufon !== 'boolean') {
+      return { error: 'El Bufón debe estar activado o desactivado' };
+    }
+    const contrarreloj =
+      raw.contrarreloj === undefined ? false : raw.contrarreloj;
+    if (typeof contrarreloj !== 'boolean') {
+      return { error: 'Contrarreloj debe estar activado o desactivado' };
+    }
+    if (mrWhite && playerCount < MIN_PLAYERS_WITH_OPTIONAL_ROLE) {
+      return {
+        error: `Mr. White necesita al menos ${MIN_PLAYERS_WITH_OPTIONAL_ROLE} jugadores`,
+      };
+    }
+    if (bufon && playerCount < MIN_PLAYERS_WITH_OPTIONAL_ROLE) {
+      return {
+        error: `Bufón necesita al menos ${MIN_PLAYERS_WITH_OPTIONAL_ROLE} jugadores`,
+      };
+    }
+    if (
+      mode === 'camaleon' &&
+      !catalogByIds(categories).some(
+        (category) => category.words.length >= CAMALEON_GRID_SIZE,
+      )
+    ) {
+      return {
+        error: `Camaleón necesita una categoría con al menos ${CAMALEON_GRID_SIZE} palabras`,
+      };
+    }
     const impostors = raw.impostors;
-    const maxImpostors = maxImpostorsFor(playerCount);
+    const maxImpostors = maxImpostorsFor(playerCount, mrWhite === true);
     if (
       typeof impostors !== 'number' ||
       !Number.isInteger(impostors) ||
@@ -873,6 +980,9 @@ export class Room implements DurableObject {
         impostors,
         hint: raw.hint,
         rounds,
+        mrWhite,
+        bufon,
+        contrarreloj,
       },
     };
   }
@@ -923,6 +1033,32 @@ export class Room implements DurableObject {
       );
       return;
     }
+    if (
+      state.settings.mrWhite === true &&
+      active.length < MIN_PLAYERS_WITH_OPTIONAL_ROLE
+    ) {
+      this.sendTo(
+        ws,
+        protocolError(
+          'not_enough_players',
+          `Mr. White necesita al menos ${MIN_PLAYERS_WITH_OPTIONAL_ROLE} jugadores`,
+        ),
+      );
+      return;
+    }
+    if (
+      state.settings.bufon === true &&
+      active.length < MIN_PLAYERS_WITH_OPTIONAL_ROLE
+    ) {
+      this.sendTo(
+        ws,
+        protocolError(
+          'not_enough_players',
+          `Bufón necesita al menos ${MIN_PLAYERS_WITH_OPTIONAL_ROLE} jugadores`,
+        ),
+      );
+      return;
+    }
     let game: Game;
     try {
       const settings = new GameSettings({
@@ -932,6 +1068,9 @@ export class Room implements DurableObject {
         impostorCount: state.settings.impostors,
         hintsOn: state.settings.hint,
         rounds: state.settings.rounds,
+        mrWhite: state.settings.mrWhite ?? false,
+        bufon: state.settings.bufon ?? false,
+        contrarreloj: state.settings.contrarreloj ?? false,
       });
       game = new Game(settings);
       game.startRound();
@@ -944,6 +1083,7 @@ export class Room implements DurableObject {
     state.readyIds = [];
     state.speakerIndex = 0;
     state.votes = {};
+    state.voteDeadline = null;
     state.lastElimination = null;
     state.game = game.snapshot();
     await this.save();
@@ -957,6 +1097,7 @@ export class Room implements DurableObject {
       totalRounds: state.settings.rounds,
       readyIds: [],
       order: this.currentOrder(state, game),
+      ...this.phaseExtras(round),
     });
     void now;
   }
@@ -1103,6 +1244,8 @@ export class Room implements DurableObject {
       voterId: player.id,
       votedIds,
       total: activeIds.length,
+      ...this.phaseExtras(round),
+      ...(state.voteDeadline === null ? {} : { voteDeadline: state.voteDeadline }),
     });
     if (activeIds.every((id) => votedIds.includes(id))) {
       await this.resolveVote(state, game, now);
@@ -1159,7 +1302,7 @@ export class Room implements DurableObject {
     const chosenIndex = this.playerIndex(state, chosen);
     const chosenPlayer = state.players[chosenIndex]!;
     const outcome = game.eliminate(chosenIndex);
-    const role: Role = round.impostors.has(chosenIndex) ? 'impostor' : 'citizen';
+    const role: Role = round.roleFor(chosenIndex);
     const candidatesList = tieBreak ? candidates : [];
     state.lastElimination = {
       playerId: chosen,
@@ -1178,8 +1321,9 @@ export class Room implements DurableObject {
     };
     this.broadcast(state, eliminated);
     state.votes = {};
+    state.voteDeadline = null;
     state.game = game.snapshot();
-    if (outcome === 'impostorCaught') {
+    if (outcome === 'impostorCaught' || outcome === 'mrWhiteCaught') {
       state.phase = 'lastChance';
       this.broadcast(state, {
         type: 'phase',
@@ -1188,14 +1332,35 @@ export class Room implements DurableObject {
         totalRounds: state.settings.rounds,
         targetId: chosen,
         order: this.currentOrder(state, game),
+        ...this.phaseExtras(round),
       });
-    } else if (outcome === 'impostorsWin') {
+    } else if (outcome === 'impostorsWin' || outcome === 'bufonWins') {
       state.phase = 'result';
       this.broadcast(state, this.resultMessage(state, game));
     } else {
       this.enterCluePhase(state, game, now);
     }
     await this.save();
+  }
+
+  private isCorrectGuess(
+    round: NonNullable<Game['current']>,
+    caughtIndex: number,
+    wordRaw: string,
+  ): boolean {
+    const key = guessKey(wordRaw);
+    const matches = (word: string): boolean => guessKey(word) === key;
+    if (round.mode === 'dosPalabras' && round.secondWord !== null) {
+      if (caughtIndex === round.mrWhite) {
+        return matches(round.word.word) || matches(round.secondWord.word);
+      }
+      const missing =
+        round.impostorWord === round.word.word
+          ? round.secondWord.word
+          : round.word.word;
+      return matches(missing);
+    }
+    return matches(round.word.word);
   }
 
   private async handleGuess(
@@ -1220,7 +1385,8 @@ export class Room implements DurableObject {
       this.sendTo(ws, protocolError('invalid_guess', 'Escribí la palabra que creés que era'));
       return;
     }
-    const correct = guessKey(wordRaw) === guessKey(round.word.word);
+    const caughtIndex = this.playerIndex(state, player.id);
+    const correct = this.isCorrectGuess(round, caughtIndex, wordRaw);
     const result = game.finishEscape({ guessed: correct });
     const guessResult: GuessResultMessage = {
       type: 'guessResult',
@@ -1229,9 +1395,11 @@ export class Room implements DurableObject {
       correct,
     };
     this.broadcast(state, guessResult);
+    state.voteDeadline = null;
     state.game = game.snapshot();
     if (result !== null) {
       state.phase = 'result';
+      state.voteDeadline = null;
       this.broadcast(state, this.resultMessage(state, game));
     } else {
       this.enterCluePhase(state, game, now);
@@ -1275,6 +1443,7 @@ export class Room implements DurableObject {
     state.readyIds = [];
     state.speakerIndex = 0;
     state.votes = {};
+    state.voteDeadline = null;
     state.lastElimination = null;
     state.game = game.snapshot();
     await this.save();
@@ -1286,6 +1455,7 @@ export class Room implements DurableObject {
       totalRounds: state.settings.rounds,
       readyIds: [],
       order: this.currentOrder(state, game),
+      ...this.phaseExtras(round),
     });
     void now;
   }
@@ -1441,13 +1611,14 @@ export class Room implements DurableObject {
       if (round.result.eliminated.length === 0) {
         state.lastElimination = {
           playerId: player.id,
-          role: round.impostors.has(index) ? 'impostor' : 'citizen',
+          role: round.roleFor(index),
           tieBreak: false,
           tieBreakCandidates: [],
         };
       }
       state.phase = 'result';
       state.votes = {};
+      state.voteDeadline = null;
       this.broadcast(state, this.resultMessage(state, game));
     } else if (round !== null) {
       if (phaseBefore === 'clue') {
@@ -1475,6 +1646,10 @@ export class Room implements DurableObject {
             totalRounds: state.settings.rounds,
             order: activeIds,
             votedIds,
+            ...this.phaseExtras(round),
+            ...(state.voteDeadline === null
+              ? {}
+              : { voteDeadline: state.voteDeadline }),
           });
           if (
             activeIds.length > 0 &&
@@ -1495,12 +1670,14 @@ export class Room implements DurableObject {
             totalRounds: state.settings.rounds,
             readyIds: [...state.readyIds],
             order: activeIds,
+            ...this.phaseExtras(round),
           });
         }
       } else if (phaseBefore === 'lastChance') {
         if (targetLeft) {
           this.enterCluePhase(state, game, now);
         } else if (wasActiveInRound) {
+          state.voteDeadline = null;
           this.broadcast(state, {
             type: 'phase',
             phase: 'lastChance',
@@ -1508,6 +1685,7 @@ export class Room implements DurableObject {
             totalRounds: state.settings.rounds,
             order: this.currentOrder(state, game),
             targetId: state.lastElimination?.playerId,
+            ...this.phaseExtras(round),
           });
         }
       }
@@ -1830,7 +2008,38 @@ export class Room implements DurableObject {
       state.emptySince = null;
       state.expiryAt = null;
     }
+    const timedGame = this.currentGame(state);
+    if (
+      timedGame !== null &&
+      state.phase === 'vote' &&
+      state.voteDeadline !== null &&
+      state.voteDeadline <= dueAt
+    ) {
+      await this.resolveVoteTimeout(state, timedGame);
+    }
     await this.scheduleNextAlarm(now);
+    await this.save();
+  }
+
+  private async resolveVoteTimeout(
+    state: StoredRoomState,
+    game: Game,
+  ): Promise<void> {
+    const round = game.current;
+    if (
+      state.phase !== 'vote' ||
+      round === null ||
+      round.result !== null ||
+      round.awaitingEscapeGuess
+    ) {
+      return;
+    }
+    game.timeOut();
+    state.phase = 'result';
+    state.votes = {};
+    state.voteDeadline = null;
+    state.game = game.snapshot();
+    this.broadcast(state, this.resultMessage(state, game));
     await this.save();
   }
 

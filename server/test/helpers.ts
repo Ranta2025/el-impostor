@@ -3,6 +3,7 @@ import { env, SELF, evictDurableObject, runDurableObjectAlarm } from 'cloudflare
 import type {
   CardMessage,
   ClientMessage,
+  GameMode,
   JoinedMessage,
   PhaseMessage,
   ServerMessage,
@@ -312,11 +313,14 @@ export async function startGame(
   code: string,
   seats: Seat[],
   settings: {
-    mode?: 'classic' | 'incognito' | 'chaos';
+    mode?: GameMode;
     categories?: string[];
     impostors?: number;
     hint?: boolean;
     rounds?: number;
+    mrWhite?: boolean;
+    bufon?: boolean;
+    contrarreloj?: boolean;
   } = {},
 ): Promise<{ cards: Map<string, CardMessage>; host: Seat }> {
   const host = seats[0]!;
@@ -327,6 +331,11 @@ export async function startGame(
     impostors: settings.impostors ?? 1,
     hint: settings.hint ?? true,
     rounds: settings.rounds ?? 1,
+    ...(settings.mrWhite === undefined ? {} : { mrWhite: settings.mrWhite }),
+    ...(settings.bufon === undefined ? {} : { bufon: settings.bufon }),
+    ...(settings.contrarreloj === undefined
+      ? {}
+      : { contrarreloj: settings.contrarreloj }),
   };
   host.client.send(settingsMessage);
   host.client.send({ type: 'start' });

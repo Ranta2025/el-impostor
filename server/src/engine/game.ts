@@ -9,8 +9,16 @@ import {
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 20;
 export const DEFAULT_ROUNDS = 5;
+export const MIN_PLAYERS_WITH_OPTIONAL_ROLE = 5;
+export const CAMALEON_GRID_SIZE = 16;
 
-export type GameMode = 'classic' | 'incognito' | 'chaos';
+export type GameMode =
+  | 'classic'
+  | 'incognito'
+  | 'chaos'
+  | 'dosPalabras'
+  | 'camaleon';
+export type Role = 'impostor' | 'citizen' | 'mrWhite' | 'bufon';
 export type RandomSource = () => number;
 
 export function seededRandom(seed: number): RandomSource {
@@ -40,8 +48,12 @@ function shuffled<T>(rng: RandomSource, values: readonly T[]): T[] {
   return result;
 }
 
-/** Impostors always start outnumbered by citizens, capped at three. */
-export function maxImpostorsFor(players: number): number {
+/**
+ * Impostors always start outnumbered by citizens, capped at three. Mr. White
+ * counts with the impostors, so his seat is also left out of the clamp (S46).
+ */
+export function maxImpostorsFor(players: number, mrWhite = false): number {
+  if (mrWhite) return Math.min(3, Math.max(0, Math.floor((players - 3) / 2)));
   return Math.max(1, Math.min(3, Math.floor((players - 1) / 2)));
 }
 
@@ -52,9 +64,18 @@ export interface GameSettingsInput {
   impostorCount?: number;
   hintsOn?: boolean;
   rounds?: number;
+  mrWhite?: boolean;
+  bufon?: boolean;
+  contrarreloj?: boolean;
 }
 
-const MODES: readonly GameMode[] = ['classic', 'incognito', 'chaos'];
+const MODES: readonly GameMode[] = [
+  'classic',
+  'incognito',
+  'chaos',
+  'dosPalabras',
+  'camaleon',
+];
 const KNOWN_CATEGORIES = new Set(CATALOG.map((category) => category.id));
 
 export class GameSettings {
@@ -64,6 +85,9 @@ export class GameSettings {
   readonly impostorCount: number;
   readonly hintsOn: boolean;
   readonly rounds: number;
+  readonly mrWhite: boolean;
+  readonly bufon: boolean;
+  readonly contrarreloj: boolean;
 
   constructor(input: GameSettingsInput) {
     const mode = input.mode ?? 'classic';
@@ -71,20 +95,44 @@ export class GameSettings {
     if (input.players.length < MIN_PLAYERS || input.players.length > MAX_PLAYERS) {
       throw new Error(`${mode} needs between ${MIN_PLAYERS} and ${MAX_PLAYERS} players`);
     }
+    const mrWhite = input.mrWhite ?? false;
+    const bufon = input.bufon ?? false;
+    const contrarreloj = input.contrarreloj ?? false;
+    if (mrWhite && input.players.length < MIN_PLAYERS_WITH_OPTIONAL_ROLE) {
+      throw new Error(
+        `Mr. White necesita al menos ${MIN_PLAYERS_WITH_OPTIONAL_ROLE} jugadores`,
+      );
+    }
+    if (bufon && input.players.length < MIN_PLAYERS_WITH_OPTIONAL_ROLE) {
+      throw new Error(
+        `Bufón necesita al menos ${MIN_PLAYERS_WITH_OPTIONAL_ROLE} jugadores`,
+      );
+    }
     if (input.categoryIds.length === 0) {
       throw new Error('Pick at least one category');
     }
     for (const id of input.categoryIds) {
       if (!KNOWN_CATEGORIES.has(id)) throw new Error(`Unknown category ${id}`);
     }
+    if (mode === 'camaleon') {
+      const hasValidCategory = catalogByIds(input.categoryIds).some(
+        (category) => category.words.length >= CAMALEON_GRID_SIZE,
+      );
+      if (!hasValidCategory) {
+        throw new Error(
+          `Camaleón necesita una categoría con al menos ${CAMALEON_GRID_SIZE} palabras`,
+        );
+      }
+    }
     const rounds = input.rounds ?? DEFAULT_ROUNDS;
     if (!Number.isInteger(rounds) || rounds < 1) {
       throw new Error('Rounds must be a positive integer');
     }
-    const maxImpostors = maxImpostorsFor(input.players.length);
+    const maxImpostors = maxImpostorsFor(input.players.length, mrWhite);
     const requestedImpostors = input.impostorCount ?? 1;
+    const minImpostors = maxImpostors === 0 ? 0 : 1;
     const impostorCount = Math.max(
-      1,
+      minImpostors,
       Math.min(maxImpostors, Math.floor(requestedImpostors)),
     );
     this.players = Object.freeze([...input.players]);
@@ -93,14 +141,22 @@ export class GameSettings {
     this.impostorCount = impostorCount;
     this.hintsOn = input.hintsOn ?? true;
     this.rounds = rounds;
+    this.mrWhite = mrWhite;
+    this.bufon = bufon;
+    this.contrarreloj = contrarreloj;
   }
 }
 
 export interface RoleCard {
+  role: Role;
   isImpostor: boolean;
   showsImpostorLabel: boolean;
   text: string | null;
-  categoryName: string;
+  secondWord: string | null;
+  categoryName: string | null;
+  isMrWhite: boolean;
+  isBufon: boolean;
+  grid: string[] | null;
 }
 
 export class RoundResult {
@@ -108,6 +164,9 @@ export class RoundResult {
   readonly escapeGuessed: boolean;
   readonly citizensWin: boolean;
   readonly impostors: readonly number[];
+  readonly mrWhiteWon: boolean;
+  readonly bufonWon: boolean;
+  readonly timedOut: boolean;
   readonly gains: Record<number, number>;
 
   constructor(input: {
@@ -115,12 +174,18 @@ export class RoundResult {
     escapeGuessed: boolean;
     citizensWin: boolean;
     impostors: readonly number[];
+    mrWhiteWon?: boolean;
+    bufonWon?: boolean;
+    timedOut?: boolean;
     gains: Record<number, number>;
   }) {
     this.eliminated = Object.freeze([...input.eliminated]);
     this.escapeGuessed = input.escapeGuessed;
     this.citizensWin = input.citizensWin;
     this.impostors = Object.freeze([...input.impostors]);
+    this.mrWhiteWon = input.mrWhiteWon ?? false;
+    this.bufonWon = input.bufonWon ?? false;
+    this.timedOut = input.timedOut ?? false;
     this.gains = Object.freeze({ ...input.gains });
   }
 
@@ -138,24 +203,34 @@ export class RoundResult {
 export interface RoundInput {
   number: number;
   word: WordEntry;
+  secondWord?: WordEntry | null;
+  impostorWord?: string | null;
   category: Category;
   impostors: ReadonlySet<number>;
   speakingOrder: readonly number[];
   mode: GameMode;
   hintsOn: boolean;
   fakeWord: string | null;
+  mrWhite?: number | null;
+  bufon?: number | null;
+  camaleonGrid?: readonly string[] | null;
   left?: ReadonlySet<number>;
 }
 
 export class Round {
   readonly number: number;
   readonly word: WordEntry;
+  readonly secondWord: WordEntry | null;
+  readonly impostorWord: string | null;
   readonly category: Category;
   readonly impostors: ReadonlySet<number>;
   readonly speakingOrder: readonly number[];
   readonly mode: GameMode;
   readonly hintsOn: boolean;
   readonly fakeWord: string | null;
+  readonly mrWhite: number | null;
+  readonly bufon: number | null;
+  readonly camaleonGrid: readonly string[] | null;
   readonly left: ReadonlySet<number>;
   readonly eliminated: number[] = [];
   awaitingEscapeGuess = false;
@@ -164,13 +239,28 @@ export class Round {
   constructor(input: RoundInput) {
     this.number = input.number;
     this.word = input.word;
+    this.secondWord = input.secondWord ?? null;
+    this.impostorWord = input.impostorWord ?? null;
     this.category = input.category;
     this.impostors = new Set(input.impostors);
     this.speakingOrder = Object.freeze([...input.speakingOrder]);
     this.mode = input.mode;
     this.hintsOn = input.hintsOn;
     this.fakeWord = input.fakeWord;
+    this.mrWhite = input.mrWhite ?? null;
+    this.bufon = input.bufon ?? null;
+    this.camaleonGrid =
+      input.camaleonGrid === null || input.camaleonGrid === undefined
+        ? null
+        : Object.freeze([...input.camaleonGrid]);
     this.left = input.left ?? new Set<number>();
+  }
+
+  roleFor(player: number): Role {
+    if (this.mrWhite === player) return 'mrWhite';
+    if (this.bufon === player) return 'bufon';
+    if (this.impostors.has(player)) return 'impostor';
+    return 'citizen';
   }
 
   get activeOrder(): number[] {
@@ -185,46 +275,138 @@ export class Round {
     ).length;
   }
 
+  get mrWhiteAlive(): boolean {
+    return (
+      this.mrWhite !== null &&
+      !this.eliminated.includes(this.mrWhite) &&
+      !this.left.has(this.mrWhite)
+    );
+  }
+
   get evilLeft(): number {
-    return this.impostorsLeft;
+    return this.impostorsLeft + (this.mrWhiteAlive ? 1 : 0);
   }
 
   get citizensLeft(): number {
     return this.speakingOrder.filter(
       (index) =>
         !this.impostors.has(index) &&
+        index !== this.mrWhite &&
         !this.eliminated.includes(index) &&
         !this.left.has(index),
     ).length;
   }
 
   cardFor(player: number): RoleCard {
-    if (!this.impostors.has(player)) {
+    const role = this.roleFor(player);
+    const grid =
+      this.mode === 'camaleon' && this.camaleonGrid !== null
+        ? [...this.camaleonGrid]
+        : null;
+    if (role === 'mrWhite') {
       return {
+        role,
+        isImpostor: false,
+        showsImpostorLabel: true,
+        text: null,
+        secondWord: null,
+        categoryName: null,
+        isMrWhite: true,
+        isBufon: false,
+        grid,
+      };
+    }
+    if (role === 'bufon') {
+      return {
+        role,
         isImpostor: false,
         showsImpostorLabel: false,
         text: this.word.word,
+        secondWord:
+          this.mode === 'dosPalabras' && this.secondWord !== null
+            ? this.secondWord.word
+            : null,
         categoryName: this.category.name,
+        isMrWhite: false,
+        isBufon: true,
+        grid,
+      };
+    }
+    if (role === 'citizen') {
+      return {
+        role,
+        isImpostor: false,
+        showsImpostorLabel: false,
+        text: this.word.word,
+        secondWord:
+          this.mode === 'dosPalabras' && this.secondWord !== null
+            ? this.secondWord.word
+            : null,
+        categoryName: this.category.name,
+        isMrWhite: false,
+        isBufon: false,
+        grid,
+      };
+    }
+    if (this.mode === 'camaleon') {
+      return {
+        role,
+        isImpostor: true,
+        showsImpostorLabel: true,
+        text: null,
+        secondWord: null,
+        categoryName: this.category.name,
+        isMrWhite: false,
+        isBufon: false,
+        grid,
       };
     }
     if (this.mode === 'incognito') {
       return {
+        role,
         isImpostor: true,
         showsImpostorLabel: false,
         text: this.fakeWord,
+        secondWord: null,
         categoryName: this.category.name,
+        isMrWhite: false,
+        isBufon: false,
+        grid: null,
+      };
+    }
+    if (this.mode === 'dosPalabras') {
+      return {
+        role,
+        isImpostor: true,
+        showsImpostorLabel: true,
+        text: this.impostorWord,
+        secondWord: null,
+        categoryName: this.category.name,
+        isMrWhite: false,
+        isBufon: false,
+        grid: null,
       };
     }
     return {
+      role,
       isImpostor: true,
       showsImpostorLabel: true,
       text: this.hintsOn ? this.word.hint : null,
+      secondWord: null,
       categoryName: this.category.name,
+      isMrWhite: false,
+      isBufon: false,
+      grid: null,
     };
   }
 }
 
-export type VoteOutcome = 'continues' | 'impostorCaught' | 'impostorsWin';
+export type VoteOutcome =
+  | 'continues'
+  | 'impostorsWin'
+  | 'impostorCaught'
+  | 'mrWhiteCaught'
+  | 'bufonWins';
 
 export interface GameOptions {
   rng?: RandomSource;
@@ -239,6 +421,9 @@ export interface SerializedSettings {
   impostorCount: number;
   hintsOn: boolean;
   rounds: number;
+  mrWhite: boolean;
+  bufon: boolean;
+  contrarreloj: boolean;
 }
 
 export interface SerializedResult {
@@ -246,6 +431,9 @@ export interface SerializedResult {
   escapeGuessed: boolean;
   citizensWin: boolean;
   impostors: number[];
+  mrWhiteWon?: boolean;
+  bufonWon?: boolean;
+  timedOut?: boolean;
   gains: Record<string, number>;
 }
 
@@ -253,9 +441,14 @@ export interface SerializedRound {
   number: number;
   categoryId: string;
   wordWord: string;
+  secondWordWord: string | null;
+  impostorWord: string | null;
   fakeWord: string | null;
   impostors: number[];
   speakingOrder: number[];
+  mrWhite: number | null;
+  bufon: number | null;
+  camaleonGrid: string[] | null;
   eliminated: number[];
   awaitingEscapeGuess: boolean;
   result: SerializedResult | null;
@@ -311,10 +504,12 @@ export class Game {
     );
     const activeCount = activeIndices.length;
     if (activeCount === 0) throw new Error('No players left in the game');
-    const maxImpostors = maxImpostorsFor(activeCount);
+    const maxImpostors = maxImpostorsFor(activeCount, this.settings.mrWhite);
     const count =
       this.settings.mode === 'chaos'
-        ? 1 + randomIndex(this.rng, Math.max(1, maxImpostors))
+        ? maxImpostors <= 0
+          ? 0
+          : 1 + randomIndex(this.rng, maxImpostors)
         : Math.min(this.settings.impostorCount, maxImpostors, activeCount);
 
     let blocked = new Set<number>();
@@ -332,26 +527,74 @@ export class Game {
     );
     const impostors = new Set(seats.slice(0, count));
     const speakingOrder = shuffled(this.rng, activeIndices);
-    const picked = this.pickWord();
+
+    let word: WordEntry;
+    let secondWord: WordEntry | null = null;
+    let impostorWord: string | null = null;
+    let category: Category;
+    let camaleonGrid: string[] | null = null;
+    if (this.settings.mode === 'camaleon') {
+      const picked = this.pickCamaleon();
+      category = picked.category;
+      word = picked.secret;
+      camaleonGrid = picked.grid;
+      this.usedWords.push(word.word);
+    } else if (this.settings.mode === 'dosPalabras') {
+      const picked = this.pickDosPalabras();
+      category = picked.category;
+      word = picked.first;
+      secondWord = picked.second;
+      impostorWord = this.rng() < 0.5 ? word.word : secondWord.word;
+      this.usedWords.push(word.word);
+      this.usedWords.push(secondWord.word);
+    } else {
+      const picked = this.pickWord();
+      category = picked.category;
+      word = picked.word;
+      this.usedWords.push(word.word);
+    }
+
     let fakeWord: string | null = null;
     if (this.settings.mode === 'incognito') {
-      const others = picked.category.words.filter(
-        (entry) => entry.word !== picked.word.word,
+      const others = category.words.filter(
+        (entry) => entry.word !== word.word,
       );
       if (others.length > 0) {
         fakeWord = others[randomIndex(this.rng, others.length)]!.word;
       }
     }
-    this.usedWords.push(picked.word.word);
+
+    let mrWhiteSeat: number | null = null;
+    let bufonSeat: number | null = null;
+    if (this.settings.mrWhite || this.settings.bufon) {
+      const rest = shuffled(
+        this.rng,
+        activeIndices.filter((index) => !impostors.has(index)),
+      );
+      let cursor = 0;
+      if (this.settings.mrWhite && cursor < rest.length) {
+        mrWhiteSeat = rest[cursor]!;
+        cursor += 1;
+      }
+      if (this.settings.bufon && cursor < rest.length) {
+        bufonSeat = rest[cursor]!;
+      }
+    }
+
     const round = new Round({
       number: this.rounds.length + 1,
-      word: picked.word,
-      category: picked.category,
+      word,
+      secondWord,
+      impostorWord,
+      category,
       impostors,
       speakingOrder,
       mode: this.settings.mode,
       hintsOn: this.settings.hintsOn,
       fakeWord,
+      mrWhite: mrWhiteSeat,
+      bufon: bufonSeat,
+      camaleonGrid,
       left: this.leftSet,
     });
     this.rounds.push(round);
@@ -375,17 +618,17 @@ export class Game {
       const accused = round.eliminated[round.eliminated.length - 1];
       if (accused === player) {
         round.awaitingEscapeGuess = false;
-        if (round.impostorsLeft === 0) {
+        if (round.impostorsLeft === 0 && !round.mrWhiteAlive) {
           this.finish(round, 'citizens', false);
         }
       }
       return;
     }
-    if (round.impostorsLeft === 0) {
+    if (round.impostorsLeft === 0 && !round.mrWhiteAlive) {
       this.finish(round, 'citizens', false);
       return;
     }
-    if (round.impostorsLeft >= round.citizensLeft) {
+    if (round.evilLeft >= round.citizensLeft) {
       this.finish(round, 'impostors', false);
     }
   }
@@ -405,11 +648,19 @@ export class Game {
       throw new Error(`Player ${player} cannot be voted out`);
     }
     round.eliminated.push(player);
+    if (round.bufon === player) {
+      this.finish(round, 'bufon', false);
+      return 'bufonWins';
+    }
+    if (round.mrWhite === player) {
+      round.awaitingEscapeGuess = true;
+      return 'mrWhiteCaught';
+    }
     if (round.impostors.has(player)) {
       round.awaitingEscapeGuess = true;
       return 'impostorCaught';
     }
-    if (round.impostorsLeft >= round.citizensLeft) {
+    if (round.evilLeft >= round.citizensLeft) {
       this.finish(round, 'impostors', false);
       return 'impostorsWin';
     }
@@ -422,13 +673,32 @@ export class Game {
       throw new Error('No last-chance guess is pending');
     }
     round.awaitingEscapeGuess = false;
+    const caught = round.eliminated[round.eliminated.length - 1];
+    if (caught === round.mrWhite) {
+      if (input.guessed) {
+        return this.finish(round, 'mrWhite', true);
+      }
+      if (round.impostorsLeft === 0) {
+        return this.finish(round, 'citizens', false);
+      }
+      return null;
+    }
     if (input.guessed) {
       return this.finish(round, 'impostors', true);
     }
-    if (round.impostorsLeft === 0) {
+    if (round.impostorsLeft === 0 && !round.mrWhiteAlive) {
       return this.finish(round, 'citizens', false);
     }
     return null;
+  }
+
+  /** Contrarreloj expiry ends the vote with the impostors' side winning (S47). */
+  timeOut(): RoundResult {
+    const round = this.current;
+    if (round === null || round.result !== null || round.awaitingEscapeGuess) {
+      throw new Error('No vote is open');
+    }
+    return this.finish(round, 'impostors', false, true);
   }
 
   snapshot(): GameSnapshot {
@@ -440,14 +710,23 @@ export class Game {
         impostorCount: this.settings.impostorCount,
         hintsOn: this.settings.hintsOn,
         rounds: this.settings.rounds,
+        mrWhite: this.settings.mrWhite,
+        bufon: this.settings.bufon,
+        contrarreloj: this.settings.contrarreloj,
       },
       rounds: this.rounds.map((round) => ({
         number: round.number,
         categoryId: round.category.id,
         wordWord: round.word.word,
+        secondWordWord: round.secondWord === null ? null : round.secondWord.word,
+        impostorWord: round.impostorWord,
         fakeWord: round.fakeWord,
         impostors: [...round.impostors],
         speakingOrder: [...round.speakingOrder],
+        mrWhite: round.mrWhite,
+        bufon: round.bufon,
+        camaleonGrid:
+          round.camaleonGrid === null ? null : [...round.camaleonGrid],
         eliminated: [...round.eliminated],
         awaitingEscapeGuess: round.awaitingEscapeGuess,
         result:
@@ -458,6 +737,9 @@ export class Game {
                 escapeGuessed: round.result.escapeGuessed,
                 citizensWin: round.result.citizensWin,
                 impostors: [...round.result.impostors],
+                mrWhiteWon: round.result.mrWhiteWon,
+                bufonWon: round.result.bufonWon,
+                timedOut: round.result.timedOut,
                 gains: Object.fromEntries(
                   Object.entries(round.result.gains).map(([key, value]) => [
                     String(key),
@@ -488,15 +770,31 @@ export class Game {
           `Cannot restore round ${serialized.number}: word ${serialized.wordWord} not in catalog`,
         );
       }
+      let secondWord: WordEntry | null = null;
+      const secondWordText = serialized.secondWordWord ?? null;
+      if (secondWordText !== null) {
+        secondWord =
+          category.words.find((entry) => entry.word === secondWordText) ?? null;
+        if (secondWord === null) {
+          throw new Error(
+            `Cannot restore round ${serialized.number}: second word ${secondWordText} not in catalog`,
+          );
+        }
+      }
       const round = new Round({
         number: serialized.number,
         word,
+        secondWord,
+        impostorWord: serialized.impostorWord ?? null,
         category,
         impostors: new Set(serialized.impostors),
         speakingOrder: serialized.speakingOrder,
         mode: settings.mode,
         hintsOn: settings.hintsOn,
         fakeWord: serialized.fakeWord,
+        mrWhite: serialized.mrWhite ?? null,
+        bufon: serialized.bufon ?? null,
+        camaleonGrid: serialized.camaleonGrid ?? null,
         left: game.leftSet,
       });
       round.eliminated.push(...serialized.eliminated);
@@ -511,6 +809,9 @@ export class Game {
           escapeGuessed: serialized.result.escapeGuessed,
           citizensWin: serialized.result.citizensWin,
           impostors: serialized.result.impostors,
+          mrWhiteWon: serialized.result.mrWhiteWon ?? false,
+          bufonWon: serialized.result.bufonWon ?? false,
+          timedOut: serialized.result.timedOut ?? false,
           gains,
         });
       }
@@ -521,8 +822,9 @@ export class Game {
 
   private finish(
     round: Round,
-    winner: 'citizens' | 'impostors',
+    winner: 'citizens' | 'impostors' | 'mrWhite' | 'bufon',
     escapeGuessed: boolean,
+    timedOut = false,
   ): RoundResult {
     const gains: Record<number, number> = {};
     const award = (player: number, points: number): void => {
@@ -531,11 +833,28 @@ export class Game {
     };
     if (winner === 'citizens') {
       for (let i = 0; i < this.settings.players.length; i++) {
-        if (!round.impostors.has(i) && !this.leftSet.has(i)) award(i, 1);
+        if (
+          !round.impostors.has(i) &&
+          i !== round.mrWhite &&
+          !this.leftSet.has(i)
+        ) {
+          award(i, 1);
+        }
       }
-    } else {
+    } else if (winner === 'impostors') {
       for (const impostor of round.impostors) {
         if (!this.leftSet.has(impostor)) award(impostor, 1);
+      }
+      if (round.mrWhite !== null && round.mrWhiteAlive) {
+        award(round.mrWhite, 1);
+      }
+    } else if (winner === 'mrWhite') {
+      if (round.mrWhite !== null && !this.leftSet.has(round.mrWhite)) {
+        award(round.mrWhite, 2);
+      }
+    } else if (winner === 'bufon') {
+      if (round.bufon !== null && !this.leftSet.has(round.bufon)) {
+        award(round.bufon, 3);
       }
     }
     const result = new RoundResult({
@@ -543,6 +862,9 @@ export class Game {
       escapeGuessed,
       citizensWin: winner === 'citizens',
       impostors: [...round.impostors],
+      mrWhiteWon: winner === 'mrWhite',
+      bufonWon: winner === 'bufon',
+      timedOut,
       gains,
     });
     round.result = result;
@@ -565,5 +887,92 @@ export class Game {
     }
     if (options.length === 0) options = pool;
     return options[randomIndex(this.rng, options.length)]!;
+  }
+
+  private pickDosPalabras(): {
+    category: Category;
+    first: WordEntry;
+    second: WordEntry;
+  } {
+    const categories = catalogByIds(this.settings.categoryIds).filter(
+      (category) => category.words.length >= 2,
+    );
+    const used = new Set(this.usedWords.map((word) => normalizeWord(word)));
+    const fresh: Array<{
+      category: Category;
+      first: WordEntry;
+      second: WordEntry;
+    }> = [];
+    const unused: typeof fresh = [];
+    const all: typeof fresh = [];
+    for (const category of categories) {
+      for (let i = 0; i < category.words.length; i++) {
+        const a = category.words[i]!;
+        const aNorm = normalizeWord(a.word);
+        for (let j = i + 1; j < category.words.length; j++) {
+          const b = category.words[j]!;
+          const bNorm = normalizeWord(b.word);
+          if (aNorm === bNorm) continue;
+          const entry = { category, first: a, second: b };
+          all.push(entry);
+          const aUsed = used.has(aNorm);
+          const bUsed = used.has(bNorm);
+          if (!aUsed && !bUsed) {
+            unused.push(entry);
+            if (!this.recent.has(aNorm) && !this.recent.has(bNorm)) {
+              fresh.push(entry);
+            }
+          }
+        }
+      }
+    }
+    const pool = fresh.length > 0 ? fresh : unused.length > 0 ? unused : all;
+    if (pool.length === 0) {
+      throw new Error('Dos palabras necesita una categoría con al menos dos palabras');
+    }
+    const picked = pool[randomIndex(this.rng, pool.length)]!;
+    return this.rng() < 0.5
+      ? picked
+      : { category: picked.category, first: picked.second, second: picked.first };
+  }
+
+  private pickCamaleon(): {
+    category: Category;
+    secret: WordEntry;
+    grid: string[];
+  } {
+    const eligible = catalogByIds(this.settings.categoryIds).filter(
+      (category) => category.words.length >= CAMALEON_GRID_SIZE,
+    );
+    if (eligible.length === 0) {
+      throw new Error(
+        `Camaleón necesita una categoría con al menos ${CAMALEON_GRID_SIZE} palabras`,
+      );
+    }
+    const category = eligible[randomIndex(this.rng, eligible.length)]!;
+    const used = new Set(this.usedWords.map((word) => normalizeWord(word)));
+    let secretOptions = category.words.filter((entry) => {
+      const norm = normalizeWord(entry.word);
+      return !used.has(norm) && !this.recent.has(norm);
+    });
+    if (secretOptions.length === 0) {
+      secretOptions = category.words.filter(
+        (entry) => !used.has(normalizeWord(entry.word)),
+      );
+    }
+    if (secretOptions.length === 0) secretOptions = [...category.words];
+    const secret = secretOptions[randomIndex(this.rng, secretOptions.length)]!;
+    const secretNorm = normalizeWord(secret.word);
+    const others = shuffled(
+      this.rng,
+      category.words.filter(
+        (entry) => normalizeWord(entry.word) !== secretNorm,
+      ),
+    );
+    const grid = shuffled(this.rng, [
+      secret.word,
+      ...others.slice(0, CAMALEON_GRID_SIZE - 1).map((entry) => entry.word),
+    ]);
+    return { category, secret, grid };
   }
 }
