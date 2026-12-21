@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useCountdown } from '../countdown';
+import { DrawingCanvas } from '../components/DrawingCanvas';
 import {
   CheckIcon,
   ClockIcon,
@@ -19,48 +21,26 @@ interface VoteScreenProps {
   onCloseVote: () => void;
 }
 
-function formatCountdown(ms: number): string {
-  const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${String(seconds).padStart(2, '0')}`;
-}
-
-function useClock(deadline: number | null): number {
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (deadline === null) return;
-    setNow(Date.now());
-    if (Date.now() >= deadline) return;
-    const timer = setInterval(() => {
-      const current = Date.now();
-      setNow(current);
-      if (current >= deadline) clearInterval(timer);
-    }, 250);
-    return () => clearInterval(timer);
-  }, [deadline]);
-
-  return now;
-}
-
 export function VoteScreen({ view, voiceState, onVote, onCloseVote }: VoteScreenProps) {
   const [selected, setSelected] = useState<string | null>(null);
-  const deadline = view.phase.voteDeadline;
-  const now = useClock(deadline);
-  const remainingMs = deadline === null ? null : Math.max(0, deadline - now);
-  const expired = remainingMs !== null && remainingMs <= 0;
-  const lastTen = remainingMs !== null && remainingMs > 0 && remainingMs <= 10_000;
+  const { remainingMs, expired, lastTen, label } = useCountdown(
+    view.phase.voteDeadline,
+  );
 
   useEffect(() => {
     setSelected(null);
   }, [view.phase.round]);
 
+  const mode = view.card?.mode ?? 'classic';
+  const isInfiltrado = mode === 'infiltrado';
+  const isDibujo = mode === 'dibujo';
+  const maestroId = view.phase.maestroId;
   const activeIds = view.phase.order.length > 0 ? view.phase.order : view.players.map((p) => p.id);
   const targets = activeIds
     .map((id) => view.players.find((player) => player.id === id))
     .filter((player): player is PlayerView => player !== undefined)
-    .filter((player) => !player.isMe);
+    .filter((player) => !player.isMe)
+    .filter((player) => !isInfiltrado || player.id !== maestroId);
   const selectedPlayer = targets.find((player) => player.id === selected) ?? null;
   const hasVoted = view.playerId !== null && view.votes.votedIds.includes(view.playerId);
   const confirmLabel =
@@ -89,7 +69,9 @@ export function VoteScreen({ view, voiceState, onVote, onCloseVote }: VoteScreen
             <div className="title-mark" aria-hidden="true">
               <MaskIcon />
             </div>
-            <h1 className="screen-title">¿Quién es el impostor?</h1>
+            <h1 className="screen-title">
+              {isInfiltrado ? '¿Quién es el infiltrado?' : '¿Quién es el impostor?'}
+            </h1>
             <p className="muted">Decidan en voz alta y marquen al más votado.</p>
           </div>
 
@@ -108,7 +90,7 @@ export function VoteScreen({ view, voiceState, onVote, onCloseVote }: VoteScreen
                 aria-label="Tiempo restante"
                 className={`vote-timer-value${lastTen ? ' last-ten' : ''}`}
               >
-                {formatCountdown(remainingMs)}
+                {label}
               </p>
               {expired ? (
                 <p role="status" className="vote-timer-expired">
@@ -125,6 +107,17 @@ export function VoteScreen({ view, voiceState, onVote, onCloseVote }: VoteScreen
                 <p className="camaleon-category">{view.phase.category}</p>
               ) : null}
               <WordGrid words={grid} label="Las 16 palabras" />
+            </section>
+          ) : null}
+
+          {isDibujo ? (
+            <section className="panel vote-drawing-panel">
+              <p className="kicker">EL DIBUJO</p>
+              <DrawingCanvas
+                strokes={view.phase.strokes}
+                order={activeIds}
+                players={view.players}
+              />
             </section>
           ) : null}
 

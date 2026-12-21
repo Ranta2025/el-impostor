@@ -21,13 +21,18 @@ import {
   roomCodeFromSearch,
   savePlayerName,
 } from './prefs';
+import { AnswerScreen } from './screens/AnswerScreen';
 import { CardScreen } from './screens/CardScreen';
 import { CluesScreen } from './screens/CluesScreen';
+import { DrawScreen } from './screens/DrawScreen';
 import { EliminationScreen } from './screens/EliminationScreen';
 import { FinalScreen } from './screens/FinalScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { LastChanceScreen } from './screens/LastChanceScreen';
 import { LobbyScreen } from './screens/LobbyScreen';
+import { MaestroScreen } from './screens/MaestroScreen';
+import { QuestionRevealScreen } from './screens/QuestionRevealScreen';
+import { QuestioningScreen } from './screens/QuestioningScreen';
 import { ResultScreen } from './screens/ResultScreen';
 import { VoteScreen } from './screens/VoteScreen';
 import { clearSession, clearSessionOnServerError, loadSession, saveSession } from './session';
@@ -279,10 +284,19 @@ export default function App() {
       view.elimination === null
         ? null
         : `${view.elimination.round}:${view.elimination.playerId}`;
+    const revealPhase =
+      phase === 'lastChance' ||
+      phase === 'clue' ||
+      phase === 'ready' ||
+      phase === 'draw' ||
+      phase === 'answer' ||
+      phase === 'questionReveal' ||
+      phase === 'questioning' ||
+      phase === 'maestro';
     const showReveal =
       eliminationKey !== null &&
       dismissedRevealKey !== eliminationKey &&
-      (phase === 'lastChance' || phase === 'clue');
+      revealPhase;
 
     if (phase === 'final' && view.final !== null) {
       return <FinalScreen view={view} voiceState={voiceState} />;
@@ -301,8 +315,49 @@ export default function App() {
       }
       return <LastChanceScreen view={view} onGuess={(word) => send({ type: 'guess', word })} />;
     }
+    if (phase === 'maestro') {
+      return (
+        <MaestroScreen
+          view={view}
+          onDealCards={() => send({ type: 'dealCards' })}
+        />
+      );
+    }
     if (phase === 'ready') {
       return <CardScreen view={view} onReady={() => send({ type: 'ready' })} />;
+    }
+    if (phase === 'answer') {
+      return (
+        <AnswerScreen
+          view={view}
+          voiceState={voiceState}
+          onNextAnswer={() => send({ type: 'nextAnswer' })}
+        />
+      );
+    }
+    if (phase === 'questionReveal') {
+      return (
+        <QuestionRevealScreen
+          view={view}
+          onNextAnswer={() => send({ type: 'nextAnswer' })}
+        />
+      );
+    }
+    if (phase === 'questioning') {
+      return (
+        <QuestioningScreen
+          view={view}
+          onGuessed={() => send({ type: 'infiltradoGuessed' })}
+        />
+      );
+    }
+    if (phase === 'draw') {
+      return (
+        <DrawScreen
+          view={view}
+          onStroke={(points) => send({ type: 'drawStroke', points })}
+        />
+      );
     }
     if (phase === 'clue') {
       if (showReveal) {

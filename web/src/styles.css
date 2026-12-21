@@ -4392,3 +4392,219 @@ button.word-cell:focus-visible {
     transition: none !important;
   }
 }
+
+/* -------------------------- batch 2: Preguntas ---------------------------- */
+
+.card-question-kicker {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--card-ink) 68%, transparent);
+}
+
+.card-question {
+  font-size: clamp(22px, 4.4vw, 34px);
+  font-weight: 900;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: var(--card-ink);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.answer-next {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.question-reveal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: clamp(22px, 4vw, 44px);
+  border: 1.5px solid var(--border);
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  text-align: center;
+}
+
+.question-reveal-text {
+  font-family: 'Archivo Black', 'Archivo', system-ui, sans-serif;
+  font-size: clamp(26px, 4.4vw, 46px);
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+.result-question {
+  font-size: clamp(24px, 3.4vw, 38px);
+  line-height: 1.15;
+}
+
+/* ------------------------ batch 2: Infiltrado ----------------------------- */
+
+.maestro-announce {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: clamp(24px, 5vw, 52px) clamp(16px, 4vw, 44px);
+  border: 1.5px solid var(--border);
+  border-radius: 26px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  text-align: center;
+}
+
+.maestro-avatar .avatar {
+  width: 84px;
+  height: 84px;
+  font-size: 38px;
+}
+
+.questioning-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 720px;
+  width: 100%;
+  margin-inline: auto;
+}
+
+.questioning-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.questioning-category {
+  font-size: clamp(34px, 6vw, 64px);
+  color: var(--accent);
+}
+
+.questioning-timer {
+  width: 100%;
+}
+
+.role-chip.maestro {
+  border-color: color-mix(in srgb, var(--aurora-2) 55%, transparent);
+  color: var(--aurora-2);
+}
+
+.role-chip.infiltrado {
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+  color: var(--danger);
+}
+
+/* --------------------------- batch 2: Dibujo ------------------------------ */
+
+.drawing-canvas-wrap {
+  width: min(100%, 620px);
+  margin-inline: auto;
+}
+
+.vote-drawing-panel .drawing-canvas-wrap,
+.result-drawing-panel .drawing-canvas-wrap {
+  width: min(100%, 460px);
+}
+
+.drawing-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  border: 2px solid var(--border-strong);
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--fg) 8%, transparent) 1px, transparent 0)
+      0 0 / 22px 22px,
+    var(--card);
+  box-shadow: var(--shadow-md);
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+
+.drawing-canvas.readonly {
+  cursor: default;
+  touch-action: auto;
+}
+
+.drawing-canvas.drag {
+  border-color: var(--accent);
+}
+
+.draw-stroke {
+  pointer-events: none;
+}
+
+.draw-head {
+  padding: 16px 18px;
+}
+
+.draw-meta {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+.draw-speaker {
+  margin-top: 4px;
+  font-size: clamp(24px, 4vw, 38px);
+  color: var(--accent);
+}
+
+.accent-tag {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: color-mix(in srgb, var(--accent) 65%, #000);
+}
+
+.draw-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(100%, 620px);
+  margin-inline: auto;
+}
+
+.draw-actions .pill-btn {
+  min-height: 54px;
+}
+
+.vote-drawing-panel,
+.result-drawing-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (min-width: 700px) {
+  .draw-actions {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .draw-actions .btn {
+    flex: 1 1 38%;
+    min-height: 54px;
+  }
+
+  .draw-actions .pill-btn {
+    flex: 2 1 62%;
+  }
+}
+
+.field.disabled .stepper output {
+  opacity: 0.65;
+}

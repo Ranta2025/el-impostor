@@ -374,3 +374,35 @@ export function MrWhiteIcon(props: IconProps) {
     </Icon>
   );
 }
+
+export function QuestionIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M9.4 9.5a2.8 2.8 0 1 1 4.4 2.3c-.9.6-1.6 1.1-1.6 2.1" />
+      <path d="M12.2 17h.01" strokeWidth="2.8" />
+    </Icon>
+  );
+}
+
+export function SpyIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3.5 13c2.1-4.2 5-6.3 8.5-6.3s6.4 2.1 8.5 6.3" />
+      <path d="M5.2 13.6c1.9 2.8 4.2 4.2 6.8 4.2s4.9-1.4 6.8-4.2" />
+      <circle cx="9.2" cy="12" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="14.8" cy="12" r="1.2" fill="currentColor" stroke="none" />
+      <path d="M8.6 5.2L10 3.7M15.4 5.2L14 3.7" />
+    </Icon>
+  );
+}
+
+export function PencilIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 20l1-4.2L16.3 4.5a2.1 2.1 0 0 1 3 3L8 18.8 4 20Z" />
+      <path d="M14.8 6l3 3" />
+      <path d="M5 15.8l3.1 3.1" />
+    </Icon>
+  );
+}

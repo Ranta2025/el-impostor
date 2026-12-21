@@ -2,12 +2,14 @@ import {
   BufonIcon,
   ChevronRightIcon,
   ClockIcon,
+  EyeIcon,
   MaskIcon,
   MrWhiteIcon,
   SmileIcon,
   SparkleIcon,
 } from '../components/icons';
 import { joinNames } from '../rules';
+import type { Role } from '../../../shared/protocol';
 import type { RoomView } from '../state/roomState';
 
 interface EliminationScreenProps {
@@ -15,12 +17,15 @@ interface EliminationScreenProps {
   onContinue: () => void;
 }
 
-const ROLE_HEADLINES = {
+const ROLE_HEADLINES: Record<Role, string> = {
   impostor: '¡ERA IMPOSTOR!',
   citizen: '¡ERA INOCENTE!',
   mrWhite: '¡ERA MR. WHITE!',
   bufon: '¡ERA EL BUFÓN!',
-} as const;
+  maestro: '¡ERA EL MAESTRO!',
+  infiltrado: '¡ERA EL INFILTRADO!',
+  bystander: '¡ERA INOCENTE!',
+};
 
 export function EliminationScreen({ view, onContinue }: EliminationScreenProps) {
   const elimination = view.elimination;
@@ -35,13 +40,19 @@ export function EliminationScreen({ view, onContinue }: EliminationScreenProps) 
   const isImpostor = role === 'impostor';
   const isMrWhite = role === 'mrWhite';
   const isBufon = role === 'bufon';
-  const dangerous = isImpostor || isMrWhite;
+  const isInfiltrado = role === 'infiltrado';
+  const isMaestro = role === 'maestro';
+  const dangerous = isImpostor || isMrWhite || isInfiltrado;
   const badgeIcon = isImpostor ? (
     <MaskIcon />
   ) : isMrWhite ? (
     <MrWhiteIcon />
   ) : isBufon ? (
     <BufonIcon />
+  ) : isInfiltrado ? (
+    <MaskIcon />
+  ) : isMaestro ? (
+    <EyeIcon />
   ) : (
     <SmileIcon />
   );

@@ -7,6 +7,7 @@ import type {
   LobbyMessage,
   PhaseMessage,
   ResultMessage,
+  Role,
   RoomSettings,
   ServerMessage,
 } from '../../shared/protocol';
@@ -315,7 +316,7 @@ export interface ResultFixtureOptions {
   word?: string;
   secondWord?: string;
   grid?: string[];
-  roles?: Record<string, ResultMessage['accusedRole']>;
+  roles?: Record<string, Role>;
 }
 
 export function makeResultView(options: ResultFixtureOptions = {}): RoomView {

@@ -2,21 +2,43 @@ import {
   BufonIcon,
   ChevronRightIcon,
   ClockIcon,
+  EyeIcon,
   MaskIcon,
   MrWhiteIcon,
+  SmileIcon,
   SparkleIcon,
   TrophyIcon,
 } from '../components/icons';
+import { DrawingCanvas } from '../components/DrawingCanvas';
 import { VoiceChip } from '../components/VoiceChip';
 import { WordGrid } from '../components/WordGrid';
 import type { VoiceState } from '../net/voice';
 import { joinNames, roleLabel, sharedRank } from '../rules';
-import type { RoomView } from '../state/roomState';
+import type { Role } from '../../../shared/protocol';
+import type { RoomView, RoundResultView, ScoreRowView } from '../state/roomState';
 
 interface ResultScreenProps {
   view: RoomView;
   voiceState?: VoiceState;
   onNextRound: () => void;
+}
+
+function resolveRowRole(result: RoundResultView, row: ScoreRowView): Role {
+  const known = result.roles?.[row.id];
+  if (known !== undefined) return known;
+  if (result.mode === 'infiltrado') {
+    if (row.id === result.maestroId) return 'maestro';
+    if (row.id === result.infiltradoId) return 'infiltrado';
+    if (row.id === result.accusedId && result.accusedRole !== 'none') {
+      return result.accusedRole;
+    }
+    return 'bystander';
+  }
+  if (row.id === result.accusedId && result.accusedRole !== 'none') {
+    return result.accusedRole;
+  }
+  if (row.isImpostor) return 'impostor';
+  return 'citizen';
 }
 
 export function ResultScreen({ view, voiceState, onNextRound }: ResultScreenProps) {
@@ -29,19 +51,34 @@ export function ResultScreen({ view, voiceState, onNextRound }: ResultScreenProp
     );
   }
 
-  const headline = result.timedOut
-    ? '¡SE ACABÓ EL TIEMPO!'
-    : result.bufonWon
-      ? '¡ERA EL BUFÓN!'
-      : result.mrWhiteWon
-        ? '¡MR. WHITE LA ADIVINÓ!'
-        : result.citizensWin
-          ? '¡LO ATRAPARON!'
-          : result.escapeGuessed
-            ? '¡ADIVINÓ LA PALABRA!'
-            : result.impostorIds.length > 1
-              ? '¡SE ESCAPARON!'
-              : '¡SE ESCAPÓ!';
+  const isPreguntas = result.mode === 'preguntas';
+  const isInfiltrado = result.mode === 'infiltrado';
+  const isDibujo = result.mode === 'dibujo';
+  const isDosPalabras = result.mode === 'dosPalabras';
+  const isCamaleon = result.mode === 'camaleon';
+  const infiltradoOutcome =
+    result.outcome ??
+    (result.citizensWin ? 'caught' : result.timedOut ? 'timeout' : 'escaped');
+
+  const headline = isInfiltrado
+    ? infiltradoOutcome === 'caught'
+      ? '¡ATRAPARON AL INFILTRADO!'
+      : infiltradoOutcome === 'timeout'
+        ? '¡NADIE LA ADIVINÓ!'
+        : '¡GANÓ EL INFILTRADO!'
+    : result.timedOut
+      ? '¡SE ACABÓ EL TIEMPO!'
+      : result.bufonWon
+        ? '¡ERA EL BUFÓN!'
+        : result.mrWhiteWon
+          ? '¡MR. WHITE LA ADIVINÓ!'
+          : result.citizensWin
+            ? '¡LO ATRAPARON!'
+            : result.escapeGuessed
+              ? '¡ADIVINÓ LA PALABRA!'
+              : result.impostorIds.length > 1
+                ? '¡SE ESCAPARON!'
+                : '¡SE ESCAPÓ!';
 
   const impostorNames = result.impostorIds.map(
     (id) => view.players.find((player) => player.id === id)?.name ?? id,
@@ -52,13 +89,32 @@ export function ResultScreen({ view, voiceState, onNextRound }: ResultScreenProp
       : impostorNames.length === 1
         ? `${impostorNames[0]} era el impostor`
         : `${joinNames(impostorNames)} eran los impostores`;
-  const subline = result.bufonWon
-    ? `${result.accusedName} era el Bufón y ganó la ronda`
-    : result.mrWhiteWon
-      ? `${result.accusedName} era Mr. White y adivinó la palabra`
-      : impostorSentence;
+  const rawInfiltradoId = result.infiltradoId;
+  const infiltradoId =
+    rawInfiltradoId !== null && rawInfiltradoId.length > 0
+      ? rawInfiltradoId
+      : result.roles === null
+        ? null
+        : Object.entries(result.roles).find(([, role]) => role === 'infiltrado')?.[0] ??
+          null;
+  const infiltradoName =
+    infiltradoId === null
+      ? null
+      : view.players.find((player) => player.id === infiltradoId)?.name ??
+        infiltradoId;
+  const subline = isInfiltrado
+    ? infiltradoName === null
+      ? ''
+      : `El infiltrado era ${infiltradoName}`
+    : result.bufonWon
+      ? `${result.accusedName} era el Bufón y ganó la ronda`
+      : result.mrWhiteWon
+        ? `${result.accusedName} era Mr. White y adivinó la palabra`
+        : impostorSentence;
   const showAccused =
     !result.timedOut &&
+    !(isInfiltrado && infiltradoOutcome === 'timeout') &&
+    result.accusedRole !== 'none' &&
     result.accusedId.trim().length > 0 &&
     result.accusedName.trim().length > 0;
 
@@ -66,8 +122,8 @@ export function ResultScreen({ view, voiceState, onNextRound }: ResultScreenProp
     (a, b) => b.score - a.score || a.name.localeCompare(b.name),
   );
   const maxScore = scoreboard.length > 0 ? Math.max(...scoreboard.map((row) => row.score)) : 0;
-  const isDosPalabras = result.mode === 'dosPalabras';
-  const isCamaleon = result.mode === 'camaleon';
+  const questionText = result.citizenQuestion ?? result.word;
+  const drawingStrokes = result.strokes;
 
   return (
     <div className="screen result-screen">
@@ -76,7 +132,7 @@ export function ResultScreen({ view, voiceState, onNextRound }: ResultScreenProp
           <ClockIcon className="kicker-icon" />
           RONDA {result.round} DE {result.totalRounds}
         </p>
-        <p className="muted">{result.category}</p>
+        <p className="muted">Resultado de la ronda</p>
       </div>
 
       <div className="two-zone result-layout">
@@ -93,12 +149,32 @@ export function ResultScreen({ view, voiceState, onNextRound }: ResultScreenProp
             ) : null}
           </div>
 
+          {isDibujo ? (
+            <section className="panel result-drawing-panel">
+              <p className="kicker">
+                <SparkleIcon className="kicker-icon" />
+                EL DIBUJO
+              </p>
+              <DrawingCanvas
+                strokes={drawingStrokes}
+                order={view.phase.order}
+                players={view.players}
+              />
+            </section>
+          ) : null}
+
           <section className="panel word-panel">
             <p className="kicker sticker">
               <SparkleIcon className="kicker-icon" />
-              {isDosPalabras ? 'LAS PALABRAS ERAN' : 'LA PALABRA ERA'}
+              {isPreguntas
+                ? 'LA PREGUNTA ERA'
+                : isDosPalabras
+                  ? 'LAS PALABRAS ERAN'
+                  : 'LA PALABRA ERA'}
             </p>
-            {isDosPalabras ? (
+            {isPreguntas ? (
+              <p className="result-word result-question">{questionText}</p>
+            ) : isDosPalabras ? (
               <div className="result-words">
                 <p className="result-word">{result.word}</p>
                 {result.secondWord !== null ? (
@@ -116,7 +192,9 @@ export function ResultScreen({ view, voiceState, onNextRound }: ResultScreenProp
                 label="Las 16 palabras"
               />
             ) : null}
-            <p className="muted">{result.category}</p>
+            {(result.category ?? '').length > 0 ? (
+              <p className="muted">{result.category}</p>
+            ) : null}
           </section>
 
           {result.canNextRound ? (
@@ -151,8 +229,7 @@ export function ResultScreen({ view, voiceState, onNextRound }: ResultScreenProp
             </h2>
             <ul className="result-roles">
               {result.rows.map((row) => {
-                const role =
-                  result.roles?.[row.id] ?? (row.isImpostor ? 'impostor' : 'citizen');
+                const role = resolveRowRole(result, row);
                 const chipClass =
                   role === 'impostor'
                     ? 'role-chip impostor'
@@ -160,7 +237,11 @@ export function ResultScreen({ view, voiceState, onNextRound }: ResultScreenProp
                       ? 'role-chip mrwhite'
                       : role === 'bufon'
                         ? 'role-chip bufon'
-                        : 'role-chip';
+                        : role === 'infiltrado'
+                          ? 'role-chip infiltrado'
+                          : role === 'maestro'
+                            ? 'role-chip maestro'
+                            : 'role-chip';
                 const icon =
                   role === 'impostor' ? (
                     <MaskIcon />
@@ -168,6 +249,12 @@ export function ResultScreen({ view, voiceState, onNextRound }: ResultScreenProp
                     <MrWhiteIcon />
                   ) : role === 'bufon' ? (
                     <BufonIcon />
+                  ) : role === 'infiltrado' ? (
+                    <MaskIcon />
+                  ) : role === 'maestro' ? (
+                    <EyeIcon />
+                  ) : role === 'bystander' ? (
+                    <SmileIcon />
                   ) : null;
                 return (
                   <li key={row.id} className="result-role-row">

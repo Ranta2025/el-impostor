@@ -1,9 +1,9 @@
 import {
   MAX_PLAYERS,
-  MIN_PLAYERS,
   MIN_PLAYERS_WITH_OPTIONAL_ROLE,
   type CardMessage,
   type ClueBroadcastMessage,
+  type DrawStroke,
   type EliminatedMessage,
   type ErrorCode,
   type FinalMessage,
@@ -22,6 +22,7 @@ import {
   type VoiceMember,
 } from '../../../shared/protocol';
 import type { ClientEvent, ConnectionStatus } from '../net/RoomClient';
+import { minPlayersForMode } from '../rules';
 
 export type { ClientEvent, ConnectionStatus } from '../net/RoomClient';
 
@@ -50,6 +51,7 @@ export const ERROR_MESSAGES_ES: Record<ErrorCode, string> = {
   no_votes: 'Todavía no hay votos para cerrar',
   invalid_chat: 'El mensaje debe tener entre 1 y 200 caracteres',
   invalid_guess: 'Escribí la palabra que creés que era',
+  invalid_stroke: 'El trazo no es válido',
   rate_limited: 'Demasiados mensajes seguidos. Esperá un momento.',
   voice_full: 'La voz está llena (máximo 8).',
   invalid_voice: 'No estás en la voz',
@@ -105,6 +107,12 @@ export interface RoomState {
   voteDeadline: number | null;
   publicGrid: string[] | null;
   publicCategory: string | null;
+  citizenQuestion: string | null;
+  maestroId: string | null;
+  questionDeadline: number | null;
+  lap: number | null;
+  lapTotal: number | null;
+  strokes: DrawStroke[];
   elimination: EliminatedMessage | null;
   guessResult: GuessResultMessage | null;
   result: ResultMessage | null;
@@ -145,6 +153,12 @@ export function createInitialState(): RoomState {
     voteDeadline: null,
     publicGrid: null,
     publicCategory: null,
+    citizenQuestion: null,
+    maestroId: null,
+    questionDeadline: null,
+    lap: null,
+    lapTotal: null,
+    strokes: [],
     elimination: null,
     guessResult: null,
     result: null,
@@ -162,9 +176,18 @@ function assertNever(value: never): never {
   throw new Error(`Unhandled action: ${JSON.stringify(value)}`);
 }
 
+function copyStrokes(strokes: readonly DrawStroke[] | undefined): DrawStroke[] {
+  if (strokes === undefined) return [];
+  return strokes.map((stroke) => ({
+    playerId: stroke.playerId,
+    points: stroke.points.map((point) => [point[0], point[1]] as [number, number]),
+  }));
+}
+
 function resetRoundFields(state: RoomState): RoomState {
   return {
     ...state,
+    card: null,
     readyIds: [],
     readyTotal: 0,
     targetId: null,
@@ -174,6 +197,12 @@ function resetRoundFields(state: RoomState): RoomState {
     voteDeadline: null,
     publicGrid: null,
     publicCategory: null,
+    citizenQuestion: null,
+    maestroId: null,
+    questionDeadline: null,
+    lap: null,
+    lapTotal: null,
+    strokes: [],
     elimination: null,
     guessResult: null,
     result: null,
@@ -278,33 +307,62 @@ export function roomReducer(
         publicGrid: action.grid !== undefined ? [...action.grid] : base.publicGrid,
         publicCategory:
           action.category !== undefined ? action.category : base.publicCategory,
+        // A new Preguntas card deals a new pair; the old reveal no longer applies.
+        ...(action.mode === 'preguntas' ? { citizenQuestion: null } : {}),
       };
     }
 
     case 'phase': {
+      const roundChanged = action.round !== state.round;
+      const base = roundChanged ? resetRoundFields(state) : state;
       const enteringVote = action.phase === 'vote' && state.phase !== 'vote';
       const enteringClue = action.phase === 'clue' && state.phase !== 'clue';
+      const speaking =
+        action.phase === 'clue' ||
+        action.phase === 'answer' ||
+        action.phase === 'draw';
+      const keepStrokes =
+        action.phase === 'draw' ||
+        action.phase === 'vote' ||
+        action.phase === 'lastChance';
       return {
-        ...state,
+        ...base,
         phase: action.phase,
         round: action.round,
         totalRounds: action.totalRounds,
-        order: action.order ?? state.order,
-        speakerId: action.phase === 'clue' ? action.speakerId ?? null : null,
-        readyIds: action.readyIds ?? state.readyIds,
-        votedIds: action.votedIds ?? (enteringVote ? [] : state.votedIds),
+        order: action.order ?? (roundChanged ? [] : base.order),
+        speakerId: speaking ? action.speakerId ?? null : null,
+        readyIds: action.readyIds ?? (roundChanged ? [] : base.readyIds),
+        votedIds:
+          action.votedIds ??
+          (enteringVote || roundChanged ? [] : base.votedIds),
         votesTotal:
           action.phase === 'vote'
-            ? action.order?.length ?? state.votesTotal
-            : state.votesTotal,
+            ? action.order?.length ?? base.votesTotal
+            : base.votesTotal,
         voteDeadline: action.phase === 'vote' ? action.voteDeadline ?? null : null,
-        publicGrid:
-          action.grid !== undefined ? [...action.grid] : state.publicGrid,
+        publicGrid: action.grid !== undefined ? [...action.grid] : base.publicGrid,
         publicCategory:
-          action.category !== undefined ? action.category : state.publicCategory,
+          action.category !== undefined ? action.category : base.publicCategory,
+        citizenQuestion:
+          action.citizenQuestion ??
+          (roundChanged ? null : base.citizenQuestion),
+        maestroId: action.maestroId ?? (roundChanged ? null : base.maestroId),
+        questionDeadline:
+          action.phase === 'questioning'
+            ? action.questionDeadline ?? null
+            : null,
+        lap: action.lap ?? (roundChanged ? null : base.lap),
+        lapTotal: action.lapTotal ?? (roundChanged ? null : base.lapTotal),
+        strokes:
+          action.strokes !== undefined
+            ? copyStrokes(action.strokes)
+            : keepStrokes
+              ? base.strokes
+              : [],
         targetId:
           action.phase === 'lastChance'
-            ? action.targetId ?? state.elimination?.playerId ?? null
+            ? action.targetId ?? base.elimination?.playerId ?? null
             : null,
         ...(enteringClue ? { guessResult: null } : {}),
       };
@@ -333,6 +391,10 @@ export function roomReducer(
         voteDeadline: action.voteDeadline ?? state.voteDeadline,
         publicGrid:
           action.grid !== undefined ? [...action.grid] : state.publicGrid,
+        strokes:
+          action.strokes !== undefined
+            ? copyStrokes(action.strokes)
+            : state.strokes,
       };
 
     case 'eliminated':
@@ -357,6 +419,15 @@ export function roomReducer(
         totalRounds: action.totalRounds,
         result: action,
         voteDeadline: null,
+        questionDeadline: null,
+        citizenQuestion:
+          action.citizenQuestion !== undefined
+            ? action.citizenQuestion
+            : state.citizenQuestion,
+        strokes:
+          action.strokes !== undefined
+            ? copyStrokes(action.strokes)
+            : state.strokes,
         phase: 'result',
       };
 
@@ -467,6 +538,7 @@ export interface CardView {
   isImpostor: boolean;
   secondWord?: string | null;
   grid?: string[];
+  question?: string | null;
 }
 
 export interface PhaseView {
@@ -486,6 +558,13 @@ export interface PhaseView {
   voteDeadline: number | null;
   grid: string[] | null;
   category: string | null;
+  citizenQuestion: string | null;
+  maestroId: string | null;
+  maestroName: string | null;
+  questionDeadline: number | null;
+  lap: number | null;
+  lapTotal: number | null;
+  strokes: DrawStroke[];
   targetId: string | null;
   targetName: string | null;
   canCloseVote: boolean;
@@ -544,9 +623,14 @@ export interface RoundResultView {
   secondWord: string | null;
   grid: string[] | null;
   category: string;
+  citizenQuestion: string | null;
+  strokes: DrawStroke[];
   accusedId: string;
   accusedName: string;
-  accusedRole: Role;
+  accusedRole: Role | 'none';
+  outcome: 'caught' | 'escaped' | 'timeout' | null;
+  maestroId: string | null;
+  infiltradoId: string | null;
   eliminated: ResultEliminated[];
   impostorIds: string[];
   citizensWin: boolean;
@@ -637,7 +721,11 @@ export function selectRoomView(state: RoomState): RoomView {
     ...player,
     isHost: player.id === state.hostId,
     isMe: player.id === state.playerId,
-    isSpeaker: state.phase === 'clue' && player.id === state.speakerId,
+    isSpeaker:
+      (state.phase === 'clue' ||
+        state.phase === 'answer' ||
+        state.phase === 'draw') &&
+      player.id === state.speakerId,
     ready: state.phase === 'ready' && state.readyIds.includes(player.id),
     voted: state.votedIds.includes(player.id),
   }));
@@ -656,6 +744,8 @@ export function selectRoomView(state: RoomState): RoomView {
         : state.players.length;
   const votesComplete = votesTotal > 0 && state.votedIds.length >= votesTotal;
 
+  const mode = state.settings?.mode ?? 'classic';
+  const optionalRolesApply = mode !== 'infiltrado';
   const lobby: LobbyView = {
     code: state.code ?? '',
     hostId: state.hostId,
@@ -665,11 +755,12 @@ export function selectRoomView(state: RoomState): RoomView {
     canStart:
       !state.started &&
       isHost &&
-      state.players.length >= MIN_PLAYERS &&
-      (state.settings?.mrWhite !== true ||
-        state.players.length >= MIN_PLAYERS_WITH_OPTIONAL_ROLE) &&
-      (state.settings?.bufon !== true ||
-        state.players.length >= MIN_PLAYERS_WITH_OPTIONAL_ROLE),
+      state.players.length >= minPlayersForMode(mode) &&
+      (!optionalRolesApply ||
+        ((state.settings?.mrWhite !== true ||
+          state.players.length >= MIN_PLAYERS_WITH_OPTIONAL_ROLE) &&
+          (state.settings?.bufon !== true ||
+            state.players.length >= MIN_PLAYERS_WITH_OPTIONAL_ROLE))),
     isFull: state.players.length >= MAX_PLAYERS,
     started: state.started,
   };
@@ -692,15 +783,23 @@ export function selectRoomView(state: RoomState): RoomView {
             ? { secondWord: state.card.secondWord }
             : {}),
           ...(state.card.grid !== undefined ? { grid: [...state.card.grid] } : {}),
+          ...(state.card.question !== undefined
+            ? { question: state.card.question }
+            : {}),
         };
 
+  const speakingPhase =
+    state.phase === 'clue' || state.phase === 'answer' || state.phase === 'draw';
   const phase: PhaseView = {
     phase: state.phase,
     round: state.round,
     totalRounds: state.totalRounds,
     speakerId: state.speakerId,
     speakerName: playerName(state, state.speakerId),
-    isMyTurn: state.phase === 'clue' && state.speakerId !== null && state.speakerId === state.playerId,
+    isMyTurn:
+      speakingPhase &&
+      state.speakerId !== null &&
+      state.speakerId === state.playerId,
     order: state.order,
     readyIds: state.readyIds,
     readyCount: state.readyIds.length,
@@ -711,6 +810,13 @@ export function selectRoomView(state: RoomState): RoomView {
     voteDeadline: state.voteDeadline,
     grid: state.publicGrid,
     category: state.publicCategory,
+    citizenQuestion: state.citizenQuestion,
+    maestroId: state.maestroId,
+    maestroName: playerName(state, state.maestroId),
+    questionDeadline: state.questionDeadline,
+    lap: state.lap,
+    lapTotal: state.lapTotal,
+    strokes: state.strokes,
     targetId: state.targetId,
     targetName: playerName(state, state.targetId),
     canCloseVote: isHost && state.phase === 'vote' && state.votedIds.length > 0,
@@ -791,9 +897,14 @@ export function selectRoomView(state: RoomState): RoomView {
       secondWord: raw.secondWord ?? null,
       grid: raw.grid ?? null,
       category: raw.category,
+      citizenQuestion: raw.citizenQuestion ?? null,
+      strokes: copyStrokes(raw.strokes ?? state.strokes),
       accusedId: raw.accusedId,
       accusedName: playerName(state, raw.accusedId) ?? raw.accusedId,
       accusedRole: raw.accusedRole,
+      outcome: raw.outcome ?? null,
+      maestroId: raw.maestroId ?? null,
+      infiltradoId: raw.infiltradoId ?? null,
       eliminated: raw.eliminated,
       impostorIds: raw.impostorIds,
       citizensWin: raw.citizensWin,

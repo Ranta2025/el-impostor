@@ -17,9 +17,12 @@ import {
   KeyIcon,
   MaskIcon,
   MrWhiteIcon,
+  PencilIcon,
+  QuestionIcon,
   ShareIcon,
   SlidersIcon,
   SparkleIcon,
+  SpyIcon,
   TwoWordsIcon,
   UsersIcon,
 } from '../components/icons';
@@ -36,7 +39,12 @@ import {
   MIN_ROUNDS,
   MODE_LABELS,
   maxImpostorsFor,
+  minPlayersForMode,
+  modeAppliesContrarreloj,
   modeAppliesHint,
+  modeAppliesImpostors,
+  modeAppliesOptionalRoles,
+  modeNeedsCategories,
 } from '../rules';
 import type { RoomView } from '../state/roomState';
 
@@ -62,6 +70,9 @@ function ModeIcon({ mode }: { mode: GameMode }) {
   if (mode === 'incognito') return <EyeOffIcon />;
   if (mode === 'chaos') return <SparkleIcon />;
   if (mode === 'dosPalabras') return <TwoWordsIcon />;
+  if (mode === 'preguntas') return <QuestionIcon />;
+  if (mode === 'infiltrado') return <SpyIcon />;
+  if (mode === 'dibujo') return <PencilIcon />;
   return <ChameleonIcon />;
 }
 
@@ -79,9 +90,18 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
   const [loadNonce, setLoadNonce] = useState(0);
   const [shareStatus, setShareStatus] = useState<string | null>(null);
   const lastClampRef = useRef('');
+  const rememberedCategoriesRef = useRef<string[]>([]);
 
   useEffect(() => {
-    setDraft(settingsProp === null ? null : normalizeSettings(settingsProp));
+    const normalized = settingsProp === null ? null : normalizeSettings(settingsProp);
+    setDraft(normalized);
+    if (
+      normalized !== null &&
+      normalized.mode !== 'preguntas' &&
+      normalized.categories.length > 0
+    ) {
+      rememberedCategoriesRef.current = [...normalized.categories];
+    }
   }, [settingsProp]);
 
   useEffect(() => {
@@ -149,13 +169,33 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
       maxImpostorsFor(playerCount, nextMrWhite),
     );
     let nextCategories = [...(patch.categories ?? base.categories)];
-    if (nextMode === 'camaleon' && categories !== null) {
-      const eligible = categories
-        .filter((category) => category.wordCount >= CAMALEON_GRID_SIZE)
-        .map((category) => category.id);
-      if (eligible.length > 0) {
-        const kept = nextCategories.filter((id) => eligible.includes(id));
-        nextCategories = kept.length > 0 ? kept : [eligible[0]!];
+    if (nextMode === 'preguntas') {
+      if (base.mode !== 'preguntas' && base.categories.length > 0) {
+        rememberedCategoriesRef.current = [...base.categories];
+      }
+      nextCategories = [];
+    } else {
+      if (base.mode !== 'preguntas' && base.categories.length > 0) {
+        rememberedCategoriesRef.current = [...base.categories];
+      }
+      if (nextCategories.length === 0) {
+        const loaded = (categories ?? []).map((category) => category.id);
+        const pool =
+          rememberedCategoriesRef.current.length > 0
+            ? rememberedCategoriesRef.current
+            : loaded.length > 0
+              ? loaded
+              : ['comida'];
+        nextCategories = [...pool];
+      }
+      if (nextMode === 'camaleon' && categories !== null) {
+        const eligible = categories
+          .filter((category) => category.wordCount >= CAMALEON_GRID_SIZE)
+          .map((category) => category.id);
+        if (eligible.length > 0) {
+          const kept = nextCategories.filter((id) => eligible.includes(id));
+          nextCategories = kept.length > 0 ? kept : [eligible[0]!];
+        }
       }
     }
     const next: RoomSettings = {
@@ -166,10 +206,13 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
       mrWhite: nextMrWhite,
       bufon: nextBufon,
       contrarreloj: nextContrarreloj,
-      impostors: Math.min(
-        nextMax,
-        Math.max(MIN_IMPOSTORS, patch.impostors ?? base.impostors),
-      ),
+      impostors:
+        nextMode === 'infiltrado'
+          ? base.impostors
+          : Math.min(
+              nextMax,
+              Math.max(MIN_IMPOSTORS, patch.impostors ?? base.impostors),
+            ),
       rounds: Math.min(MAX_ROUNDS, Math.max(MIN_ROUNDS, patch.rounds ?? base.rounds)),
     };
     setDraft(next);
@@ -246,12 +289,26 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
         category.wordCount >= CAMALEON_GRID_SIZE &&
         settings.categories.includes(category.id),
     );
+  const mode: GameMode = settings?.mode ?? 'classic';
+  const categoriesApply = modeNeedsCategories(mode);
+  const impostorsApply = modeAppliesImpostors(mode);
+  const optionalRolesApply = modeAppliesOptionalRoles(mode);
+  const contrarrelojApplies = modeAppliesContrarreloj(mode);
+  const minPlayers = minPlayersForMode(mode);
   const startHint =
-    playerCount < MIN_PLAYERS
-      ? 'Se necesitan al menos 3 jugadores para empezar'
-      : mrWhiteOn && playerCount < MIN_PLAYERS_WITH_OPTIONAL_ROLE
+    playerCount < minPlayers
+      ? mode === 'dibujo'
+        ? `Dibujo necesita al menos ${minPlayers} jugadores`
+        : mode === 'infiltrado'
+          ? `Infiltrado necesita al menos ${minPlayers} jugadores`
+          : 'Se necesitan al menos 3 jugadores para empezar'
+      : optionalRolesApply &&
+          mrWhiteOn &&
+          playerCount < MIN_PLAYERS_WITH_OPTIONAL_ROLE
         ? 'Mr. White necesita al menos 5 jugadores'
-        : bufonOn && playerCount < MIN_PLAYERS_WITH_OPTIONAL_ROLE
+        : optionalRolesApply &&
+            bufonOn &&
+            playerCount < MIN_PLAYERS_WITH_OPTIONAL_ROLE
           ? 'Bufón necesita al menos 5 jugadores'
           : camaleonBlocked
             ? 'Camaleón necesita una categoría con al menos 16 palabras'
@@ -260,9 +317,13 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
 
   const hintApplies = settings === null ? true : modeAppliesHint(settings.mode);
   const hintBlockedCopy =
-    settings?.mode === 'dosPalabras'
-      ? 'No aplica en Dos palabras'
-      : 'No aplica en Camaleón';
+    mode === 'infiltrado'
+      ? 'No aplica en Infiltrado'
+      : mode === 'preguntas'
+        ? 'No aplica en Preguntas'
+        : mode === 'dosPalabras'
+          ? 'No aplica en Dos palabras'
+          : 'No aplica en Camaleón';
   const mrWhiteNeedsPlayers = playerCount < MIN_PLAYERS_WITH_OPTIONAL_ROLE;
   const bufonNeedsPlayers = playerCount < MIN_PLAYERS_WITH_OPTIONAL_ROLE;
 
@@ -370,6 +431,7 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
                   </div>
                 </fieldset>
 
+                {categoriesApply ? (
                 <fieldset className="field">
                   <legend>Categorías</legend>
                   {loadingCategories ? (
@@ -426,8 +488,9 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
                     </ul>
                   )}
                 </fieldset>
+                ) : null}
 
-                <div className="field">
+                <div className={`field${impostorsApply ? '' : ' disabled'}`}>
                   <span className="field-label" id="impostores-label">
                     Impostores
                   </span>
@@ -436,7 +499,7 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
                       type="button"
                       className="icon-btn"
                       aria-label="Menos impostores"
-                      disabled={currentImpostors <= MIN_IMPOSTORS}
+                      disabled={!impostorsApply || currentImpostors <= MIN_IMPOSTORS}
                       onClick={() => update({ impostors: currentImpostors - 1 })}
                     >
                       −
@@ -446,15 +509,19 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
                       type="button"
                       className="icon-btn"
                       aria-label="Más impostores"
-                      disabled={currentImpostors >= maxImpostors}
+                      disabled={!impostorsApply || currentImpostors >= maxImpostors}
                       onClick={() => update({ impostors: currentImpostors + 1 })}
                     >
                       +
                     </button>
                   </div>
-                  <p className="hint">
-                    1 a {maxImpostors} con {playerCount} {playerCount === 1 ? 'jugador' : 'jugadores'}
-                  </p>
+                  {impostorsApply ? (
+                    <p className="hint">
+                      1 a {maxImpostors} con {playerCount} {playerCount === 1 ? 'jugador' : 'jugadores'}
+                    </p>
+                  ) : (
+                    <p className="hint">No aplica en Infiltrado</p>
+                  )}
                 </div>
 
                 <div className="field">
@@ -478,7 +545,10 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
                 <div className="field">
                   <label
                     className={`switch-row${
-                      mrWhiteNeedsPlayers && !mrWhiteOn ? ' disabled' : ''
+                      !optionalRolesApply ||
+                      (mrWhiteNeedsPlayers && !mrWhiteOn)
+                        ? ' disabled'
+                        : ''
                     }`}
                   >
                     <span className="switch-label">
@@ -490,7 +560,9 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
                       role="switch"
                       aria-label="Mr. White"
                       checked={mrWhiteOn}
-                      disabled={mrWhiteNeedsPlayers && !mrWhiteOn}
+                      disabled={
+                        !optionalRolesApply || (mrWhiteNeedsPlayers && !mrWhiteOn)
+                      }
                       onChange={(event) => update({ mrWhite: event.target.checked })}
                     />
                     <span className="switch-track" aria-hidden="true">
@@ -498,16 +570,20 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
                     </span>
                   </label>
                   <p className="hint">
-                    {mrWhiteNeedsPlayers
-                      ? 'Mr. White necesita al menos 5 jugadores'
-                      : 'Sin palabra: gana solo si adivina'}
+                    {!optionalRolesApply
+                      ? 'No aplica en Infiltrado'
+                      : mrWhiteNeedsPlayers
+                        ? 'Mr. White necesita al menos 5 jugadores'
+                        : 'Sin palabra: gana solo si adivina'}
                   </p>
                 </div>
 
                 <div className="field">
                   <label
                     className={`switch-row${
-                      bufonNeedsPlayers && !bufonOn ? ' disabled' : ''
+                      !optionalRolesApply || (bufonNeedsPlayers && !bufonOn)
+                        ? ' disabled'
+                        : ''
                     }`}
                   >
                     <span className="switch-label">
@@ -519,7 +595,9 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
                       role="switch"
                       aria-label="Bufón"
                       checked={bufonOn}
-                      disabled={bufonNeedsPlayers && !bufonOn}
+                      disabled={
+                        !optionalRolesApply || (bufonNeedsPlayers && !bufonOn)
+                      }
                       onChange={(event) => update({ bufon: event.target.checked })}
                     />
                     <span className="switch-track" aria-hidden="true">
@@ -527,14 +605,18 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
                     </span>
                   </label>
                   <p className="hint">
-                    {bufonNeedsPlayers
-                      ? 'Bufón necesita al menos 5 jugadores'
-                      : 'Gana si lo votan'}
+                    {!optionalRolesApply
+                      ? 'No aplica en Infiltrado'
+                      : bufonNeedsPlayers
+                        ? 'Bufón necesita al menos 5 jugadores'
+                        : 'Gana si lo votan'}
                   </p>
                 </div>
 
                 <div className="field">
-                  <label className="switch-row">
+                  <label
+                    className={`switch-row${contrarrelojApplies ? '' : ' disabled'}`}
+                  >
                     <span className="switch-label">
                       <SparkleIcon className="switch-icon" />
                       Contrarreloj
@@ -544,6 +626,7 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
                       role="switch"
                       aria-label="Contrarreloj"
                       checked={settings.contrarreloj === true}
+                      disabled={!contrarrelojApplies}
                       onChange={(event) =>
                         update({ contrarreloj: event.target.checked })
                       }
@@ -552,7 +635,11 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
                       <span className="switch-knob" />
                     </span>
                   </label>
-                  <p className="hint">90 s para debatir y votar</p>
+                  <p className="hint">
+                    {contrarrelojApplies
+                      ? '90 s para debatir y votar'
+                      : 'No aplica en Infiltrado'}
+                  </p>
                 </div>
 
                 <div className="field">
@@ -591,41 +678,62 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
                 <p className="readonly-cats">
                   <ChevronRightIcon className="readonly-icon" />
                   <span className="readonly-label">Categorías:</span>
-                  <span className="readonly-cat-list">
-                    {selectedCategories.map((category, index) => (
-                      <span key={category.id} className="readonly-cat">
-                        <span className={`cat-tile ${toneClass(index)}`} aria-hidden="true">
-                          <CategoryIcon id={category.id} />
+                  {!categoriesApply ? (
+                    <span> No aplica en Preguntas</span>
+                  ) : (
+                    <span className="readonly-cat-list">
+                      {selectedCategories.map((category, index) => (
+                        <span key={category.id} className="readonly-cat">
+                          <span className={`cat-tile ${toneClass(index)}`} aria-hidden="true">
+                            <CategoryIcon id={category.id} />
+                          </span>
+                          <span>{category.name}</span>
+                          {category.wordCount !== null ? (
+                            <span className="count">({category.wordCount})</span>
+                          ) : null}
                         </span>
-                        <span>{category.name}</span>
-                        {category.wordCount !== null ? (
-                          <span className="count">({category.wordCount})</span>
-                        ) : null}
-                      </span>
-                    ))}
-                  </span>
+                      ))}
+                    </span>
+                  )}
                 </p>
                 <p>
-                  <ChevronRightIcon className="readonly-icon" />Impostores: {settings.impostors}
+                  <ChevronRightIcon className="readonly-icon" />Impostores:{' '}
+                  {impostorsApply ? settings.impostors : 'No aplica en Infiltrado'}
                 </p>
                 <p>
                   <ChevronRightIcon className="readonly-icon" />Rondas: {settings.rounds}
                 </p>
                 <p>
                   <ChevronRightIcon className="readonly-icon" />Pista al impostor:{' '}
-                  {settings.hint ? 'Sí' : 'No'}
+                  {!hintApplies
+                    ? hintBlockedCopy
+                    : settings.hint
+                      ? 'Sí'
+                      : 'No'}
                 </p>
                 <p>
                   <ChevronRightIcon className="readonly-icon" />Mr. White:{' '}
-                  {settings.mrWhite ? 'Sí' : 'No'}
+                  {!optionalRolesApply
+                    ? 'No aplica en Infiltrado'
+                    : settings.mrWhite
+                      ? 'Sí'
+                      : 'No'}
                 </p>
                 <p>
                   <ChevronRightIcon className="readonly-icon" />Bufón:{' '}
-                  {settings.bufon ? 'Sí' : 'No'}
+                  {!optionalRolesApply
+                    ? 'No aplica en Infiltrado'
+                    : settings.bufon
+                      ? 'Sí'
+                      : 'No'}
                 </p>
                 <p>
                   <ChevronRightIcon className="readonly-icon" />Contrarreloj:{' '}
-                  {settings.contrarreloj ? 'Sí' : 'No'}
+                  {!contrarrelojApplies
+                    ? 'No aplica en Infiltrado'
+                    : settings.contrarreloj
+                      ? 'Sí'
+                      : 'No'}
                 </p>
               </div>
             )}

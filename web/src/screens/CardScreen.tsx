@@ -4,6 +4,7 @@ import {
   CheckIcon,
   ClockIcon,
   EyeIcon,
+  EyeOffIcon,
   HandIcon,
   MaskIcon,
   MrWhiteIcon,
@@ -70,12 +71,18 @@ export function CardScreen({ view, onReady }: CardScreenProps) {
 
   const isCamaleon = card.mode === 'camaleon';
   const isDosPalabras = card.mode === 'dosPalabras';
+  const isPreguntas = card.mode === 'preguntas';
+  const isInfiltrado = card.mode === 'infiltrado';
   const grid = isCamaleon ? card.grid ?? view.phase.grid ?? [] : [];
   const publicCategory = card.category || view.phase.category || '';
   const word = card.word ?? card.fakeWord ?? '';
   const secretWord = card.word ?? null;
   const showImpostorLabel =
-    card.role === 'impostor' && card.showsImpostorLabel && !isCamaleon;
+    card.role === 'impostor' &&
+    card.showsImpostorLabel &&
+    !isCamaleon &&
+    !isPreguntas &&
+    !isInfiltrado;
 
   const classicNote =
     'Describila con una palabra, sin decirla. ¡Que el impostor no la adivine!';
@@ -102,7 +109,54 @@ export function CardScreen({ view, onReady }: CardScreenProps) {
       );
     }
 
+    if (isInfiltrado && card.role === 'maestro') {
+      return (
+        <div className="holo-card-inner">
+          <span className="card-mark" aria-hidden="true">
+            <EyeIcon />
+          </span>
+          <p className="card-role card-role-long">Sos el MAESTRO</p>
+          <p className="card-word">{word}</p>
+        </div>
+      );
+    }
+
+    if (isInfiltrado && card.role === 'infiltrado') {
+      return (
+        <div className="holo-card-inner">
+          <span className="card-mark" aria-hidden="true">
+            <MaskIcon />
+          </span>
+          <p className="card-role card-role-long">Sos el INFILTRADO</p>
+          <p className="card-word">{word}</p>
+          <p className="card-note">Ayudá a adivinarla sin que se note.</p>
+        </div>
+      );
+    }
+
+    if (isInfiltrado && card.role === 'bystander') {
+      return (
+        <div className="holo-card-inner">
+          <span className="card-mark" aria-hidden="true">
+            <EyeOffIcon />
+          </span>
+          <p className="card-role card-role-long">No sabés la palabra</p>
+          <p className="card-note">Preguntale al Maestro cosas de sí o no.</p>
+        </div>
+      );
+    }
+
     if (card.role === 'bufon') {
+      if (isPreguntas) {
+        return (
+          <div className="holo-card-inner">
+            <p className="card-question-kicker">TU PREGUNTA</p>
+            <p className="card-question">{card.question ?? ''}</p>
+            <p className="card-role card-role-long">Sos el BUFÓN</p>
+            <p className="card-note">{bufonNote}</p>
+          </div>
+        );
+      }
       return (
         <div className="holo-card-inner">
           <span className="card-mark" aria-hidden="true">
@@ -143,6 +197,14 @@ export function CardScreen({ view, onReady }: CardScreenProps) {
     }
 
     if (card.role === 'impostor') {
+      if (isPreguntas) {
+        return (
+          <div className="holo-card-inner">
+            <p className="card-question-kicker">TU PREGUNTA</p>
+            <p className="card-question">{card.question ?? ''}</p>
+          </div>
+        );
+      }
       if (isCamaleon) {
         return (
           <div className="holo-card-inner">
@@ -207,6 +269,15 @@ export function CardScreen({ view, onReady }: CardScreenProps) {
           <p className="card-category">{card.category.toUpperCase()}</p>
           <p className="card-word">{word}</p>
           <p className="card-note">{classicNote}</p>
+        </div>
+      );
+    }
+
+    if (isPreguntas) {
+      return (
+        <div className="holo-card-inner">
+          <p className="card-question-kicker">TU PREGUNTA</p>
+          <p className="card-question">{card.question ?? ''}</p>
         </div>
       );
     }

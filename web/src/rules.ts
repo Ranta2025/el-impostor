@@ -1,4 +1,10 @@
-import type { GameMode, Role } from '../../shared/protocol';
+import {
+  DIBUJO_MIN_PLAYERS,
+  INFILTRADO_MIN_PLAYERS,
+  MIN_PLAYERS,
+  type GameMode,
+  type Role,
+} from '../../shared/protocol';
 
 export const MODE_LABELS: Record<GameMode, string> = {
   classic: 'Clásico',
@@ -6,6 +12,9 @@ export const MODE_LABELS: Record<GameMode, string> = {
   chaos: 'Caos',
   dosPalabras: 'Dos palabras',
   camaleon: 'Camaleón',
+  preguntas: 'Preguntas',
+  infiltrado: 'Infiltrado',
+  dibujo: 'Dibujo',
 };
 
 export const MODE_DESCRIPTIONS: Record<GameMode, string> = {
@@ -14,6 +23,9 @@ export const MODE_DESCRIPTIONS: Record<GameMode, string> = {
   chaos: 'Los impostores se sortean cada ronda.',
   dosPalabras: 'Dos palabras por ronda; el impostor ve solo una.',
   camaleon: '16 palabras en la grilla; hay que descubrir la secreta.',
+  preguntas: 'Todos responden una pregunta; el impostor recibe otra parecida.',
+  infiltrado: 'Un Maestro y un infiltrado secreto; adivinen la palabra.',
+  dibujo: 'Un trazo por turno en dos vueltas; el impostor solo ve la categoría.',
 };
 
 export const GAME_MODES: readonly GameMode[] = [
@@ -22,6 +34,9 @@ export const GAME_MODES: readonly GameMode[] = [
   'chaos',
   'dosPalabras',
   'camaleon',
+  'preguntas',
+  'infiltrado',
+  'dibujo',
 ];
 
 export const MIN_ROUNDS = 1;
@@ -34,21 +49,62 @@ export function maxImpostorsFor(players: number, mrWhite = false): number {
   return Math.max(1, Math.min(3, Math.floor((players - 1) / 2)));
 }
 
-export function roleLabel(role: Role): string {
+/** Same minimums as the offline app (S24, S34). */
+export function minPlayersForMode(mode: GameMode): number {
+  switch (mode) {
+    case 'dibujo':
+      return DIBUJO_MIN_PLAYERS;
+    case 'infiltrado':
+      return INFILTRADO_MIN_PLAYERS;
+    default:
+      return MIN_PLAYERS;
+  }
+}
+
+export function modeNeedsCategories(mode: GameMode): boolean {
+  return mode !== 'preguntas';
+}
+
+export function modeAppliesImpostors(mode: GameMode): boolean {
+  return mode !== 'infiltrado';
+}
+
+export function modeAppliesOptionalRoles(mode: GameMode): boolean {
+  return mode !== 'infiltrado';
+}
+
+export function modeAppliesContrarreloj(mode: GameMode): boolean {
+  return mode !== 'infiltrado';
+}
+
+export function roleLabel(role: Role | 'none'): string {
   switch (role) {
     case 'impostor':
       return 'IMPOSTOR';
+    case 'citizen':
+      return 'INOCENTE';
     case 'mrWhite':
       return 'MR. WHITE';
     case 'bufon':
       return 'BUFÓN';
-    case 'citizen':
+    case 'maestro':
+      return 'MAESTRO';
+    case 'infiltrado':
+      return 'INFILTRADO';
+    case 'bystander':
       return 'INOCENTE';
+    case 'none':
+      return 'NADIE';
   }
 }
 
 export function modeAppliesHint(mode: GameMode): boolean {
-  return mode !== 'dosPalabras' && mode !== 'camaleon';
+  return (
+    mode !== 'dosPalabras' &&
+    mode !== 'camaleon' &&
+    mode !== 'preguntas' &&
+    mode !== 'infiltrado'
+  );
 }
 
 export function joinNames(names: readonly string[]): string {
