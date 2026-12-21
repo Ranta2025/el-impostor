@@ -6,6 +6,7 @@ import '../ui/scope.dart';
 import '../ui/widgets.dart';
 import '../ui/word_grid.dart';
 import 'online_common.dart';
+import 'online_draw_screen.dart';
 
 class OnlineResultScreen extends StatelessWidget {
   const OnlineResultScreen({super.key, required this.controller});
@@ -13,6 +14,11 @@ class OnlineResultScreen extends StatelessWidget {
   final OnlineController controller;
 
   String _headline(ResultMessage result) {
+    if (result.mode == OnlineGameMode.infiltrado) {
+      if (result.outcome == 'caught') return '¡ATRAPARON AL INFILTRADO!';
+      if (result.outcome == 'escaped') return '¡GANÓ EL INFILTRADO!';
+      if (result.outcome == 'timeout') return '¡NADIE LA ADIVINÓ!';
+    }
     if (result.timedOut) return '¡SE ACABÓ EL TIEMPO!';
     if (result.mrWhiteWon) return '¡MR. WHITE LA ADIVINÓ!';
     if (result.bufonWon) return '¡ERA EL BUFÓN!';
@@ -28,7 +34,9 @@ class OnlineResultScreen extends StatelessWidget {
     for (final entry in result.eliminated) {
       if (entry.id == id) return entry.role;
     }
-    if (id == result.accusedId) return result.accusedRole;
+    if (id == result.accusedId && result.accusedRole != null) {
+      return result.accusedRole!;
+    }
     if (result.impostorIds.contains(id)) return OnlineRole.impostor;
     return OnlineRole.citizen;
   }
@@ -104,6 +112,21 @@ class OnlineResultScreen extends StatelessWidget {
     }
     final mrWhiteId = _playerWithRole(result, OnlineRole.mrWhite);
     final bufonId = _playerWithRole(result, OnlineRole.bufon);
+    final isInfiltrado = result.mode == OnlineGameMode.infiltrado;
+    final isPreguntas = result.mode == OnlineGameMode.preguntas;
+    var infiltradoId = result.infiltradoId;
+    if (infiltradoId == null || infiltradoId.isEmpty) {
+      for (final entry in result.roles.entries) {
+        if (entry.value == OnlineRole.infiltrado) {
+          infiltradoId = entry.key;
+          break;
+        }
+      }
+    }
+    final infiltradoSentence =
+        isInfiltrado && infiltradoId != null && infiltradoId.isNotEmpty
+        ? 'El infiltrado era ${controller.playerName(infiltradoId)}'
+        : '';
     final soloWinnerId = result.mrWhiteWon
         ? mrWhiteId
         : result.bufonWon
@@ -117,11 +140,18 @@ class OnlineResultScreen extends StatelessWidget {
           ? '$soloName adivinó la palabra y ganó solo con $soloGain puntos.'
           : '$soloName era el Bufón y ganó solo con $soloGain puntos.';
     }
-    final primarySentence =
-        soloSentence ??
-        (result.mrWhiteWon || result.bufonWon ? '' : impostorSentence);
+    final primarySentence = isInfiltrado
+        ? infiltradoSentence
+        : (soloSentence ??
+              (result.mrWhiteWon || result.bufonWon
+                  ? ''
+                  : impostorSentence));
     final isDosPalabras = result.mode == OnlineGameMode.dosPalabras;
-    final showAccused = !result.timedOut && result.accusedId.isNotEmpty;
+    final isDibujo = result.mode == OnlineGameMode.dibujo;
+    final showAccused =
+        !result.timedOut &&
+        result.accusedId.isNotEmpty &&
+        result.accusedRole != null;
     final scoreboard = [...rows]
       ..sort((a, b) {
         final byScore = b.score.compareTo(a.score);
@@ -157,7 +187,7 @@ class OnlineResultScreen extends StatelessWidget {
           if (showAccused) ...[
             const SizedBox(height: 4),
             Text(
-              'Acusaron a $accusedName (${onlineRoleLabel(result.accusedRole)})',
+              'Acusaron a $accusedName (${onlineRoleLabel(result.accusedRole!)})',
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
@@ -172,7 +202,11 @@ class OnlineResultScreen extends StatelessWidget {
             child: Column(
               children: [
                 Text(
-                  isDosPalabras ? 'LAS PALABRAS ERAN' : 'LA PALABRA ERA',
+                  isPreguntas
+                      ? 'LA PREGUNTA ERA'
+                      : isDosPalabras
+                      ? 'LAS PALABRAS ERAN'
+                      : 'LA PALABRA ERA',
                   style: kickerStyle(p, color: p.accent),
                 ),
                 const SizedBox(height: 4),
@@ -197,9 +231,11 @@ class OnlineResultScreen extends StatelessWidget {
                   )
                 else
                   Text(
-                    result.word,
+                    isPreguntas
+                        ? (result.citizenQuestion ?? result.word)
+                        : result.word,
                     textAlign: TextAlign.center,
-                    style: titleStyle(p, size: 30),
+                    style: titleStyle(p, size: isPreguntas ? 24 : 30),
                   ),
                 if (result.mode == OnlineGameMode.camaleon &&
                     result.grid != null &&
@@ -212,15 +248,26 @@ class OnlineResultScreen extends StatelessWidget {
                     cellHeight: 34,
                   ),
                 ],
-                const SizedBox(height: 2),
-                Text(
-                  result.category,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: p.soft,
+                if (isDibujo) ...[
+                  const SizedBox(height: 10),
+                  OnlineDrawingPreview(
+                    controller: controller,
+                    strokes: result.strokes ?? controller.strokes,
+                    height: 200,
+                    canvasKey: const ValueKey('online-result-drawing'),
                   ),
-                ),
+                ],
+                if (result.category.trim().isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    result.category,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: p.soft,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

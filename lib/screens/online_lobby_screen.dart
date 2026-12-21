@@ -16,7 +16,27 @@ const List<OnlineGameMode> _onlineModes = [
   OnlineGameMode.chaos,
   OnlineGameMode.dosPalabras,
   OnlineGameMode.camaleon,
+  OnlineGameMode.preguntas,
+  OnlineGameMode.infiltrado,
+  OnlineGameMode.dibujo,
 ];
+
+IconData _modeIcon(OnlineGameMode mode) => switch (mode) {
+  OnlineGameMode.classic => Icons.theater_comedy,
+  OnlineGameMode.incognito => Icons.visibility_off,
+  OnlineGameMode.chaos => Icons.casino,
+  OnlineGameMode.dosPalabras => Icons.text_fields,
+  OnlineGameMode.camaleon => Icons.grid_view,
+  OnlineGameMode.preguntas => Icons.question_answer,
+  OnlineGameMode.infiltrado => Icons.psychology,
+  OnlineGameMode.dibujo => Icons.brush,
+};
+
+String _minPlayersNotice(OnlineGameMode mode) => switch (mode) {
+  OnlineGameMode.infiltrado => 'Infiltrado necesita al menos 4 jugadores',
+  OnlineGameMode.dibujo => 'Dibujo necesita al menos 4 jugadores',
+  _ => 'Se necesitan al menos 3 jugadores para empezar',
+};
 
 class OnlineLobbyScreen extends StatefulWidget {
   const OnlineLobbyScreen({super.key, required this.controller});
@@ -76,7 +96,9 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
       _serverSettings = server;
       _draft = server;
     }
-    if (server != null && _controller.isHost) {
+    if (server != null &&
+        _controller.isHost &&
+        server.mode != OnlineGameMode.infiltrado) {
       final maxImpostors = _effectiveMaxImpostors(server);
       if (server.impostors > maxImpostors) {
         final clamped = server.copyWith(impostors: maxImpostors);
@@ -91,31 +113,60 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
 
   void _update(RoomSettings next) {
     var categories = next.categories;
-    if (next.mode == OnlineGameMode.camaleon) {
-      final known = _controller.categories;
-      if (known != null && known.isNotEmpty) {
-        final validIds = {
-          for (final category in known)
-            if (category.wordCount >= onlineCamaleonGridSize) category.id,
-        };
-        final filtered = categories
-            .where(validIds.contains)
-            .toList(growable: false);
-        if (filtered.isNotEmpty) {
-          categories = filtered;
-        } else if (validIds.isNotEmpty) {
-          categories = [
-            known.firstWhere((category) => validIds.contains(category.id)).id,
-          ];
+    if (next.mode == OnlineGameMode.preguntas) {
+      categories = const [];
+    } else {
+      if (categories.isEmpty) {
+        final known = _controller.categories;
+        if (known != null && known.isNotEmpty) {
+          final valid = next.mode == OnlineGameMode.camaleon
+              ? known
+                    .where(
+                      (category) =>
+                          category.wordCount >= onlineCamaleonGridSize,
+                    )
+                    .toList()
+              : known;
+          if (valid.isNotEmpty) {
+            categories = [valid.first.id];
+          }
+        }
+      }
+      if (next.mode == OnlineGameMode.camaleon) {
+        final known = _controller.categories;
+        if (known != null && known.isNotEmpty) {
+          final validIds = {
+            for (final category in known)
+              if (category.wordCount >= onlineCamaleonGridSize) category.id,
+          };
+          final filtered = categories
+              .where(validIds.contains)
+              .toList(growable: false);
+          if (filtered.isNotEmpty) {
+            categories = filtered;
+          } else if (validIds.isNotEmpty) {
+            categories = [
+              known
+                  .firstWhere((category) => validIds.contains(category.id))
+                  .id,
+            ];
+          }
         }
       }
     }
     final normalized = next.copyWith(categories: categories);
     final maxImpostors = _effectiveMaxImpostors(normalized);
-    final settings = normalized.copyWith(
-      impostors: normalized.impostors.clamp(1, maxImpostors),
-      rounds: normalized.rounds.clamp(minOnlineRounds, maxOnlineRounds),
-    );
+    final settings = normalized.mode == OnlineGameMode.infiltrado
+        ? normalized.copyWith(
+            rounds: normalized.rounds.clamp(
+              minOnlineRounds,
+              maxOnlineRounds,
+            ),
+          )
+        : normalized.copyWith(
+            impostors: normalized.impostors.clamp(1, maxImpostors),
+            rounds: normalized.rounds.clamp(minOnlineRounds, maxOnlineRounds),
+          );
     setState(() => _draft = settings);
     _controller.sendSettings(settings);
   }
@@ -292,11 +343,11 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
           ),
           if (isHost && settings != null) ...[
             const SizedBox(height: 12),
-            if (players.length < minOnlinePlayers)
+            if (players.length < minOnlinePlayersForMode(settings.mode))
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  'Se necesitan al menos 3 jugadores para empezar',
+                  _minPlayersNotice(settings.mode),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12,
@@ -308,7 +359,12 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
             PillButton(
               label: 'Empezar',
               expand: true,
-              onPressed: controller.canStart ? controller.startGame : null,
+              onPressed:
+                  controller.canStart &&
+                      players.length >=
+                          minOnlinePlayersForMode(settings.mode)
+                  ? controller.startGame
+                  : null,
             ),
           ],
         ],
@@ -337,6 +393,8 @@ class _HostSettings extends StatelessWidget {
     final p = ImpostorScope.of(context).palette;
     final categoryInfo = controller.categories;
     final impostors = settings.impostors.clamp(1, maxImpostors);
+    final preguntas = settings.mode == OnlineGameMode.preguntas;
+    final infiltrado = settings.mode == OnlineGameMode.infiltrado;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -373,116 +431,129 @@ class _HostSettings extends StatelessWidget {
             color: p.soft,
           ),
         ),
-        const SizedBox(height: 14),
-        Text('Categorías', style: _labelStyle(p)),
-        const SizedBox(height: 6),
-        if (controller.loadingCategories)
-          Text(
-            'Cargando categorías…',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: p.soft,
+        if (!preguntas) ...[
+          const SizedBox(height: 14),
+          Text('Categorías', style: _labelStyle(p)),
+          const SizedBox(height: 6),
+          if (controller.loadingCategories)
+            Text(
+              'Cargando categorías…',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: p.soft,
+              ),
+            )
+          else if (controller.categoriesError != null)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  controller.categoriesError!,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: p.danger,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                PillButton(
+                  label: 'Reintentar',
+                  ghost: true,
+                  height: 42,
+                  onPressed: () =>
+                      unawaited(controller.loadCategories(force: true)),
+                ),
+              ],
+            )
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final category in categoryInfo ?? const <CategoryInfo>[])
+                  _CategoryChip(
+                    category: category,
+                    selected: settings.categories.contains(category.id),
+                    onlyOne:
+                        settings.categories.contains(category.id) &&
+                        settings.categories.length <= 1,
+                    disabled:
+                        settings.mode == OnlineGameMode.camaleon &&
+                        category.wordCount < onlineCamaleonGridSize,
+                    onTap: () {
+                      final selected = settings.categories.contains(
+                        category.id,
+                      );
+                      if (selected && settings.categories.length <= 1) return;
+                      final next = selected
+                          ? settings.categories
+                                .where((id) => id != category.id)
+                                .toList()
+                          : [...settings.categories, category.id];
+                      onUpdate(settings.copyWith(categories: next));
+                    },
+                  ),
+              ],
             ),
-          )
-        else if (controller.categoriesError != null)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        ],
+        const SizedBox(height: 16),
+        Opacity(
+          opacity: infiltrado ? 0.5 : 1,
+          child: Row(
             children: [
-              Text(
-                controller.categoriesError!,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: p.danger,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('IMPOSTORES', style: kickerStyle(p)),
+                    const SizedBox(height: 2),
+                    Text(
+                      infiltrado
+                          ? 'No aplica en Infiltrado'
+                          : '1 a $maxImpostors con $playersCount '
+                                '${playersCount == 1 ? 'jugador' : 'jugadores'}',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: infiltrado ? p.dim : p.soft,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 6),
-              PillButton(
-                label: 'Reintentar',
-                ghost: true,
-                height: 42,
-                onPressed: () =>
-                    unawaited(controller.loadCategories(force: true)),
+              GlassIconButton(
+                icon: Icon(Icons.remove, size: 18, color: p.foreground),
+                tooltip: 'Menos impostores',
+                onTap: !infiltrado && impostors > 1
+                    ? () => onUpdate(
+                        settings.copyWith(impostors: impostors - 1),
+                      )
+                    : null,
               ),
-            ],
-          )
-        else
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final category in categoryInfo ?? const <CategoryInfo>[])
-                _CategoryChip(
-                  category: category,
-                  selected: settings.categories.contains(category.id),
-                  onlyOne:
-                      settings.categories.contains(category.id) &&
-                      settings.categories.length <= 1,
-                  disabled:
-                      settings.mode == OnlineGameMode.camaleon &&
-                      category.wordCount < onlineCamaleonGridSize,
-                  onTap: () {
-                    final selected = settings.categories.contains(category.id);
-                    if (selected && settings.categories.length <= 1) return;
-                    final next = selected
-                        ? settings.categories
-                              .where((id) => id != category.id)
-                              .toList()
-                        : [...settings.categories, category.id];
-                    onUpdate(settings.copyWith(categories: next));
-                  },
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Text(
+                  '$impostors',
+                  key: const ValueKey('online-impostors-count'),
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                    color: infiltrado ? p.dim : p.foreground,
+                  ),
                 ),
+              ),
+              GlassIconButton(
+                icon: Icon(Icons.add, size: 18, color: p.foreground),
+                tooltip: 'Más impostores',
+                onTap: !infiltrado && impostors < maxImpostors
+                    ? () => onUpdate(
+                        settings.copyWith(impostors: impostors + 1),
+                      )
+                    : null,
+              ),
             ],
           ),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('IMPOSTORES', style: kickerStyle(p)),
-                  const SizedBox(height: 2),
-                  Text(
-                    '1 a $maxImpostors con $playersCount '
-                    '${playersCount == 1 ? 'jugador' : 'jugadores'}',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: p.soft,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            GlassIconButton(
-              icon: Icon(Icons.remove, size: 18, color: p.foreground),
-              tooltip: 'Menos impostores',
-              onTap: impostors > 1
-                  ? () => onUpdate(settings.copyWith(impostors: impostors - 1))
-                  : null,
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Text(
-                '$impostors',
-                key: const ValueKey('online-impostors-count'),
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w900,
-                  color: p.foreground,
-                ),
-              ),
-            ),
-            GlassIconButton(
-              icon: Icon(Icons.add, size: 18, color: p.foreground),
-              tooltip: 'Más impostores',
-              onTap: impostors < maxImpostors
-                  ? () => onUpdate(settings.copyWith(impostors: impostors + 1))
-                  : null,
-            ),
-          ],
         ),
         const SizedBox(height: 14),
         _HintSettingRow(settings: settings, onUpdate: onUpdate),
@@ -493,6 +564,7 @@ class _HostSettings extends StatelessWidget {
           lockedText: 'Mr. White necesita al menos 5 jugadores',
           value: settings.mrWhite,
           locked: playersCount < onlineMinRolePlayers,
+          modeDisabled: infiltrado,
           onChanged: (value) => onUpdate(settings.copyWith(mrWhite: value)),
         ),
         const SizedBox(height: 6),
@@ -502,6 +574,7 @@ class _HostSettings extends StatelessWidget {
           lockedText: 'Bufón necesita al menos 5 jugadores',
           value: settings.bufon,
           locked: playersCount < onlineMinRolePlayers,
+          modeDisabled: infiltrado,
           onChanged: (value) => onUpdate(settings.copyWith(bufon: value)),
         ),
         const SizedBox(height: 6),
@@ -511,6 +584,7 @@ class _HostSettings extends StatelessWidget {
           lockedText: null,
           value: settings.contrarreloj,
           locked: false,
+          modeDisabled: infiltrado,
           onChanged: (value) =>
               onUpdate(settings.copyWith(contrarreloj: value)),
         ),
@@ -594,7 +668,7 @@ class _ModeOption extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
-          height: 46,
+          height: 56,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: selected ? p.accent : p.glass,
@@ -606,16 +680,27 @@ class _ModeOption extends StatelessWidget {
             boxShadow: selected ? [hardShadow(p, dy: 3)] : null,
           ),
           child: ExcludeSemantics(
-            child: Text(
-              mode.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: 'Archivo',
-                fontSize: 13,
-                fontWeight: FontWeight.w900,
-                color: selected ? p.onAccent : p.foreground,
-              ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  _modeIcon(mode),
+                  size: 16,
+                  color: selected ? p.onAccent : p.soft,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  mode.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'Archivo',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                    color: selected ? p.onAccent : p.foreground,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -712,8 +797,14 @@ class _HintSettingRow extends StatelessWidget {
     final p = ImpostorScope.of(context).palette;
     final camaleon = settings.mode == OnlineGameMode.camaleon;
     final dosPalabras = settings.mode == OnlineGameMode.dosPalabras;
-    final disabled = camaleon || dosPalabras;
-    final status = camaleon
+    final preguntas = settings.mode == OnlineGameMode.preguntas;
+    final infiltrado = settings.mode == OnlineGameMode.infiltrado;
+    final disabled = camaleon || dosPalabras || preguntas || infiltrado;
+    final status = infiltrado
+        ? 'No aplica en Infiltrado'
+        : preguntas
+        ? 'No aplica en Preguntas'
+        : camaleon
         ? 'No aplica en Camaleón'
         : dosPalabras
         ? 'No aplica en Dos palabras'
@@ -761,6 +852,7 @@ class _RoleSettingRow extends StatelessWidget {
     required this.value,
     required this.locked,
     required this.onChanged,
+    this.modeDisabled = false,
   });
 
   final String label;
@@ -769,12 +861,15 @@ class _RoleSettingRow extends StatelessWidget {
   final bool value;
   final bool locked;
   final ValueChanged<bool> onChanged;
+  final bool modeDisabled;
 
   @override
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
-    final enabled = !locked || value;
-    final hint = locked && lockedText != null ? lockedText! : subtitle;
+    final enabled = !modeDisabled && (!locked || value);
+    final hint = modeDisabled
+        ? 'No aplica en Infiltrado'
+        : (locked && lockedText != null ? lockedText! : subtitle);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -797,7 +892,7 @@ class _RoleSettingRow extends StatelessWidget {
                   fontSize: 11.5,
                   height: 1.2,
                   fontWeight: FontWeight.w600,
-                  color: locked ? p.dim : p.soft,
+                  color: (locked || modeDisabled) ? p.dim : p.soft,
                 ),
               ),
             ],
@@ -840,63 +935,98 @@ class _GuestSettings extends StatelessWidget {
       fontWeight: FontWeight.w700,
       color: p.foreground,
     );
+    final preguntas = settings.mode == OnlineGameMode.preguntas;
+    final infiltrado = settings.mode == OnlineGameMode.infiltrado;
+    final minPlayers = minOnlinePlayersForMode(settings.mode);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Modo: ${settings.mode.label}', style: style),
-        const SizedBox(height: 4),
-        Text(
-          'Categorías:',
-          style: TextStyle(
-            fontSize: 13,
-            height: 1.3,
-            fontWeight: FontWeight.w700,
-            color: p.soft,
+        if (preguntas) ...[
+          const SizedBox(height: 4),
+          Text('Categorías: No aplica en Preguntas', style: style),
+        ] else ...[
+          const SizedBox(height: 4),
+          Text(
+            'Categorías:',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.3,
+              fontWeight: FontWeight.w700,
+              color: p.soft,
+            ),
           ),
-        ),
-        const SizedBox(height: 4),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            for (final name in names)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                decoration: BoxDecoration(
-                  color: p.glass,
-                  borderRadius: BorderRadius.circular(11),
-                  border: Border.all(color: p.edge, width: 1.2),
-                ),
-                child: Text(
-                  name,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    color: p.foreground,
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final name in names)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: p.glass,
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(color: p.edge, width: 1.2),
+                  ),
+                  child: Text(
+                    name,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: p.foreground,
+                    ),
                   ),
                 ),
-              ),
-          ],
-        ),
+            ],
+          ),
+        ],
         const SizedBox(height: 8),
-        Text('Impostores: ${settings.impostors}', style: style),
+        Text(
+          infiltrado
+              ? 'Impostores: No aplica en Infiltrado'
+              : 'Impostores: ${settings.impostors}',
+          style: style,
+        ),
         const SizedBox(height: 4),
         Text('Rondas: ${settings.rounds}', style: style),
         const SizedBox(height: 4),
-        Text('Pista al impostor: ${settings.hint ? 'Sí' : 'No'}', style: style),
-        const SizedBox(height: 4),
-        Text('Mr. White: ${settings.mrWhite ? 'Sí' : 'No'}', style: style),
-        const SizedBox(height: 4),
-        Text('Bufón: ${settings.bufon ? 'Sí' : 'No'}', style: style),
+        Text(
+          infiltrado
+              ? 'Pista al impostor: No aplica en Infiltrado'
+              : preguntas
+              ? 'Pista al impostor: No aplica en Preguntas'
+              : 'Pista al impostor: ${settings.hint ? 'Sí' : 'No'}',
+          style: style,
+        ),
         const SizedBox(height: 4),
         Text(
-          'Contrarreloj: ${settings.contrarreloj ? 'Sí' : 'No'}',
+          infiltrado
+              ? 'Mr. White: No aplica en Infiltrado'
+              : 'Mr. White: ${settings.mrWhite ? 'Sí' : 'No'}',
+          style: style,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          infiltrado
+              ? 'Bufón: No aplica en Infiltrado'
+              : 'Bufón: ${settings.bufon ? 'Sí' : 'No'}',
+          style: style,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          infiltrado
+              ? 'Contrarreloj: No aplica en Infiltrado'
+              : 'Contrarreloj: ${settings.contrarreloj ? 'Sí' : 'No'}',
           style: style,
         ),
         const SizedBox(height: 12),
         Text(
           'Esperando que el anfitrión empiece… Hay $playersCount de '
-          '$minOnlinePlayers jugadores.',
+          '$minPlayers jugadores.',
           style: TextStyle(
             fontSize: 12.5,
             height: 1.35,

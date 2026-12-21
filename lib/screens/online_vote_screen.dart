@@ -6,6 +6,7 @@ import '../ui/scope.dart';
 import '../ui/widgets.dart';
 import '../ui/word_grid.dart';
 import 'online_common.dart';
+import 'online_draw_screen.dart';
 
 class OnlineVoteScreen extends StatefulWidget {
   const OnlineVoteScreen({super.key, required this.controller});
@@ -43,9 +44,17 @@ class _OnlineVoteScreenState extends State<OnlineVoteScreen> {
     final activeIds = controller.order.isNotEmpty
         ? controller.order
         : [for (final player in controller.players) player.id];
+    final mode =
+        controller.card?.mode ??
+        controller.settings?.mode ??
+        OnlineGameMode.classic;
+    final isInfiltrado = mode == OnlineGameMode.infiltrado;
+    final isDibujo = mode == OnlineGameMode.dibujo;
+    final maestroId = controller.maestroId;
     final targets = <PublicPlayer>[];
     for (final id in activeIds) {
       if (id == controller.playerId) continue;
+      if (isInfiltrado && id == maestroId) continue;
       for (final player in controller.players) {
         if (player.id == id) {
           targets.add(player);
@@ -107,7 +116,12 @@ class _OnlineVoteScreenState extends State<OnlineVoteScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          Text('¿Quién es el impostor?', style: titleStyle(p, size: 28)),
+          Text(
+            isInfiltrado
+                ? '¿Quién es el infiltrado?'
+                : '¿Quién es el impostor?',
+            style: titleStyle(p, size: 28),
+          ),
           const SizedBox(height: 4),
           Text(
             'Decidan en voz alta y marquen al más votado.',
@@ -160,6 +174,15 @@ class _OnlineVoteScreenState extends State<OnlineVoteScreen> {
               key: const ValueKey('online-vote-grid'),
               words: grid,
               cellHeight: 36,
+            ),
+          ],
+          if (isDibujo) ...[
+            const SizedBox(height: 10),
+            OnlineDrawingPreview(
+              controller: controller,
+              strokes: controller.strokes,
+              height: 190,
+              canvasKey: const ValueKey('online-vote-drawing'),
             ),
           ],
           const SizedBox(height: 12),

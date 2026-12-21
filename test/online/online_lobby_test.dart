@@ -74,8 +74,8 @@ void main() {
       expect(find.text('Mr. White'), findsOneWidget);
       expect(find.text('Bufón'), findsOneWidget);
       expect(find.text('Contrarreloj'), findsOneWidget);
-      for (final offlineMode in ['Dibujo', 'Preguntas', 'Infiltrado']) {
-        expect(find.text(offlineMode), findsNothing, reason: offlineMode);
+      for (final mode in ['Dibujo', 'Preguntas', 'Infiltrado']) {
+        expect(find.text(mode), findsOneWidget, reason: mode);
       }
 
       expect(find.text('Comida'), findsOneWidget);
@@ -485,6 +485,188 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('No se pudieron cargar las categorías'), findsOneWidget);
       expect(find.text('Reintentar'), findsOneWidget);
+    });
+
+    testWidgets(
+      'Preguntas hides categories, sends [], keeps roles/timer and dims hint',
+      (tester) async {
+        final harness = await pumpOnlineApp(tester);
+        joinRoom(
+          harness,
+          players: const [
+            ana,
+            beto,
+            carla,
+            dani,
+            PublicPlayer(id: 'p5', name: 'Eva', connected: true),
+          ],
+          settings: defaultOnlineSettings(
+            categories: const ['comida', 'cine'],
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tapText(tester, 'Preguntas');
+        var last = harness.client.sent.last as SettingsMessage;
+        expect(last.settings.mode, OnlineGameMode.preguntas);
+        expect(last.settings.categories, isEmpty);
+        expect(find.text('No aplica en Preguntas'), findsOneWidget);
+        expect(find.text('Comida'), findsNothing);
+        expect(_toggle(tester, 'Pista al impostor').onChanged, isNull);
+        expect(_toggle(tester, 'Mr. White').onChanged, isNotNull);
+        expect(_toggle(tester, 'Bufón').onChanged, isNotNull);
+        expect(_toggle(tester, 'Contrarreloj').onChanged, isNotNull);
+        expect(find.bySemanticsLabel('Más impostores'), findsOneWidget);
+
+        // Switching back restores a valid category so the server accepts it.
+        await tapText(tester, 'Clásico');
+        last = harness.client.sent.last as SettingsMessage;
+        expect(last.settings.mode, OnlineGameMode.classic);
+        expect(last.settings.categories, isNotEmpty);
+      },
+    );
+
+    testWidgets(
+      'Infiltrado needs 4 players and disables impostors, hint, roles and timer',
+      (tester) async {
+        final harness = await pumpOnlineApp(tester);
+        joinRoom(
+          harness,
+          players: const [ana, beto, carla],
+          settings: defaultOnlineSettings(categories: const ['comida']),
+        );
+        await tester.pumpAndSettle();
+        await tapText(tester, 'Infiltrado');
+        final last = harness.client.sent.last as SettingsMessage;
+        expect(last.settings.mode, OnlineGameMode.infiltrado);
+        expect(last.settings.categories, ['comida']);
+        expect(
+          find.text('Infiltrado necesita al menos 4 jugadores'),
+          findsOneWidget,
+        );
+        expect(_button(tester, 'Empezar').onPressed, isNull);
+        for (final label in ['Pista al impostor', 'Mr. White', 'Bufón', 'Contrarreloj']) {
+          expect(_toggle(tester, label).onChanged, isNull, reason: label);
+        }
+        expect(find.text('No aplica en Infiltrado'), findsWidgets);
+        expect(find.bySemanticsLabel('Más impostores'), findsOneWidget);
+        final plus = tester.widget<GlassIconButton>(
+          find.ancestor(
+            of: find.bySemanticsLabel('Más impostores'),
+            matching: find.byType(GlassIconButton),
+          ),
+        );
+        expect(plus.onTap, isNull);
+
+        harness.client.simulateLobby(
+          hostId: 'p1',
+          players: const [ana, beto, carla, dani],
+          settings: defaultOnlineSettings(
+            mode: OnlineGameMode.infiltrado,
+            categories: const ['comida'],
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Infiltrado necesita al menos 4 jugadores'),
+          findsNothing,
+        );
+        expect(_button(tester, 'Empezar').onPressed, isNotNull);
+      },
+    );
+
+    testWidgets('Dibujo needs 4 players and keeps classic controls', (
+      tester,
+    ) async {
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(
+        harness,
+        players: const [ana, beto, carla],
+        settings: defaultOnlineSettings(categories: const ['comida']),
+      );
+      await tester.pumpAndSettle();
+      await tapText(tester, 'Dibujo');
+      final last = harness.client.sent.last as SettingsMessage;
+      expect(last.settings.mode, OnlineGameMode.dibujo);
+      expect(last.settings.categories, ['comida']);
+      expect(
+        find.text('Dibujo necesita al menos 4 jugadores'),
+        findsOneWidget,
+      );
+      expect(_button(tester, 'Empezar').onPressed, isNull);
+      expect(_toggle(tester, 'Pista al impostor').onChanged, isNotNull);
+      expect(find.textContaining('No aplica'), findsNothing);
+      expect(find.bySemanticsLabel('Más impostores'), findsOneWidget);
+
+      harness.client.simulateLobby(
+        hostId: 'p1',
+        players: const [ana, beto, carla, dani],
+        settings: defaultOnlineSettings(
+          mode: OnlineGameMode.dibujo,
+          categories: const ['comida'],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Dibujo necesita al menos 4 jugadores'), findsNothing);
+      expect(_button(tester, 'Empezar').onPressed, isNotNull);
+
+      harness.client.simulateLobby(
+        hostId: 'p1',
+        players: const [
+          ana,
+          beto,
+          carla,
+          dani,
+          PublicPlayer(id: 'p5', name: 'Eva', connected: true),
+        ],
+        settings: defaultOnlineSettings(
+          mode: OnlineGameMode.dibujo,
+          categories: const ['comida'],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(_toggle(tester, 'Mr. White').onChanged, isNotNull);
+      expect(_toggle(tester, 'Contrarreloj').onChanged, isNotNull);
+    });
+
+    testWidgets('guests see new modes read-only with not-applicable copy', (
+      tester,
+    ) async {
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(
+        harness,
+        myId: 'p2',
+        myName: 'Beto',
+        hostId: 'p1',
+        players: const [ana, beto, carla, dani],
+        settings: defaultOnlineSettings(
+          mode: OnlineGameMode.preguntas,
+          categories: const [],
+          hint: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Solo el anfitrión'), findsOneWidget);
+      expect(find.text('Modo: Preguntas'), findsOneWidget);
+      expect(find.textContaining('No aplica en Preguntas'), findsWidgets);
+      expect(_toggleFinder('Pista al impostor'), findsNothing);
+
+      harness.client.simulateLobby(
+        hostId: 'p1',
+        players: const [ana, beto, carla, dani],
+        settings: defaultOnlineSettings(
+          mode: OnlineGameMode.infiltrado,
+          categories: const ['comida'],
+          mrWhite: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Modo: Infiltrado'), findsOneWidget);
+      expect(find.textContaining('No aplica en Infiltrado'), findsWidgets);
+      expect(find.text('Comida'), findsOneWidget);
+      expect(
+        find.text('Esperando que el anfitrión empiece… Hay 4 de 4 jugadores.'),
+        findsOneWidget,
+      );
     });
   });
 }

@@ -226,8 +226,14 @@ class OnlineController extends ChangeNotifier {
   int _votesTotal = 0;
   String? _targetId;
   int? _voteDeadline;
+  int? _questionDeadline;
   List<String>? _grid;
   String? _category;
+  String? _citizenQuestion;
+  String? _maestroId;
+  int? _lap;
+  int? _lapTotal;
+  List<DrawStroke> _strokes = const [];
   CardMessage? _card;
   List<ClueBroadcastMessage> _clues = const [];
   EliminatedMessage? _elimination;
@@ -273,8 +279,14 @@ class OnlineController extends ChangeNotifier {
       : (_order.isNotEmpty ? _order.length : _players.length);
   String? get targetId => _targetId;
   int? get voteDeadline => _voteDeadline;
+  int? get questionDeadline => _questionDeadline;
   List<String>? get grid => _grid;
   String? get category => _category;
+  String? get citizenQuestion => _citizenQuestion;
+  String? get maestroId => _maestroId;
+  int? get lap => _lap;
+  int? get lapTotal => _lapTotal;
+  List<DrawStroke> get strokes => _strokes;
   CardMessage? get card => _card;
   List<ClueBroadcastMessage> get clues => _clues;
   EliminatedMessage? get elimination => _elimination;
@@ -294,15 +306,24 @@ class OnlineController extends ChangeNotifier {
   bool get isReady => _playerId != null && _readyIds.contains(_playerId);
   bool get hasVoted => _playerId != null && _votedIds.contains(_playerId);
   bool get isMyTurn =>
-      _phase == OnlineRoomPhase.clue &&
+      (_phase == OnlineRoomPhase.clue ||
+          _phase == OnlineRoomPhase.draw ||
+          _phase == OnlineRoomPhase.answer) &&
+      _speakerId != null &&
+      _speakerId == _playerId;
+  bool get isDrawer =>
+      _phase == OnlineRoomPhase.draw &&
       _speakerId != null &&
       _speakerId == _playerId;
   bool get canStart {
-    if (_started || !isHost || _players.length < minOnlinePlayers) {
-      return false;
-    }
+    if (_started || !isHost) return false;
     final current = _settings;
-    if (current != null) {
+    final mode = current?.mode;
+    final minPlayers = mode == null
+        ? minOnlinePlayers
+        : minOnlinePlayersForMode(mode);
+    if (_players.length < minPlayers) return false;
+    if (current != null && mode != OnlineGameMode.infiltrado) {
       if (current.mrWhite && _players.length < onlineMinRolePlayers) {
         return false;
       }
@@ -512,6 +533,22 @@ class OnlineController extends ChangeNotifier {
     _client.send(const NextRoundMessage());
   }
 
+  void nextAnswer() {
+    _client.send(const NextAnswerMessage());
+  }
+
+  void dealCards() {
+    _client.send(const DealCardsMessage());
+  }
+
+  void infiltradoGuessed() {
+    _client.send(const InfiltradoGuessedMessage());
+  }
+
+  void sendDrawStroke(List<List<double>> points) {
+    _client.send(DrawStrokeMessage(points: points));
+  }
+
   void sendChat(String text) {
     _client.send(ChatMessage(text: text.trim()));
   }
@@ -640,8 +677,14 @@ class OnlineController extends ChangeNotifier {
           _votedIds = const [];
           _votesTotal = 0;
           _voteDeadline = null;
+          _questionDeadline = null;
           _grid = null;
           _category = null;
+          _citizenQuestion = null;
+          _maestroId = null;
+          _lap = null;
+          _lapTotal = null;
+          _strokes = const [];
           _elimination = null;
           _guessResult = null;
           _result = null;
@@ -658,7 +701,10 @@ class OnlineController extends ChangeNotifier {
         if (phase.order != null) {
           _order = List.unmodifiable(phase.order!);
         }
-        _speakerId = phase.phase == OnlineRoomPhase.clue
+        _speakerId =
+            phase.phase == OnlineRoomPhase.clue ||
+                phase.phase == OnlineRoomPhase.draw ||
+                phase.phase == OnlineRoomPhase.answer
             ? phase.speakerId
             : null;
         if (phase.readyIds != null) {
@@ -676,8 +722,16 @@ class OnlineController extends ChangeNotifier {
             ? phase.targetId ?? _elimination?.playerId
             : null;
         _voteDeadline = phase.voteDeadline;
+        _questionDeadline = phase.questionDeadline;
         _grid = phase.grid == null ? null : List.unmodifiable(phase.grid!);
         _category = phase.category;
+        _citizenQuestion = phase.citizenQuestion;
+        if (phase.maestroId != null) _maestroId = phase.maestroId;
+        _lap = phase.lap;
+        _lapTotal = phase.lapTotal;
+        if (phase.strokes != null) {
+          _strokes = List.unmodifiable(phase.strokes!);
+        }
       // Keep the last guess result until the next elimination/new round so
       // the elimination reveal can show it.
       case final ReadyStateMessage ready:
@@ -692,6 +746,9 @@ class OnlineController extends ChangeNotifier {
         _votesTotal = vote.total;
         if (vote.voteDeadline != null) _voteDeadline = vote.voteDeadline;
         if (vote.grid != null) _grid = List.unmodifiable(vote.grid!);
+        if (vote.strokes != null) {
+          _strokes = List.unmodifiable(vote.strokes!);
+        }
       case final EliminatedMessage eliminated:
         _round = eliminated.round;
         _elimination = eliminated;
@@ -704,6 +761,14 @@ class OnlineController extends ChangeNotifier {
         _totalRounds = result.totalRounds;
         _result = result;
         _voteDeadline = null;
+        _questionDeadline = null;
+        if (result.maestroId != null) _maestroId = result.maestroId;
+        if (result.citizenQuestion != null) {
+          _citizenQuestion = result.citizenQuestion;
+        }
+        if (result.strokes != null) {
+          _strokes = List.unmodifiable(result.strokes!);
+        }
         _phase = OnlineRoomPhase.result;
       case final FinalMessage finalMessage:
         _final = finalMessage;
@@ -804,8 +869,14 @@ class OnlineController extends ChangeNotifier {
     _votesTotal = 0;
     _targetId = null;
     _voteDeadline = null;
+    _questionDeadline = null;
     _grid = null;
     _category = null;
+    _citizenQuestion = null;
+    _maestroId = null;
+    _lap = null;
+    _lapTotal = null;
+    _strokes = const [];
     _card = null;
     _clues = const [];
     _elimination = null;

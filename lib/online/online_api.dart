@@ -24,6 +24,15 @@ const int maxVoiceMembers = 8;
 const int onlineMinRolePlayers = 5;
 const int onlineCamaleonGridSize = 16;
 const int onlineVoteDurationMs = 90000;
+const int onlineDibujoMinPlayers = 4;
+const int onlineInfiltradoMinPlayers = 4;
+const int maxOnlineStrokePoints = 500;
+
+int minOnlinePlayersForMode(OnlineGameMode mode) => switch (mode) {
+  OnlineGameMode.dibujo => onlineDibujoMinPlayers,
+  OnlineGameMode.infiltrado => onlineInfiltradoMinPlayers,
+  _ => minOnlinePlayers,
+};
 
 final RegExp onlineRoomCodePattern = RegExp(
   '^[$roomCodeAlphabet]{$roomCodeLength}\$',
@@ -67,6 +76,7 @@ const Map<String, String> _errorMessagesEs = {
   'no_votes': 'Todavía no hay votos para cerrar',
   'invalid_chat': 'El mensaje debe tener entre 1 y 200 caracteres',
   'invalid_guess': 'Escribí la palabra que creés que era',
+  'invalid_stroke': 'El trazo no es válido',
   'rate_limited': 'Demasiados mensajes seguidos. Esperá un momento.',
   'voice_full': 'La voz está llena (máximo 8).',
   'invalid_voice': 'El mensaje de voz no es válido',
@@ -120,7 +130,10 @@ enum OnlineGameMode {
   incognito('incognito', 'Incógnito'),
   chaos('chaos', 'Caos'),
   dosPalabras('dosPalabras', 'Dos palabras'),
-  camaleon('camaleon', 'Camaleón');
+  camaleon('camaleon', 'Camaleón'),
+  preguntas('preguntas', 'Preguntas'),
+  infiltrado('infiltrado', 'Infiltrado'),
+  dibujo('dibujo', 'Dibujo');
 
   const OnlineGameMode(this.wire, this.label);
 
@@ -133,6 +146,12 @@ enum OnlineGameMode {
     OnlineGameMode.chaos => 'Los impostores se sortean cada ronda.',
     OnlineGameMode.dosPalabras => 'Dos palabras; el impostor ve solo una.',
     OnlineGameMode.camaleon => '16 palabras; el camaleón adivina la secreta.',
+    OnlineGameMode.preguntas =>
+      'Todos responden una pregunta; el impostor recibe otra parecida.',
+    OnlineGameMode.infiltrado =>
+      'Un Maestro sabe la palabra y responde sí o no.',
+    OnlineGameMode.dibujo =>
+      'Cada uno dibuja un trazo por turno, en dos vueltas.',
   };
 
   static OnlineGameMode fromWire(String value) => values.firstWhere(
@@ -145,7 +164,10 @@ enum OnlineRole {
   impostor('impostor'),
   citizen('citizen'),
   mrWhite('mrWhite'),
-  bufon('bufon');
+  bufon('bufon'),
+  maestro('maestro'),
+  infiltrado('infiltrado'),
+  bystander('bystander');
 
   const OnlineRole(this.wire);
   final String wire;
@@ -159,6 +181,11 @@ enum OnlineRole {
 enum OnlineRoomPhase {
   lobby('lobby'),
   ready('ready'),
+  maestro('maestro'),
+  answer('answer'),
+  questionReveal('questionReveal'),
+  questioning('questioning'),
+  draw('draw'),
   clue('clue'),
   vote('vote'),
   lastChance('lastChance'),
@@ -459,6 +486,45 @@ class OnlineError {
   final String message;
 }
 
+/// One public drawing stroke, normalized to a 0..1 square (S52).
+class DrawStroke {
+  const DrawStroke({required this.playerId, required this.points});
+
+  final String playerId;
+  final List<List<double>> points;
+
+  factory DrawStroke.fromJson(Map<String, dynamic> json) => DrawStroke(
+    playerId: _string(json, 'playerId'),
+    points: List.unmodifiable(_strokePoints(json, 'points')),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'playerId': playerId,
+    'points': [
+      for (final point in points) [point[0], point[1]],
+    ],
+  };
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! DrawStroke || other.playerId != playerId) return false;
+    if (other.points.length != points.length) return false;
+    for (var i = 0; i < points.length; i++) {
+      if (other.points[i][0] != points[i][0] ||
+          other.points[i][1] != points[i][1]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    playerId,
+    Object.hashAll(points.map((point) => Object.hash(point[0], point[1]))),
+  );
+}
+
 /* ------------------------------ client messages -------------------------- */
 
 sealed class ClientMessage {
@@ -552,6 +618,41 @@ class NextRoundMessage extends ClientMessage {
 
   @override
   Map<String, dynamic> toJson() => {'type': 'nextRound'};
+}
+
+class NextAnswerMessage extends ClientMessage {
+  const NextAnswerMessage();
+
+  @override
+  Map<String, dynamic> toJson() => {'type': 'nextAnswer'};
+}
+
+class DealCardsMessage extends ClientMessage {
+  const DealCardsMessage();
+
+  @override
+  Map<String, dynamic> toJson() => {'type': 'dealCards'};
+}
+
+class InfiltradoGuessedMessage extends ClientMessage {
+  const InfiltradoGuessedMessage();
+
+  @override
+  Map<String, dynamic> toJson() => {'type': 'infiltradoGuessed'};
+}
+
+class DrawStrokeMessage extends ClientMessage {
+  const DrawStrokeMessage({required this.points});
+
+  final List<List<double>> points;
+
+  @override
+  Map<String, dynamic> toJson() => {
+    'type': 'drawStroke',
+    'points': [
+      for (final point in points) [point[0], point[1]],
+    ],
+  };
 }
 
 class ChatMessage extends ClientMessage {
@@ -695,6 +796,7 @@ class CardMessage extends ServerMessage {
     this.hint,
     this.fakeWord,
     this.grid,
+    this.question,
   });
 
   final int round;
@@ -708,10 +810,14 @@ class CardMessage extends ServerMessage {
   final String? hint;
   final String? fakeWord;
   final List<String>? grid;
+  final String? question;
 
   bool get isImpostor => role == OnlineRole.impostor;
   bool get isMrWhite => role == OnlineRole.mrWhite;
   bool get isBufon => role == OnlineRole.bufon;
+  bool get isMaestro => role == OnlineRole.maestro;
+  bool get isInfiltrado => role == OnlineRole.infiltrado;
+  bool get isBystander => role == OnlineRole.bystander;
 
   factory CardMessage.fromJson(Map<String, dynamic> json) => CardMessage(
     round: _int(json, 'round'),
@@ -725,6 +831,7 @@ class CardMessage extends ServerMessage {
     hint: _optionalString(json, 'hint'),
     fakeWord: _optionalString(json, 'fakeWord'),
     grid: _optionalStringList(json, 'grid'),
+    question: _optionalString(json, 'question'),
   );
 
   @override
@@ -744,6 +851,12 @@ class PhaseMessage extends ServerMessage {
     this.voteDeadline,
     this.grid,
     this.category,
+    this.citizenQuestion,
+    this.maestroId,
+    this.questionDeadline,
+    this.lap,
+    this.lapTotal,
+    this.strokes,
   });
 
   final OnlineRoomPhase phase;
@@ -757,6 +870,12 @@ class PhaseMessage extends ServerMessage {
   final int? voteDeadline;
   final List<String>? grid;
   final String? category;
+  final String? citizenQuestion;
+  final String? maestroId;
+  final int? questionDeadline;
+  final int? lap;
+  final int? lapTotal;
+  final List<DrawStroke>? strokes;
 
   factory PhaseMessage.fromJson(Map<String, dynamic> json) => PhaseMessage(
     phase: OnlineRoomPhase.fromWire(_string(json, 'phase')),
@@ -770,6 +889,12 @@ class PhaseMessage extends ServerMessage {
     voteDeadline: _optionalInt(json, 'voteDeadline'),
     grid: _optionalStringList(json, 'grid'),
     category: _optionalString(json, 'category'),
+    citizenQuestion: _optionalString(json, 'citizenQuestion'),
+    maestroId: _optionalString(json, 'maestroId'),
+    questionDeadline: _optionalInt(json, 'questionDeadline'),
+    lap: _optionalInt(json, 'lap'),
+    lapTotal: _optionalInt(json, 'lapTotal'),
+    strokes: _optionalStrokes(json, 'strokes'),
   );
 
   @override
@@ -834,6 +959,7 @@ class VoteBroadcastMessage extends ServerMessage {
     required this.total,
     this.voteDeadline,
     this.grid,
+    this.strokes,
   });
 
   final int round;
@@ -842,6 +968,7 @@ class VoteBroadcastMessage extends ServerMessage {
   final int total;
   final int? voteDeadline;
   final List<String>? grid;
+  final List<DrawStroke>? strokes;
 
   factory VoteBroadcastMessage.fromJson(Map<String, dynamic> json) =>
       VoteBroadcastMessage(
@@ -851,6 +978,7 @@ class VoteBroadcastMessage extends ServerMessage {
         total: _int(json, 'total'),
         voteDeadline: _optionalInt(json, 'voteDeadline'),
         grid: _optionalStringList(json, 'grid'),
+        strokes: _optionalStrokes(json, 'strokes'),
       );
 
   @override
@@ -949,7 +1077,7 @@ class ResultMessage extends ServerMessage {
     required this.word,
     required this.category,
     required this.accusedId,
-    required this.accusedRole,
+    this.accusedRole,
     required this.eliminated,
     required this.impostorIds,
     required this.citizensWin,
@@ -961,6 +1089,11 @@ class ResultMessage extends ServerMessage {
     required this.finalRound,
     this.secondWord,
     this.grid,
+    this.citizenQuestion,
+    this.strokes,
+    this.outcome,
+    this.maestroId,
+    this.infiltradoId,
     this.timedOut = false,
     this.mrWhiteWon = false,
     this.bufonWon = false,
@@ -973,9 +1106,14 @@ class ResultMessage extends ServerMessage {
   final String word;
   final String? secondWord;
   final List<String>? grid;
+  final String? citizenQuestion;
+  final List<DrawStroke>? strokes;
+  final String? outcome;
+  final String? maestroId;
+  final String? infiltradoId;
   final String category;
   final String accusedId;
-  final OnlineRole accusedRole;
+  final OnlineRole? accusedRole;
   final List<ResultEliminated> eliminated;
   final List<String> impostorIds;
   final bool citizensWin;
@@ -997,9 +1135,14 @@ class ResultMessage extends ServerMessage {
     word: _string(json, 'word'),
     secondWord: _optionalString(json, 'secondWord'),
     grid: _optionalStringList(json, 'grid'),
+    citizenQuestion: _optionalString(json, 'citizenQuestion'),
+    strokes: _optionalStrokes(json, 'strokes'),
+    outcome: _optionalOutcome(json, 'outcome'),
+    maestroId: _optionalString(json, 'maestroId'),
+    infiltradoId: _optionalString(json, 'infiltradoId'),
     category: _string(json, 'category'),
     accusedId: _string(json, 'accusedId'),
-    accusedRole: OnlineRole.fromWire(_string(json, 'accusedRole')),
+    accusedRole: _optionalAccusedRole(json, 'accusedRole'),
     eliminated: List.unmodifiable(
       _mapList(json, 'eliminated').map(ResultEliminated.fromJson),
     ),
@@ -1229,6 +1372,60 @@ List<String> _stringList(Map<String, dynamic> json, String key) {
 List<String>? _optionalStringList(Map<String, dynamic> json, String key) {
   if (json[key] == null) return null;
   return List.unmodifiable(_stringList(json, key));
+}
+
+List<List<double>> _strokePoints(Map<String, dynamic> json, String key) {
+  final value = json[key];
+  if (value is! List) throw FormatException('Expected $key to be a list');
+  if (value.isEmpty) throw FormatException('Expected $key to be non-empty');
+  if (value.length > maxOnlineStrokePoints) {
+    throw FormatException('Expected $key to have at most $maxOnlineStrokePoints points');
+  }
+  final points = <List<double>>[];
+  for (final entry in value) {
+    if (entry is! List || entry.length != 2) {
+      throw FormatException('Expected $key point to be [x, y]');
+    }
+    final x = entry[0];
+    final y = entry[1];
+    if (x is! num || y is! num) {
+      throw FormatException('Expected $key point to be numeric');
+    }
+    final dx = x.toDouble();
+    final dy = y.toDouble();
+    if (!dx.isFinite || !dy.isFinite || dx < 0 || dx > 1 || dy < 0 || dy > 1) {
+      throw FormatException('Expected $key point to be normalized 0..1');
+    }
+    points.add(List<double>.unmodifiable([dx, dy]));
+  }
+  return List.unmodifiable(points);
+}
+
+List<DrawStroke>? _optionalStrokes(Map<String, dynamic> json, String key) {
+  if (json[key] == null) return null;
+  final value = json[key];
+  if (value is! List) throw FormatException('Expected $key to be a list');
+  return List.unmodifiable([
+    for (final entry in value)
+      DrawStroke.fromJson(_asMap(entry, '$key entry')),
+  ]);
+}
+
+OnlineRole? _optionalAccusedRole(Map<String, dynamic> json, String key) {
+  final value = json[key];
+  if (value == null || value == 'none') return null;
+  if (value is String) return OnlineRole.fromWire(value);
+  throw FormatException('Expected $key to be a role or none');
+}
+
+String? _optionalOutcome(Map<String, dynamic> json, String key) {
+  final value = json[key];
+  if (value == null) return null;
+  if (value is String &&
+      (value == 'caught' || value == 'escaped' || value == 'timeout')) {
+    return value;
+  }
+  throw FormatException('Expected $key to be caught, escaped or timeout');
 }
 
 Map<String, int> _intMap(Map<String, dynamic> json, String key) {

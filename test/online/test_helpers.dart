@@ -104,6 +104,7 @@ void emitCard(
   String? word = 'Pizza',
   String? hint,
   String? fakeWord,
+  String? question,
 }) {
   harness.client.emitMessage(
     CardMessage(
@@ -116,6 +117,7 @@ void emitCard(
       word: word,
       hint: hint,
       fakeWord: fakeWord,
+      question: question,
     ),
   );
   harness.client.emitMessage(
@@ -139,6 +141,12 @@ void emitPhase(
   List<String>? readyIds,
   List<String>? votedIds,
   String? targetId,
+  String? citizenQuestion,
+  String? maestroId,
+  int? questionDeadline,
+  int? lap,
+  int? lapTotal,
+  List<DrawStroke>? strokes,
 }) {
   harness.client.emitMessage(
     PhaseMessage(
@@ -150,6 +158,12 @@ void emitPhase(
       readyIds: readyIds,
       votedIds: votedIds,
       targetId: targetId,
+      citizenQuestion: citizenQuestion,
+      maestroId: maestroId,
+      questionDeadline: questionDeadline,
+      lap: lap,
+      lapTotal: lapTotal,
+      strokes: strokes,
     ),
   );
 }

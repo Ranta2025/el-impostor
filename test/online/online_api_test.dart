@@ -300,6 +300,283 @@ void main() {
     });
   });
 
+  group('online batch 2 protocol (S50-S52)', () {
+    test('new modes, phases, roles and invalid_stroke copy', () {
+      for (final entry in {
+        'preguntas': 'Preguntas',
+        'infiltrado': 'Infiltrado',
+        'dibujo': 'Dibujo',
+      }.entries) {
+        final mode = OnlineGameMode.fromWire(entry.key);
+        expect(mode.wire, entry.key);
+        expect(mode.label, entry.value);
+      }
+      for (final wire in [
+        'maestro',
+        'answer',
+        'questionReveal',
+        'questioning',
+        'draw',
+      ]) {
+        expect(OnlineRoomPhase.fromWire(wire).wire, wire);
+      }
+      for (final wire in ['maestro', 'infiltrado', 'bystander']) {
+        expect(OnlineRole.fromWire(wire).wire, wire);
+      }
+      expect(onlineErrorMessageEs('invalid_stroke'), 'El trazo no es válido');
+    });
+
+    test('client batch 2 messages serialize like shared/protocol.ts', () {
+      final messages = <ClientMessage>[
+        const NextAnswerMessage(),
+        const DealCardsMessage(),
+        const InfiltradoGuessedMessage(),
+        const DrawStrokeMessage(
+          points: [
+            [0.0, 0.5],
+            [1.0, 1.0],
+          ],
+        ),
+      ];
+      expect(
+        [for (final m in messages) m.toJson()],
+        [
+          {'type': 'nextAnswer'},
+          {'type': 'dealCards'},
+          {'type': 'infiltradoGuessed'},
+          {
+            'type': 'drawStroke',
+            'points': [
+              [0.0, 0.5],
+              [1.0, 1.0],
+            ],
+          },
+        ],
+      );
+    });
+
+    test('card parses question for Preguntas citizens and impostor', () {
+      for (final role in ['citizen', 'impostor', 'bufon']) {
+        final parsed = parseServerMessage(
+          jsonEncode({
+            'type': 'card',
+            'round': 1,
+            'mode': 'preguntas',
+            'role': role,
+            'showsImpostorLabel': false,
+            'question': '¿Cuántas horas dormís?',
+          }),
+        );
+        expect(parsed, isA<CardMessage>());
+        final card = parsed as CardMessage;
+        expect(card.question, '¿Cuántas horas dormís?');
+        expect(card.mode, OnlineGameMode.preguntas);
+        expect(card.role.wire, role);
+        expect(card.showsImpostorLabel, isFalse);
+      }
+      final legacy = parseServerMessage(
+        jsonEncode({
+          'type': 'card',
+          'round': 1,
+          'mode': 'classic',
+          'role': 'citizen',
+          'showsImpostorLabel': false,
+          'word': 'Pizza',
+        }),
+      ) as CardMessage;
+      expect(legacy.question, isNull);
+    });
+
+    test('phase, vote and result parse batch 2 fields and DrawStroke', () {
+      final strokesJson = [
+        {
+          'playerId': 'p2',
+          'points': [
+            [0.1, 0.2],
+            [1, 1],
+          ],
+        },
+      ];
+      final draw = parseServerMessage(
+        jsonEncode({
+          'type': 'phase',
+          'phase': 'draw',
+          'round': 2,
+          'totalRounds': 5,
+          'speakerId': 'p2',
+          'order': ['p1', 'p2', 'p3', 'p4'],
+          'lap': 1,
+          'lapTotal': 2,
+          'strokes': strokesJson,
+        }),
+      ) as PhaseMessage;
+      expect(draw.phase, OnlineRoomPhase.draw);
+      expect(draw.speakerId, 'p2');
+      expect(draw.lap, 1);
+      expect(draw.lapTotal, 2);
+      expect(draw.strokes, hasLength(1));
+      expect(draw.strokes!.single.playerId, 'p2');
+      expect(draw.strokes!.single.points, [
+        [0.1, 0.2],
+        [1.0, 1.0],
+      ]);
+
+      final questioning = parseServerMessage(
+        jsonEncode({
+          'type': 'phase',
+          'phase': 'questioning',
+          'round': 1,
+          'totalRounds': 5,
+          'order': ['p1', 'p2', 'p3', 'p4'],
+          'category': 'Comida',
+          'questionDeadline': 1760000000000,
+        }),
+      ) as PhaseMessage;
+      expect(questioning.phase, OnlineRoomPhase.questioning);
+      expect(questioning.category, 'Comida');
+      expect(questioning.questionDeadline, 1760000000000);
+
+      final reveal = parseServerMessage(
+        jsonEncode({
+          'type': 'phase',
+          'phase': 'questionReveal',
+          'round': 1,
+          'totalRounds': 5,
+          'order': ['p1', 'p2', 'p3'],
+          'citizenQuestion': '¿Qué comés?',
+          'maestroId': 'p2',
+        }),
+      ) as PhaseMessage;
+      expect(reveal.phase, OnlineRoomPhase.questionReveal);
+      expect(reveal.citizenQuestion, '¿Qué comés?');
+      expect(reveal.maestroId, 'p2');
+
+      final vote = parseServerMessage(
+        jsonEncode({
+          'type': 'vote',
+          'round': 1,
+          'voterId': 'p1',
+          'votedIds': ['p1'],
+          'total': 4,
+          'strokes': strokesJson,
+        }),
+      ) as VoteBroadcastMessage;
+      expect(vote.strokes, hasLength(1));
+      expect(vote.strokes!.single.playerId, 'p2');
+
+      final result = parseServerMessage(
+        jsonEncode({
+          'type': 'result',
+          'round': 1,
+          'totalRounds': 5,
+          'mode': 'infiltrado',
+          'word': 'Pizza',
+          'citizenQuestion': '¿Qué comés?',
+          'strokes': strokesJson,
+          'outcome': 'timeout',
+          'maestroId': 'p1',
+          'infiltradoId': 'p2',
+          'category': 'Comida',
+          'accusedId': '',
+          'accusedRole': 'none',
+          'eliminated': [],
+          'impostorIds': [],
+          'citizensWin': false,
+          'escapeGuessed': false,
+          'tieBreak': false,
+          'tieBreakCandidates': [],
+          'gains': {},
+          'scores': {'p1': 0, 'p2': 0},
+          'finalRound': false,
+        }),
+      ) as ResultMessage;
+      expect(result.accusedRole, isNull);
+      expect(result.accusedId, '');
+      expect(result.outcome, 'timeout');
+      expect(result.maestroId, 'p1');
+      expect(result.infiltradoId, 'p2');
+      expect(result.citizenQuestion, '¿Qué comés?');
+      expect(result.strokes, hasLength(1));
+      expect(result.strokes!.single.points.last, [1.0, 1.0]);
+
+      final legacy = parseServerMessage(
+        jsonEncode({
+          'type': 'result',
+          'round': 1,
+          'totalRounds': 5,
+          'mode': 'classic',
+          'word': 'Pizza',
+          'category': 'Comida',
+          'accusedId': 'p2',
+          'accusedRole': 'impostor',
+          'eliminated': [],
+          'impostorIds': ['p2'],
+          'citizensWin': true,
+          'escapeGuessed': false,
+          'tieBreak': false,
+          'tieBreakCandidates': [],
+          'gains': {},
+          'scores': {},
+          'finalRound': false,
+        }),
+      ) as ResultMessage;
+      expect(legacy.accusedRole, OnlineRole.impostor);
+      expect(legacy.citizenQuestion, isNull);
+      expect(legacy.strokes, isNull);
+      expect(legacy.outcome, isNull);
+      expect(legacy.maestroId, isNull);
+      expect(legacy.infiltradoId, isNull);
+    });
+
+    test('unknown server messages are still ignored and bad strokes reject', () {
+      expect(serverMessageFromJson(const {'type': 'drawStroke'}), isNull);
+      expect(
+        () => parseServerMessage(
+          jsonEncode({
+            'type': 'phase',
+            'phase': 'draw',
+            'round': 1,
+            'totalRounds': 5,
+            'strokes': [
+              {
+                'playerId': 'p1',
+                'points': [
+                  [0.2],
+                ],
+              },
+            ],
+          }),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => parseServerMessage(
+          jsonEncode({
+            'type': 'result',
+            'round': 1,
+            'totalRounds': 5,
+            'mode': 'infiltrado',
+            'word': 'Pizza',
+            'category': 'Comida',
+            'accusedId': '',
+            'accusedRole': 'none',
+            'eliminated': [],
+            'impostorIds': [],
+            'citizensWin': false,
+            'escapeGuessed': false,
+            'outcome': 'invented',
+            'tieBreak': false,
+            'tieBreakCandidates': [],
+            'gains': {},
+            'scores': {},
+            'finalRound': false,
+          }),
+        ),
+        throwsFormatException,
+      );
+    });
+  });
+
   group('online batch 1 protocol (S46-S49)', () {
     test('new modes and roles parse from the wire', () {
       for (final entry in {
@@ -591,8 +868,11 @@ Map<String, dynamic> _serverJson(ServerMessage message) => switch (message) {
     'category': message.category,
     'categoryId': message.categoryId,
     if (message.word != null) 'word': message.word,
+    if (message.secondWord != null) 'secondWord': message.secondWord,
     if (message.hint != null) 'hint': message.hint,
     if (message.fakeWord != null) 'fakeWord': message.fakeWord,
+    if (message.grid != null) 'grid': message.grid,
+    if (message.question != null) 'question': message.question,
   },
   PhaseMessage() => {
     'type': 'phase',
@@ -604,6 +884,23 @@ Map<String, dynamic> _serverJson(ServerMessage message) => switch (message) {
     if (message.readyIds != null) 'readyIds': message.readyIds,
     if (message.votedIds != null) 'votedIds': message.votedIds,
     if (message.targetId != null) 'targetId': message.targetId,
+    if (message.citizenQuestion != null)
+      'citizenQuestion': message.citizenQuestion,
+    if (message.maestroId != null) 'maestroId': message.maestroId,
+    if (message.questionDeadline != null)
+      'questionDeadline': message.questionDeadline,
+    if (message.lap != null) 'lap': message.lap,
+    if (message.lapTotal != null) 'lapTotal': message.lapTotal,
+    if (message.strokes != null)
+      'strokes': [
+        for (final stroke in message.strokes!)
+          {
+            'playerId': stroke.playerId,
+            'points': [
+              for (final point in stroke.points) [point[0], point[1]],
+            ],
+          },
+      ],
   },
   ReadyStateMessage() => {
     'type': 'ready',
@@ -625,6 +922,16 @@ Map<String, dynamic> _serverJson(ServerMessage message) => switch (message) {
     'voterId': message.voterId,
     'votedIds': message.votedIds,
     'total': message.total,
+    if (message.strokes != null)
+      'strokes': [
+        for (final stroke in message.strokes!)
+          {
+            'playerId': stroke.playerId,
+            'points': [
+              for (final point in stroke.points) [point[0], point[1]],
+            ],
+          },
+      ],
   },
   EliminatedMessage() => {
     'type': 'eliminated',
@@ -649,7 +956,7 @@ Map<String, dynamic> _serverJson(ServerMessage message) => switch (message) {
     'word': message.word,
     'category': message.category,
     'accusedId': message.accusedId,
-    'accusedRole': message.accusedRole.wire,
+    'accusedRole': message.accusedRole?.wire ?? 'none',
     'eliminated': [
       for (final e in message.eliminated)
         {'id': e.id, 'name': e.name, 'role': e.role.wire},
@@ -657,6 +964,21 @@ Map<String, dynamic> _serverJson(ServerMessage message) => switch (message) {
     'impostorIds': message.impostorIds,
     'citizensWin': message.citizensWin,
     'escapeGuessed': message.escapeGuessed,
+    if (message.citizenQuestion != null)
+      'citizenQuestion': message.citizenQuestion,
+    if (message.strokes != null)
+      'strokes': [
+        for (final stroke in message.strokes!)
+          {
+            'playerId': stroke.playerId,
+            'points': [
+              for (final point in stroke.points) [point[0], point[1]],
+            ],
+          },
+      ],
+    if (message.outcome != null) 'outcome': message.outcome,
+    if (message.maestroId != null) 'maestroId': message.maestroId,
+    if (message.infiltradoId != null) 'infiltradoId': message.infiltradoId,
     'tieBreak': message.tieBreak,
     'tieBreakCandidates': message.tieBreakCandidates,
     'gains': message.gains,

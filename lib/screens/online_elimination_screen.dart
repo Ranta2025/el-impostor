@@ -33,15 +33,22 @@ class OnlineEliminationScreen extends StatelessWidget {
       );
     }
     final impostor = elimination.role == OnlineRole.impostor;
+    final infiltrado = elimination.role == OnlineRole.infiltrado;
+    final maestro = elimination.role == OnlineRole.maestro;
     final mrWhite = elimination.role == OnlineRole.mrWhite;
     final bufon = elimination.role == OnlineRole.bufon;
-    final special = impostor || mrWhite || bufon;
+    final dangerRole = impostor || infiltrado;
+    final special = impostor || mrWhite || bufon || infiltrado || maestro;
     final roleLabel = impostor
         ? '¡ERA IMPOSTOR!'
         : mrWhite
         ? '¡ERA MR. WHITE!'
         : bufon
         ? '¡ERA EL BUFÓN!'
+        : infiltrado
+        ? '¡ERA EL INFILTRADO!'
+        : maestro
+        ? '¡ERA EL MAESTRO!'
         : '¡ERA INOCENTE!';
     final guessResult = controller.guessResult;
     final roundLabel = controller.totalRounds > 0
@@ -64,7 +71,7 @@ class OnlineEliminationScreen extends StatelessWidget {
               width: 76,
               height: 76,
               decoration: BoxDecoration(
-                color: impostor ? p.danger : p.accent,
+                color: dangerRole ? p.danger : p.accent,
                 shape: BoxShape.circle,
                 border: Border.all(color: p.cardInk, width: 3),
                 boxShadow: [hardShadow(p, dy: 5)],
@@ -72,7 +79,7 @@ class OnlineEliminationScreen extends StatelessWidget {
               child: Icon(
                 special ? Icons.theater_comedy : Icons.sentiment_satisfied,
                 size: 38,
-                color: impostor ? p.onAccent : p.cardInk,
+                color: dangerRole ? p.onAccent : p.cardInk,
               ),
             ),
           ),
@@ -95,9 +102,9 @@ class OnlineEliminationScreen extends StatelessWidget {
             style: titleStyle(
               p,
               size: 24,
-              color: impostor
+              color: dangerRole
                   ? p.danger
-                  : (mrWhite || bufon ? p.accent : p.foreground),
+                  : (mrWhite || bufon || maestro ? p.accent : p.foreground),
             ),
           ),
           const SizedBox(height: 8),

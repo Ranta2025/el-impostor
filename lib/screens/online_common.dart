@@ -12,6 +12,9 @@ String onlineRoleLabel(OnlineRole role) => switch (role) {
   OnlineRole.citizen => 'INOCENTE',
   OnlineRole.mrWhite => 'MR. WHITE',
   OnlineRole.bufon => 'BUFÓN',
+  OnlineRole.maestro => 'MAESTRO',
+  OnlineRole.infiltrado => 'INFILTRADO',
+  OnlineRole.bystander => 'INOCENTE',
 };
 
 String joinNames(List<String> names) {
@@ -25,6 +28,21 @@ int sharedRank(int score, Iterable<int> scores) =>
     1 + scores.where((other) => other > score).length;
 
 String pointsLabel(int points) => points == 1 ? '1 punto' : '$points puntos';
+
+/// Deterministic drawing colour from the online roster order and palette (S52).
+Color onlinePlayerColor(
+  ImpostorPalette p,
+  List<PublicPlayer> roster,
+  String playerId,
+) {
+  final index = roster.indexWhere((player) => player.id == playerId);
+  if (index >= 0) return p.aurora[index % p.aurora.length];
+  var hash = 0;
+  for (final code in playerId.codeUnits) {
+    hash = (hash * 31 + code) & 0x7fffffff;
+  }
+  return p.aurora[hash % p.aurora.length];
+}
 
 class OnlineAvatar extends StatelessWidget {
   const OnlineAvatar({super.key, required this.name, this.size = 42});
@@ -207,11 +225,15 @@ class OnlineVoteCountdown extends StatefulWidget {
     required this.deadlineMs,
     required this.onExpired,
     this.nowMs,
+    this.containerKey = const ValueKey('online-vote-countdown'),
+    this.labelKey = const ValueKey('online-countdown-label'),
   });
 
   final int deadlineMs;
   final VoidCallback onExpired;
   final int Function()? nowMs;
+  final Key containerKey;
+  final Key labelKey;
 
   @override
   State<OnlineVoteCountdown> createState() => _OnlineVoteCountdownState();
@@ -298,7 +320,7 @@ class _OnlineVoteCountdownState extends State<OnlineVoteCountdown> {
     return Semantics(
       label: 'Quedan $_secondsLeft segundos',
       child: Container(
-        key: const ValueKey('online-vote-countdown'),
+        key: widget.containerKey,
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
         decoration: BoxDecoration(
           color: p.glass,
@@ -308,7 +330,7 @@ class _OnlineVoteCountdownState extends State<OnlineVoteCountdown> {
         ),
         child: Text(
           _label,
-          key: const ValueKey('online-countdown-label'),
+          key: widget.labelKey,
           style: TextStyle(
             fontFamily: 'Archivo Black',
             fontSize: 44,

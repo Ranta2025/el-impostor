@@ -54,7 +54,8 @@ class _OnlineCardScreenState extends State<OnlineCardScreen> {
         ? 'RONDA ${card.round} DE $total'
         : 'RONDA ${card.round}';
     final showImpostor = card.isImpostor && card.showsImpostorLabel;
-    final darkFace = showImpostor || card.isMrWhite;
+    final darkFace =
+        showImpostor || card.isMrWhite || card.isInfiltrado;
     final publicGrid = card.grid ?? controller.grid;
     final categoryName = card.category ?? controller.category;
 
@@ -431,6 +432,180 @@ class _RevealedCardContent extends StatelessWidget {
       );
     }
 
+    if (card.mode == OnlineGameMode.infiltrado) {
+      if (card.isMaestro) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Sos el MAESTRO',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'Archivo Black',
+                fontSize: 27,
+                height: 1,
+                fontWeight: FontWeight.w900,
+                letterSpacing: -0.8,
+                color: p.cardInk,
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  card.word ?? '',
+                  style: TextStyle(
+                    fontFamily: 'Archivo Black',
+                    fontSize: 44,
+                    height: 0.95,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -1.8,
+                    color: p.cardInk,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      }
+      if (card.isInfiltrado) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Sos el INFILTRADO',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'Archivo Black',
+                fontSize: 25,
+                height: 1,
+                fontWeight: FontWeight.w900,
+                letterSpacing: -0.8,
+                color: p.accent,
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  card.word ?? '',
+                  style: TextStyle(
+                    fontFamily: 'Archivo Black',
+                    fontSize: 42,
+                    height: 0.95,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -1.8,
+                    color: p.card,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Ayudá a adivinarla sin que se note.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.3,
+                fontWeight: FontWeight.w800,
+                color: p.card.withValues(alpha: 0.86),
+              ),
+            ),
+          ],
+        );
+      }
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'No sabés la palabra',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'Archivo Black',
+              fontSize: 26,
+              height: 1,
+              fontWeight: FontWeight.w900,
+              letterSpacing: -0.8,
+              color: p.cardInk,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Preguntale al Maestro cosas de sí o no.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.3,
+              fontWeight: FontWeight.w800,
+              color: p.cardInk.withValues(alpha: 0.78),
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (card.mode == OnlineGameMode.preguntas) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'TU PREGUNTA',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'Archivo',
+              fontSize: 12,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 1.4,
+              color: p.cardInk.withValues(alpha: 0.72),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            card.question ?? '',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'Archivo Black',
+              fontSize: 24,
+              height: 1.15,
+              fontWeight: FontWeight.w900,
+              letterSpacing: -0.6,
+              color: p.cardInk,
+            ),
+          ),
+          if (card.isBufon) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Sos el BUFÓN',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'Archivo Black',
+                fontSize: 22,
+                height: 1,
+                fontWeight: FontWeight.w900,
+                letterSpacing: -0.6,
+                color: p.cardInk,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              'Tenés la palabra, pero ganás si te votan para afuera.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 11,
+                height: 1.2,
+                fontWeight: FontWeight.w700,
+                color: p.cardInk.withValues(alpha: 0.78),
+              ),
+            ),
+          ],
+        ],
+      );
+    }
+
     if (card.mode == OnlineGameMode.dosPalabras) {
       if (showImpostor) {
         return Column(
@@ -738,7 +913,9 @@ class _RevealedCardContent extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         Text(
-          'Describila con una palabra, sin decirla. ¡Que el impostor no la adivine!',
+          card.mode == OnlineGameMode.dibujo
+              ? 'Dibujala sin decirla. ¡Que el impostor no la adivine!'
+              : 'Describila con una palabra, sin decirla. ¡Que el impostor no la adivine!',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 12.5,

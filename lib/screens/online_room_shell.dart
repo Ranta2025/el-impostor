@@ -10,10 +10,15 @@ import '../ui/widgets.dart';
 import 'online_card_screen.dart';
 import 'online_chat_sheet.dart';
 import 'online_clues_screen.dart';
+import 'online_answer_screen.dart';
+import 'online_draw_screen.dart';
 import 'online_elimination_screen.dart';
 import 'online_final_screen.dart';
 import 'online_last_chance_screen.dart';
 import 'online_lobby_screen.dart';
+import 'online_maestro_screen.dart';
+import 'online_question_reveal_screen.dart';
+import 'online_questioning_screen.dart';
 import 'online_result_screen.dart';
 import 'online_vote_screen.dart';
 import 'online_voice_panel.dart';
@@ -132,7 +137,10 @@ class _OnlineRoomShellState extends State<OnlineRoomShell> {
     final showReveal =
         rejectionKey != null &&
         _dismissedRevealKey != rejectionKey &&
-        (phase == OnlineRoomPhase.lastChance || phase == OnlineRoomPhase.clue);
+        (phase == OnlineRoomPhase.lastChance ||
+            phase == OnlineRoomPhase.clue ||
+            phase == OnlineRoomPhase.ready ||
+            phase == OnlineRoomPhase.draw);
     if (phase == OnlineRoomPhase.finalPhase) {
       return OnlineFinalScreen(controller: controller);
     }
@@ -141,6 +149,19 @@ class _OnlineRoomShellState extends State<OnlineRoomShell> {
     }
     if (phase == OnlineRoomPhase.lastChance) {
       return OnlineLastChanceScreen(controller: controller);
+    }
+    if (showReveal &&
+        (phase == OnlineRoomPhase.clue ||
+            phase == OnlineRoomPhase.ready ||
+            phase == OnlineRoomPhase.draw)) {
+      return OnlineEliminationScreen(
+        controller: controller,
+        onContinue: () =>
+            setState(() => _dismissedRevealKey = _eliminationKey()),
+      );
+    }
+    if (phase == OnlineRoomPhase.maestro) {
+      return OnlineMaestroScreen(controller: controller);
     }
     if (phase == OnlineRoomPhase.ready) {
       return OnlineCardScreen(
@@ -151,12 +172,17 @@ class _OnlineRoomShellState extends State<OnlineRoomShell> {
         controller: controller,
       );
     }
-    if (phase == OnlineRoomPhase.clue && showReveal) {
-      return OnlineEliminationScreen(
-        controller: controller,
-        onContinue: () =>
-            setState(() => _dismissedRevealKey = _eliminationKey()),
-      );
+    if (phase == OnlineRoomPhase.answer) {
+      return OnlineAnswerScreen(controller: controller);
+    }
+    if (phase == OnlineRoomPhase.questionReveal) {
+      return OnlineQuestionRevealScreen(controller: controller);
+    }
+    if (phase == OnlineRoomPhase.questioning) {
+      return OnlineQuestioningScreen(controller: controller);
+    }
+    if (phase == OnlineRoomPhase.draw) {
+      return OnlineDrawScreen(controller: controller);
     }
     if (phase == OnlineRoomPhase.clue) {
       return OnlineCluesScreen(controller: controller);

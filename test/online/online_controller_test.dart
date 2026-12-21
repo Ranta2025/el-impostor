@@ -769,6 +769,294 @@ void main() {
       expect(message.toJson()['contrarreloj'], isTrue);
     });
   });
+
+  group('OnlineController batch 2 (S50-S52)', () {
+    late FakeOnlineClient client;
+    late FakeOnlineApi api;
+    late OnlineController controller;
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      client = FakeOnlineClient();
+      api = FakeOnlineApi();
+      controller = OnlineController(client: client, api: api);
+    });
+
+    tearDown(() async {
+      controller.dispose();
+      await client.dispose();
+    });
+
+    test('sends nextAnswer, dealCards, infiltradoGuessed and drawStroke', () async {
+      await controller.connectToRoom('ABC234', 'Ana');
+      client.simulateConnected(playerId: 'p1');
+      controller.nextAnswer();
+      controller.dealCards();
+      controller.infiltradoGuessed();
+      controller.sendDrawStroke(const [
+        [0.0, 0.25],
+        [1.0, 0.75],
+      ]);
+      expect(client.sent.map((m) => m.runtimeType), [
+        NextAnswerMessage,
+        DealCardsMessage,
+        InfiltradoGuessedMessage,
+        DrawStrokeMessage,
+      ]);
+      expect((client.sent[3] as DrawStrokeMessage).toJson(), {
+        'type': 'drawStroke',
+        'points': [
+          [0.0, 0.25],
+          [1.0, 0.75],
+        ],
+      });
+    });
+
+    test(
+      'propagates new card/phase/vote/result fields and resets on new round',
+      () async {
+        await controller.connectToRoom('ABC234', 'Ana');
+        client.simulateJoined();
+        client.simulateLobby(players: const [ana, beto, carla, dani], started: true);
+        // Infiltrado: maestro announcement, then card and phases keep maestroId.
+        client.emitMessage(
+          parseServerMessage(
+            jsonEncode({
+              'type': 'phase',
+              'phase': 'maestro',
+              'round': 1,
+              'totalRounds': 5,
+              'maestroId': 'p2',
+              'order': ['p1', 'p2', 'p3', 'p4'],
+            }),
+          )!,
+        );
+        expect(controller.phase, OnlineRoomPhase.maestro);
+        expect(controller.maestroId, 'p2');
+        client.emitMessage(
+          parseServerMessage(
+            jsonEncode({
+              'type': 'card',
+              'round': 1,
+              'mode': 'infiltrado',
+              'role': 'bystander',
+              'showsImpostorLabel': false,
+              'category': 'Comida',
+              'categoryId': 'comida',
+            }),
+          )!,
+        );
+        expect(controller.card?.role, OnlineRole.bystander);
+        client.emitMessage(
+          parseServerMessage(
+            jsonEncode({
+              'type': 'phase',
+              'phase': 'questioning',
+              'round': 1,
+              'totalRounds': 5,
+              'order': ['p1', 'p2', 'p3', 'p4'],
+              'category': 'Comida',
+              'questionDeadline': 1760000000000,
+            }),
+          )!,
+        );
+        expect(controller.phase, OnlineRoomPhase.questioning);
+        expect(controller.questionDeadline, 1760000000000);
+        expect(controller.category, 'Comida');
+        expect(controller.maestroId, 'p2');
+
+        client.emitMessage(
+          parseServerMessage(
+            jsonEncode({
+              'type': 'phase',
+              'phase': 'questionReveal',
+              'round': 1,
+              'totalRounds': 5,
+              'order': ['p1', 'p2', 'p3'],
+              'citizenQuestion': '¿Qué comés?',
+            }),
+          )!,
+        );
+        expect(controller.citizenQuestion, '¿Qué comés?');
+        expect(controller.questionDeadline, isNull);
+
+        final strokeJson = [
+          {
+            'playerId': 'p1',
+            'points': [
+              [0.0, 0.0],
+              [0.5, 1.0],
+            ],
+          },
+        ];
+        client.emitMessage(
+          parseServerMessage(
+            jsonEncode({
+              'type': 'phase',
+              'phase': 'draw',
+              'round': 1,
+              'totalRounds': 5,
+              'speakerId': 'p2',
+              'order': ['p1', 'p2', 'p3', 'p4'],
+              'lap': 1,
+              'lapTotal': 2,
+              'strokes': strokeJson,
+            }),
+          )!,
+        );
+        expect(controller.speakerId, 'p2');
+        expect(controller.lap, 1);
+        expect(controller.lapTotal, 2);
+        expect(controller.strokes, hasLength(1));
+        expect(controller.strokes.single.points, [
+          [0.0, 0.0],
+          [0.5, 1.0],
+        ]);
+
+        client.emitMessage(
+          parseServerMessage(
+            jsonEncode({
+              'type': 'vote',
+              'round': 1,
+              'voterId': 'p1',
+              'votedIds': ['p1'],
+              'total': 4,
+              'strokes': [
+                ...strokeJson,
+                {
+                  'playerId': 'p2',
+                  'points': [
+                    [1.0, 0.0],
+                  ],
+                },
+              ],
+            }),
+          )!,
+        );
+        expect(controller.strokes, hasLength(2));
+
+        client.emitMessage(
+          parseServerMessage(
+            jsonEncode({
+              'type': 'result',
+              'round': 1,
+              'totalRounds': 5,
+              'mode': 'dibujo',
+              'word': 'Pizza',
+              'category': 'Comida',
+              'accusedId': 'p2',
+              'accusedRole': 'impostor',
+              'outcome': 'caught',
+              'maestroId': 'p1',
+              'infiltradoId': 'p2',
+              'eliminated': [],
+              'impostorIds': ['p2'],
+              'citizensWin': true,
+              'escapeGuessed': false,
+              'tieBreak': false,
+              'tieBreakCandidates': [],
+              'gains': {},
+              'scores': {},
+              'finalRound': false,
+            }),
+          )!,
+        );
+        expect(controller.result?.outcome, 'caught');
+        expect(controller.result?.maestroId, 'p1');
+        expect(controller.result?.infiltradoId, 'p2');
+
+        client.emitMessage(
+          parseServerMessage(
+            jsonEncode({
+              'type': 'card',
+              'round': 2,
+              'mode': 'dibujo',
+              'role': 'citizen',
+              'showsImpostorLabel': false,
+              'category': 'Comida',
+              'categoryId': 'comida',
+              'word': 'Tacos',
+            }),
+          )!,
+        );
+        expect(controller.citizenQuestion, isNull);
+        expect(controller.maestroId, isNull);
+        expect(controller.questionDeadline, isNull);
+        expect(controller.lap, isNull);
+        expect(controller.lapTotal, isNull);
+        expect(controller.strokes, isEmpty);
+      },
+    );
+
+    test('card question is exposed for Preguntas', () async {
+      await controller.connectToRoom('ABC234', 'Ana');
+      client.simulateJoined();
+      client.simulateLobby(players: const [ana, beto, carla], started: true);
+      client.emitMessage(
+        parseServerMessage(
+          jsonEncode({
+            'type': 'card',
+            'round': 1,
+            'mode': 'preguntas',
+            'role': 'impostor',
+            'showsImpostorLabel': false,
+            'question': '¿Cuántas horas usás el celular?',
+          }),
+        )!,
+      );
+      expect(controller.card?.question, '¿Cuántas horas usás el celular?');
+      expect(controller.card?.isImpostor, isTrue);
+    });
+
+    test('canStart uses mode minimums and ignores optional roles in Infiltrado', () async {
+      await controller.connectToRoom('ABC234', 'Ana');
+      client.simulateJoined();
+      void emitLobby({
+        required String mode,
+        required int count,
+        bool mrWhite = false,
+      }) {
+        final players = [
+          for (var i = 0; i < count; i++)
+            {'id': 'p${i + 1}', 'name': 'J${i + 1}', 'connected': true},
+        ];
+        client.emitMessage(
+          parseServerMessage(
+            jsonEncode({
+              'type': 'lobby',
+              'code': 'ABC234',
+              'hostId': 'p1',
+              'started': false,
+              'players': players,
+              'settings': {
+                'mode': mode,
+                'categories': mode == 'preguntas' ? <String>[] : ['comida'],
+                'impostors': 1,
+                'hint': true,
+                'rounds': 5,
+                'mrWhite': mrWhite,
+                'bufon': false,
+                'contrarreloj': false,
+              },
+            }),
+          )!,
+        );
+      }
+
+      emitLobby(mode: 'preguntas', count: 3);
+      expect(controller.canStart, isTrue);
+      emitLobby(mode: 'infiltrado', count: 3);
+      expect(controller.canStart, isFalse);
+      emitLobby(mode: 'infiltrado', count: 4, mrWhite: true);
+      expect(controller.canStart, isTrue);
+      emitLobby(mode: 'dibujo', count: 3);
+      expect(controller.canStart, isFalse);
+      emitLobby(mode: 'dibujo', count: 4);
+      expect(controller.canStart, isTrue);
+      emitLobby(mode: 'dibujo', count: 4, mrWhite: true);
+      expect(controller.canStart, isFalse);
+    });
+  });
 }
 
 void emitPhaseMessage(FakeOnlineClient client, PhaseMessage message) {

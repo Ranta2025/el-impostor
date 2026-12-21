@@ -136,12 +136,18 @@ RoomSettings defaultOnlineSettings({
   int impostors = 1,
   bool hint = true,
   int rounds = 5,
+  bool mrWhite = false,
+  bool bufon = false,
+  bool contrarreloj = false,
 }) => RoomSettings(
   mode: mode,
   categories: categories,
   impostors: impostors,
   hint: hint,
   rounds: rounds,
+  mrWhite: mrWhite,
+  bufon: bufon,
+  contrarreloj: contrarreloj,
 );
 
 class FakeOnlineApi extends OnlineApi {
