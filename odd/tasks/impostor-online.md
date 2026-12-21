@@ -109,7 +109,7 @@ Status: planned; implementation starts after 0.1.9 is published (L2). Research: 
 - T9 | S45 | worker | Android voice with flutter_webrtc (285 tests, analyze clean, cf3c398) | done; published v0.2.2 (code 13, sha256 8e99b1a7…59bf)
 - T8 | S5,S46-S49 | pending | batch 1: online roles (Mr. White/Bufón), Contrarreloj, Dos palabras, Camaleón — server, web, Android
 - T10 | S46-S49 | worker mxxbshi5 + inline verification | server/protocol batch 1: roles, vote timer, Dos palabras, Camaleón + tests | done: 121 server tests, typecheck clean
-- T11 | S46-S49 | pending | web batch 1 screens | pending
+- T11 | S46-S49 | worker mxxd4so1 | web batch 1 screens | done: 96 web tests, typecheck clean
 - T12 | S46-S49 | pending | Android batch 1 screens | pending
 - T13 | S50-S52 | pending | batch 2a server/protocol: Preguntas, Infiltrado, Dibujo + tests
 - T14 | S50-S52 | pending | batch 2b web and Android screens for Preguntas, Infiltrado, Dibujo
