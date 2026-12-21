@@ -113,7 +113,7 @@ Status: planned; implementation starts after 0.1.9 is published (L2). Research: 
 - T12 | S46-S49 | worker mxxd4z4z (retomado mxxezur7) | Android batch 1 screens: roles, timer, Dos palabras, Camaleón | done: 322 Flutter tests, analyze clean
 - T13 | S50-S52 | worker mxxeztou + inline verification | batch 2a server/protocol: Preguntas (80 pairs), Infiltrado (Maestro/Infiltrado, 4 min), Dibujo (strokes, 2 laps, continuation) | done: 171 server tests, typecheck clean
 - T14 | S50-S52 | workers mxxiie17 (web) + mxxiiigl (Android) | batch 2b screens: Preguntas, Infiltrado, Dibujo | done: Android 354 tests, web 121 tests, both clean
-- T15 | S46-S52 | inline | deploy server + web, test without VPN, publish Android release with all online modes | server+web deployed (172 server tests, 121 web tests; smoke OK); Android 0.3.0 build in progress
+- T15 | S46-S52 | inline | deploy server + web, test without VPN, publish Android release with all online modes | server+web deployed (172 server tests, 121 web tests; smoke OK); v0.3.0 published (code 14, sha256 5f9a8afc…f80ba)
 
 ## Log
 
