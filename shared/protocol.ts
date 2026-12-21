@@ -20,6 +20,10 @@ export const CHAT_HISTORY_LIMIT = 50;
 export const MAX_CLUE_LENGTH = 24;
 export const SOCKET_LIMIT = 20;
 export const SOCKET_WINDOW_MS = 1000;
+/** Voice (S45): peer-to-peer audio mesh, at most this many players talking. */
+export const MAX_VOICE_MEMBERS = 8;
+/** Voice signals carry a full SDP with gathered candidates, so they get a larger cap. */
+export const MAX_VOICE_SIGNAL_BYTES = 16 * 1024;
 
 export type GameMode = 'classic' | 'incognito' | 'chaos';
 export type GamePhase = 'ready' | 'clue' | 'vote' | 'lastChance' | 'result' | 'final';
@@ -38,6 +42,18 @@ export interface PublicPlayer {
   id: string;
   name: string;
   connected: boolean;
+}
+
+/** A player currently in the room's voice call, in join order. */
+export interface VoiceMember {
+  playerId: string;
+  muted: boolean;
+}
+
+/** WebRTC session description relayed between two voice members (non-trickle ICE). */
+export interface VoiceSignalData {
+  kind: 'offer' | 'answer';
+  sdp: string;
 }
 
 export interface OwnPlayer {
@@ -107,6 +123,25 @@ export interface LeaveMessage {
   type: 'leave';
 }
 
+export interface VoiceJoinMessage {
+  type: 'voiceJoin';
+}
+
+export interface VoiceLeaveMessage {
+  type: 'voiceLeave';
+}
+
+export interface VoiceMuteMessage {
+  type: 'voiceMute';
+  muted: boolean;
+}
+
+export interface VoiceSignalMessage {
+  type: 'voiceSignal';
+  to: string;
+  data: VoiceSignalData;
+}
+
 export type ClientMessage =
   | JoinMessage
   | SettingsMessage
@@ -119,7 +154,11 @@ export type ClientMessage =
   | GuessMessage
   | NextRoundMessage
   | ChatMessage
-  | LeaveMessage;
+  | LeaveMessage
+  | VoiceJoinMessage
+  | VoiceLeaveMessage
+  | VoiceMuteMessage
+  | VoiceSignalMessage;
 
 /* ------------------------------ server -> client ------------------------- */
 
@@ -140,6 +179,8 @@ export interface LobbyMessage {
   started: boolean;
   players: PublicPlayer[];
   settings: RoomSettings;
+  /** Voice call members in join order (S45). Optional so older clients ignore it. */
+  voice?: VoiceMember[];
 }
 
 export interface CardMessage {
@@ -264,6 +305,13 @@ export interface SystemMessage {
   at: number;
 }
 
+/** Delivered only to `to`; `from` is the sending voice member. */
+export interface VoiceSignalBroadcastMessage {
+  type: 'voiceSignal';
+  from: string;
+  data: VoiceSignalData;
+}
+
 export interface RoomClosedMessage {
   type: 'roomClosed';
   reason: 'host_left';
@@ -295,7 +343,9 @@ export type ErrorCode =
   | 'no_votes'
   | 'invalid_chat'
   | 'invalid_guess'
-  | 'rate_limited';
+  | 'rate_limited'
+  | 'voice_full'
+  | 'invalid_voice';
 
 export interface ErrorMessage {
   type: 'error';
@@ -318,6 +368,7 @@ export type ServerMessage =
   | ChatBroadcastMessage
   | SystemMessage
   | RoomClosedMessage
+  | VoiceSignalBroadcastMessage
   | ErrorMessage;
 
 /* ---------------------------------- HTTP --------------------------------- */

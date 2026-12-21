@@ -6,6 +6,8 @@ import {
   MAX_CLUE_LENGTH,
   MAX_MESSAGE_BYTES,
   MAX_PLAYERS,
+  MAX_VOICE_MEMBERS,
+  MAX_VOICE_SIGNAL_BYTES,
   MIN_PLAYERS,
   RECONNECT_GRACE_MS,
   ROOM_EXPIRY_MS,
@@ -31,6 +33,7 @@ import {
   type RoomSettings,
   type ServerMessage,
   type SystemMessage,
+  type VoiceMember,
 } from '../../shared/protocol';
 import { CATALOG, normalizeWord } from './catalog';
 import type { Env } from './env';
@@ -98,6 +101,8 @@ interface StoredRoomState {
   emptySince: number | null;
   expiryAt: number | null;
   alarmAt: number | null;
+  /** Voice call members in join order (S45); missing in rooms stored before voice. */
+  voice: VoiceMember[];
 }
 
 interface SocketAttachment {
@@ -245,6 +250,7 @@ export class Room implements DurableObject {
       }
       loaded.nextPlayerId = Math.max(max + 1, loaded.players.length + 1);
     }
+    if (!Array.isArray(loaded.voice)) loaded.voice = [];
     const legacy = loaded as unknown as Record<string, unknown>;
     delete legacy.hostLeftAt;
     delete legacy.hostDeadline;
@@ -283,6 +289,7 @@ export class Room implements DurableObject {
       emptySince: now,
       expiryAt: now + ROOM_EXPIRY_MS,
       alarmAt: null,
+      voice: [],
     };
     this.loaded = true;
     await this.scheduleNextAlarm(now);
@@ -372,6 +379,7 @@ export class Room implements DurableObject {
         ...state.settings,
         categories: [...state.settings.categories],
       },
+      voice: state.voice.map((member) => ({ ...member })),
     };
   }
 
@@ -1383,6 +1391,7 @@ export class Room implements DurableObject {
     now: number,
   ): Promise<void> {
     if (player.left) return;
+    state.voice = state.voice.filter((member) => member.playerId !== player.id);
     const game = this.currentGame(state);
     if (game === null && !state.started) {
       const index = state.players.indexOf(player);
@@ -1506,6 +1515,83 @@ export class Room implements DurableObject {
     this.broadcastLobby(state);
   }
 
+  /* --------------------------------- voice (S45) ------------------------------- */
+
+  private voiceMember(state: StoredRoomState, playerId: string): VoiceMember | undefined {
+    return state.voice.find((member) => member.playerId === playerId);
+  }
+
+  private async handleVoiceJoin(
+    ws: WebSocket,
+    state: StoredRoomState,
+    player: StoredPlayer,
+  ): Promise<void> {
+    if (this.voiceMember(state, player.id) === undefined) {
+      if (state.voice.length >= MAX_VOICE_MEMBERS) {
+        this.sendTo(ws, protocolError('voice_full', `La voz está llena (máximo ${MAX_VOICE_MEMBERS}).`));
+        return;
+      }
+      state.voice.push({ playerId: player.id, muted: false });
+      await this.save();
+    }
+    this.broadcastLobby(state);
+  }
+
+  private async handleVoiceLeave(state: StoredRoomState, player: StoredPlayer): Promise<void> {
+    if (this.voiceMember(state, player.id) === undefined) return;
+    state.voice = state.voice.filter((member) => member.playerId !== player.id);
+    await this.save();
+    this.broadcastLobby(state);
+  }
+
+  private async handleVoiceMute(
+    ws: WebSocket,
+    state: StoredRoomState,
+    player: StoredPlayer,
+    parsed: Record<string, unknown>,
+  ): Promise<void> {
+    const member = this.voiceMember(state, player.id);
+    if (member === undefined || typeof parsed.muted !== 'boolean') {
+      this.sendTo(ws, protocolError('invalid_voice', 'No estás en la voz'));
+      return;
+    }
+    member.muted = parsed.muted;
+    await this.save();
+    this.broadcastLobby(state);
+  }
+
+  private handleVoiceSignal(
+    ws: WebSocket,
+    state: StoredRoomState,
+    player: StoredPlayer,
+    parsed: Record<string, unknown>,
+  ): void {
+    const to = parsed.to;
+    const data = parsed.data;
+    const validData =
+      isRecord(data) &&
+      (data.kind === 'offer' || data.kind === 'answer') &&
+      typeof data.sdp === 'string';
+    if (
+      typeof to !== 'string' ||
+      !validData ||
+      to === player.id ||
+      this.voiceMember(state, player.id) === undefined ||
+      this.voiceMember(state, to) === undefined
+    ) {
+      this.sendTo(ws, protocolError('invalid_voice', 'No se pudo enviar el audio a ese jugador'));
+      return;
+    }
+    const message: ServerMessage = {
+      type: 'voiceSignal',
+      from: player.id,
+      data: { kind: data.kind as 'offer' | 'answer', sdp: data.sdp as string },
+    };
+    for (const socket of this.ctx.getWebSockets()) {
+      if (this.attachmentOf(socket).playerId === to) this.sendTo(socket, message);
+    }
+  }
+
   private allowSocketMessage(ws: WebSocket, now: number): boolean {
     const previous = this.socketRate.get(ws) ?? [];
     const recent = previous.filter((timestamp) => now - timestamp < SOCKET_WINDOW_MS);
@@ -1541,7 +1627,7 @@ export class Room implements DurableObject {
       bytes = message.byteLength;
       text = new TextDecoder().decode(message);
     }
-    if (bytes > MAX_MESSAGE_BYTES) {
+    if (bytes > MAX_VOICE_SIGNAL_BYTES) {
       try {
         ws.close(1009, 'Mensaje demasiado grande');
       } catch {
@@ -1557,6 +1643,14 @@ export class Room implements DurableObject {
     try {
       parsed = JSON.parse(text);
     } catch {
+      if (bytes > MAX_MESSAGE_BYTES) {
+        try {
+          ws.close(1009, 'Mensaje demasiado grande');
+        } catch {
+          // already closed
+        }
+        return;
+      }
       this.sendTo(ws, protocolError('invalid_json', 'El mensaje no es JSON válido'));
       return;
     }
@@ -1565,6 +1659,14 @@ export class Room implements DurableObject {
       return;
     }
     const type = parsed.type;
+    if (bytes > MAX_MESSAGE_BYTES && type !== 'voiceSignal') {
+      try {
+        ws.close(1009, 'Mensaje demasiado grande');
+      } catch {
+        // already closed
+      }
+      return;
+    }
     if (typeof type !== 'string') {
       this.sendTo(ws, protocolError('invalid_message', 'El mensaje no es válido'));
       return;
@@ -1625,6 +1727,18 @@ export class Room implements DurableObject {
         return;
       case 'leave':
         await this.handleLeave(ws, state, player, now);
+        return;
+      case 'voiceJoin':
+        await this.handleVoiceJoin(ws, state, player);
+        return;
+      case 'voiceLeave':
+        await this.handleVoiceLeave(state, player);
+        return;
+      case 'voiceMute':
+        await this.handleVoiceMute(ws, state, player, parsed);
+        return;
+      case 'voiceSignal':
+        this.handleVoiceSignal(ws, state, player, parsed);
         return;
       default:
         this.sendTo(ws, protocolError('unknown_message', 'Ese mensaje no existe'));
