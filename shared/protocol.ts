@@ -30,16 +30,46 @@ export const MIN_PLAYERS_WITH_OPTIONAL_ROLE = 5;
 export const VOTE_DURATION_MS = 90 * 1000;
 /** Camaleón shows a 4×4 grid from one category (S49). */
 export const CAMALEON_GRID_SIZE = 16;
+/** Infiltrado questioning phase duration in ms (S51). */
+export const INFILTRADO_QUESTION_MS = 240 * 1000;
+/** Dibujo has at least 4 players and two laps by default (S52). */
+export const DIBUJO_MIN_PLAYERS = 4;
+export const INFILTRADO_MIN_PLAYERS = 4;
+export const DEFAULT_DRAW_LAPS = 2;
+/** Bounds for public drawing strokes (S52). */
+export const MAX_STROKE_POINTS = 500;
+export const MAX_STROKES = 200;
 
 export type GameMode =
   | 'classic'
   | 'incognito'
   | 'chaos'
   | 'dosPalabras'
-  | 'camaleon';
-export type GamePhase = 'ready' | 'clue' | 'vote' | 'lastChance' | 'result' | 'final';
+  | 'camaleon'
+  | 'preguntas'
+  | 'infiltrado'
+  | 'dibujo';
+export type GamePhase =
+  | 'ready'
+  | 'maestro'
+  | 'answer'
+  | 'questionReveal'
+  | 'questioning'
+  | 'draw'
+  | 'clue'
+  | 'vote'
+  | 'lastChance'
+  | 'result'
+  | 'final';
 export type RoomPhase = 'lobby' | GamePhase;
-export type Role = 'impostor' | 'citizen' | 'mrWhite' | 'bufon';
+export type Role =
+  | 'impostor'
+  | 'citizen'
+  | 'mrWhite'
+  | 'bufon'
+  | 'maestro'
+  | 'infiltrado'
+  | 'bystander';
 
 export interface RoomSettings {
   mode: GameMode;
@@ -134,6 +164,27 @@ export interface NextRoundMessage {
   type: 'nextRound';
 }
 
+/** Preguntas: host advances the answer turn / reveal to vote (S50). */
+export interface NextAnswerMessage {
+  type: 'nextAnswer';
+}
+
+/** Infiltrado: host deals cards after the public Maestro announcement (S51). */
+export interface DealCardsMessage {
+  type: 'dealCards';
+}
+
+/** Infiltrado: host announces the word was guessed and opens the vote (S51). */
+export interface InfiltradoGuessedMessage {
+  type: 'infiltradoGuessed';
+}
+
+/** Dibujo: current drawer confirms one continuous stroke, normalized 0..1 (S52). */
+export interface DrawStrokeMessage {
+  type: 'drawStroke';
+  points: Array<[number, number]>;
+}
+
 export interface ChatMessage {
   type: 'chat';
   text: string;
@@ -174,6 +225,10 @@ export type ClientMessage =
   | CloseVoteMessage
   | GuessMessage
   | NextRoundMessage
+  | NextAnswerMessage
+  | DealCardsMessage
+  | InfiltradoGuessedMessage
+  | DrawStrokeMessage
   | ChatMessage
   | LeaveMessage
   | VoiceJoinMessage
@@ -223,6 +278,14 @@ export interface CardMessage {
   fakeWord?: string;
   /** Camaleón 4×4 grid including the secret word (S49); plain for impostor and Mr. White. */
   grid?: string[];
+  /** Preguntas question for this player (S50); omitted for Mr. White. */
+  question?: string;
+}
+
+/** One public drawing stroke, normalized to a 0..1 square (S52). */
+export interface DrawStroke {
+  playerId: string;
+  points: Array<[number, number]>;
 }
 
 export interface PhaseMessage {
@@ -241,6 +304,17 @@ export interface PhaseMessage {
   grid?: string[];
   /** Camaleón public category name (ready/clue/vote/lastChance, S49). */
   category?: string;
+  /** Preguntas citizens question revealed publicly in questionReveal (S50). */
+  citizenQuestion?: string;
+  /** Infiltrado public Maestro player id in the maestro phase (S51). */
+  maestroId?: string;
+  /** Infiltrado server-authoritative 4:00 questioning deadline epoch ms (S51). */
+  questionDeadline?: number;
+  /** Dibujo current lap (1-based) and total laps in draw phase (S52). */
+  lap?: number;
+  lapTotal?: number;
+  /** Dibujo public strokes in draw/vote/lastChance phases (S52). */
+  strokes?: DrawStroke[];
 }
 
 export interface ReadyStateMessage {
@@ -269,6 +343,8 @@ export interface VoteBroadcastMessage {
   voteDeadline?: number;
   /** Camaleón public 4×4 grid (S49). */
   grid?: string[];
+  /** Dibujo public strokes while voting (S52). */
+  strokes?: DrawStroke[];
 }
 
 export interface EliminatedMessage {
@@ -304,9 +380,14 @@ export interface ResultMessage {
   secondWord?: string;
   /** Camaleón 4×4 grid with the secret word highlighted via `word` (S49). */
   grid?: string[];
+  /** Preguntas citizens question revealed in the result (S50). */
+  citizenQuestion?: string;
+  /** Dibujo final drawing of the round (S52). */
+  strokes?: DrawStroke[];
   category: string;
   accusedId: string;
-  accusedRole: Role;
+  /** Infiltrado timeout has no accused (`none`); classic modes keep a role. */
+  accusedRole: Role | 'none';
   eliminated: ResultEliminated[];
   impostorIds: string[];
   citizensWin: boolean;
@@ -317,7 +398,12 @@ export interface ResultMessage {
   mrWhiteWon?: boolean;
   /** Bufón was voted out and won alone (S46). */
   bufonWon?: boolean;
-  /** All active players' roles revealed for this round (S46). */
+  /** Infiltrado outcome (S51). */
+  outcome?: 'caught' | 'escaped' | 'timeout';
+  /** Infiltrado public Maestro and secret Infiltrado player ids (S51). */
+  maestroId?: string;
+  infiltradoId?: string;
+  /** All active players' roles revealed for this round (S46/S51). */
   roles?: Record<string, Role>;
   tieBreak: boolean;
   tieBreakCandidates: string[];
@@ -391,6 +477,7 @@ export type ErrorCode =
   | 'no_votes'
   | 'invalid_chat'
   | 'invalid_guess'
+  | 'invalid_stroke'
   | 'rate_limited'
   | 'voice_full'
   | 'invalid_voice';

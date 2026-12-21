@@ -5,20 +5,55 @@ import {
   type Category,
   type WordEntry,
 } from '../catalog';
+import {
+  QUESTION_BANK,
+  findQuestionPair,
+  type QuestionPair,
+} from '../questions';
 
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 20;
 export const DEFAULT_ROUNDS = 5;
 export const MIN_PLAYERS_WITH_OPTIONAL_ROLE = 5;
 export const CAMALEON_GRID_SIZE = 16;
+export const DIBUJO_MIN_PLAYERS = 4;
+export const INFILTRADO_MIN_PLAYERS = 4;
 
 export type GameMode =
   | 'classic'
   | 'incognito'
   | 'chaos'
   | 'dosPalabras'
-  | 'camaleon';
-export type Role = 'impostor' | 'citizen' | 'mrWhite' | 'bufon';
+  | 'camaleon'
+  | 'preguntas'
+  | 'infiltrado'
+  | 'dibujo';
+export type Role =
+  | 'impostor'
+  | 'citizen'
+  | 'mrWhite'
+  | 'bufon'
+  | 'maestro'
+  | 'infiltrado'
+  | 'bystander';
+
+export function minPlayersFor(mode: GameMode): number {
+  return mode === 'dibujo' || mode === 'infiltrado'
+    ? 4
+    : MIN_PLAYERS;
+}
+
+const PSEUDO_QUESTION_CATEGORY: Category = {
+  id: 'preguntas',
+  name: '',
+  icon: 'star',
+  spicy: false,
+  words: [],
+};
+
+function questionWord(pair: QuestionPair): WordEntry {
+  return { word: pair.citizens, hint: '', difficulty: 1 };
+}
 export type RandomSource = () => number;
 
 export function seededRandom(seed: number): RandomSource {
@@ -75,6 +110,9 @@ const MODES: readonly GameMode[] = [
   'chaos',
   'dosPalabras',
   'camaleon',
+  'preguntas',
+  'infiltrado',
+  'dibujo',
 ];
 const KNOWN_CATEGORIES = new Set(CATALOG.map((category) => category.id));
 
@@ -92,12 +130,16 @@ export class GameSettings {
   constructor(input: GameSettingsInput) {
     const mode = input.mode ?? 'classic';
     if (!MODES.includes(mode)) throw new Error(`Unsupported mode ${String(mode)}`);
-    if (input.players.length < MIN_PLAYERS || input.players.length > MAX_PLAYERS) {
-      throw new Error(`${mode} needs between ${MIN_PLAYERS} and ${MAX_PLAYERS} players`);
+    const minPlayers = minPlayersFor(mode);
+    if (input.players.length < minPlayers || input.players.length > MAX_PLAYERS) {
+      throw new Error(`${mode} needs between ${minPlayers} and ${MAX_PLAYERS} players`);
     }
-    const mrWhite = input.mrWhite ?? false;
-    const bufon = input.bufon ?? false;
-    const contrarreloj = input.contrarreloj ?? false;
+    const infiltrado = mode === 'infiltrado';
+    const questions = mode === 'preguntas';
+    const mrWhite = infiltrado ? false : (input.mrWhite ?? false);
+    const bufon = infiltrado ? false : (input.bufon ?? false);
+    const contrarreloj = infiltrado ? false : (input.contrarreloj ?? false);
+    const hintsOn = infiltrado ? false : (input.hintsOn ?? true);
     if (mrWhite && input.players.length < MIN_PLAYERS_WITH_OPTIONAL_ROLE) {
       throw new Error(
         `Mr. White necesita al menos ${MIN_PLAYERS_WITH_OPTIONAL_ROLE} jugadores`,
@@ -108,14 +150,17 @@ export class GameSettings {
         `Bufón necesita al menos ${MIN_PLAYERS_WITH_OPTIONAL_ROLE} jugadores`,
       );
     }
-    if (input.categoryIds.length === 0) {
-      throw new Error('Pick at least one category');
-    }
-    for (const id of input.categoryIds) {
-      if (!KNOWN_CATEGORIES.has(id)) throw new Error(`Unknown category ${id}`);
+    const categoryIds = questions ? [] : [...input.categoryIds];
+    if (!questions) {
+      if (categoryIds.length === 0) {
+        throw new Error('Pick at least one category');
+      }
+      for (const id of categoryIds) {
+        if (!KNOWN_CATEGORIES.has(id)) throw new Error(`Unknown category ${id}`);
+      }
     }
     if (mode === 'camaleon') {
-      const hasValidCategory = catalogByIds(input.categoryIds).some(
+      const hasValidCategory = catalogByIds(categoryIds).some(
         (category) => category.words.length >= CAMALEON_GRID_SIZE,
       );
       if (!hasValidCategory) {
@@ -131,15 +176,17 @@ export class GameSettings {
     const maxImpostors = maxImpostorsFor(input.players.length, mrWhite);
     const requestedImpostors = input.impostorCount ?? 1;
     const minImpostors = maxImpostors === 0 ? 0 : 1;
-    const impostorCount = Math.max(
-      minImpostors,
-      Math.min(maxImpostors, Math.floor(requestedImpostors)),
-    );
+    const impostorCount = infiltrado
+      ? 0
+      : Math.max(
+          minImpostors,
+          Math.min(maxImpostors, Math.floor(requestedImpostors)),
+        );
     this.players = Object.freeze([...input.players]);
-    this.categoryIds = Object.freeze([...input.categoryIds]);
+    this.categoryIds = Object.freeze(categoryIds);
     this.mode = mode;
     this.impostorCount = impostorCount;
-    this.hintsOn = input.hintsOn ?? true;
+    this.hintsOn = hintsOn;
     this.rounds = rounds;
     this.mrWhite = mrWhite;
     this.bufon = bufon;
@@ -156,7 +203,10 @@ export interface RoleCard {
   categoryName: string | null;
   isMrWhite: boolean;
   isBufon: boolean;
+  isMaestro: boolean;
+  isInfiltrado: boolean;
   grid: string[] | null;
+  question: string | null;
 }
 
 export class RoundResult {
@@ -167,6 +217,9 @@ export class RoundResult {
   readonly mrWhiteWon: boolean;
   readonly bufonWon: boolean;
   readonly timedOut: boolean;
+  readonly infiltradoCaught: boolean;
+  readonly infiltradoWon: boolean;
+  readonly infiltradoTimedOut: boolean;
   readonly gains: Record<number, number>;
 
   constructor(input: {
@@ -177,6 +230,9 @@ export class RoundResult {
     mrWhiteWon?: boolean;
     bufonWon?: boolean;
     timedOut?: boolean;
+    infiltradoCaught?: boolean;
+    infiltradoWon?: boolean;
+    infiltradoTimedOut?: boolean;
     gains: Record<number, number>;
   }) {
     this.eliminated = Object.freeze([...input.eliminated]);
@@ -186,6 +242,9 @@ export class RoundResult {
     this.mrWhiteWon = input.mrWhiteWon ?? false;
     this.bufonWon = input.bufonWon ?? false;
     this.timedOut = input.timedOut ?? false;
+    this.infiltradoCaught = input.infiltradoCaught ?? false;
+    this.infiltradoWon = input.infiltradoWon ?? false;
+    this.infiltradoTimedOut = input.infiltradoTimedOut ?? false;
     this.gains = Object.freeze({ ...input.gains });
   }
 
@@ -213,13 +272,16 @@ export interface RoundInput {
   fakeWord: string | null;
   mrWhite?: number | null;
   bufon?: number | null;
+  maestro?: number | null;
+  infiltrado?: number | null;
+  questionPair?: QuestionPair | null;
   camaleonGrid?: readonly string[] | null;
   left?: ReadonlySet<number>;
 }
 
 export class Round {
   readonly number: number;
-  readonly word: WordEntry;
+  word: WordEntry;
   readonly secondWord: WordEntry | null;
   readonly impostorWord: string | null;
   readonly category: Category;
@@ -230,6 +292,9 @@ export class Round {
   readonly fakeWord: string | null;
   readonly mrWhite: number | null;
   readonly bufon: number | null;
+  readonly maestro: number | null;
+  readonly infiltrado: number | null;
+  questionPair: QuestionPair | null;
   readonly camaleonGrid: readonly string[] | null;
   readonly left: ReadonlySet<number>;
   readonly eliminated: number[] = [];
@@ -249,6 +314,9 @@ export class Round {
     this.fakeWord = input.fakeWord;
     this.mrWhite = input.mrWhite ?? null;
     this.bufon = input.bufon ?? null;
+    this.maestro = input.maestro ?? null;
+    this.infiltrado = input.infiltrado ?? null;
+    this.questionPair = input.questionPair ?? null;
     this.camaleonGrid =
       input.camaleonGrid === null || input.camaleonGrid === undefined
         ? null
@@ -257,6 +325,11 @@ export class Round {
   }
 
   roleFor(player: number): Role {
+    if (this.mode === 'infiltrado') {
+      if (player === this.maestro) return 'maestro';
+      if (player === this.infiltrado) return 'infiltrado';
+      return 'bystander';
+    }
     if (this.mrWhite === player) return 'mrWhite';
     if (this.bufon === player) return 'bufon';
     if (this.impostors.has(player)) return 'impostor';
@@ -303,17 +376,102 @@ export class Round {
       this.mode === 'camaleon' && this.camaleonGrid !== null
         ? [...this.camaleonGrid]
         : null;
+    if (this.mode === 'infiltrado') {
+      if (role === 'maestro') {
+        return {
+          role,
+          isImpostor: false,
+          showsImpostorLabel: false,
+          text: this.word.word,
+          secondWord: null,
+          categoryName: this.category.name,
+          isMrWhite: false,
+          isBufon: false,
+          isMaestro: true,
+          isInfiltrado: false,
+          grid: null,
+          question: null,
+        };
+      }
+      if (role === 'infiltrado') {
+        return {
+          role,
+          isImpostor: false,
+          showsImpostorLabel: false,
+          text: this.word.word,
+          secondWord: null,
+          categoryName: this.category.name,
+          isMrWhite: false,
+          isBufon: false,
+          isMaestro: false,
+          isInfiltrado: true,
+          grid: null,
+          question: null,
+        };
+      }
+      return {
+        role: 'bystander',
+        isImpostor: false,
+        showsImpostorLabel: false,
+        text: null,
+        secondWord: null,
+        categoryName: this.category.name,
+        isMrWhite: false,
+        isBufon: false,
+        isMaestro: false,
+        isInfiltrado: false,
+        grid: null,
+        question: null,
+      };
+    }
     if (role === 'mrWhite') {
       return {
         role,
         isImpostor: false,
-        showsImpostorLabel: true,
+        showsImpostorLabel: this.mode === 'preguntas' ? false : true,
         text: null,
         secondWord: null,
         categoryName: null,
         isMrWhite: true,
         isBufon: false,
+        isMaestro: false,
+        isInfiltrado: false,
         grid,
+        question: null,
+      };
+    }
+    if (this.mode === 'preguntas') {
+      const pair = this.questionPair!;
+      if (role === 'bufon') {
+        return {
+          role,
+          isImpostor: false,
+          showsImpostorLabel: false,
+          text: null,
+          secondWord: null,
+          categoryName: null,
+          isMrWhite: false,
+          isBufon: true,
+          isMaestro: false,
+          isInfiltrado: false,
+          grid: null,
+          question: pair.citizens,
+        };
+      }
+      const isImpostor = role === 'impostor';
+      return {
+        role,
+        isImpostor,
+        showsImpostorLabel: false,
+        text: null,
+        secondWord: null,
+        categoryName: null,
+        isMrWhite: false,
+        isBufon: false,
+        isMaestro: false,
+        isInfiltrado: false,
+        grid: null,
+        question: isImpostor ? pair.impostor : pair.citizens,
       };
     }
     if (role === 'bufon') {
@@ -329,7 +487,10 @@ export class Round {
         categoryName: this.category.name,
         isMrWhite: false,
         isBufon: true,
+        isMaestro: false,
+        isInfiltrado: false,
         grid,
+        question: null,
       };
     }
     if (role === 'citizen') {
@@ -345,7 +506,10 @@ export class Round {
         categoryName: this.category.name,
         isMrWhite: false,
         isBufon: false,
+        isMaestro: false,
+        isInfiltrado: false,
         grid,
+        question: null,
       };
     }
     if (this.mode === 'camaleon') {
@@ -358,7 +522,10 @@ export class Round {
         categoryName: this.category.name,
         isMrWhite: false,
         isBufon: false,
+        isMaestro: false,
+        isInfiltrado: false,
         grid,
+        question: null,
       };
     }
     if (this.mode === 'incognito') {
@@ -371,7 +538,10 @@ export class Round {
         categoryName: this.category.name,
         isMrWhite: false,
         isBufon: false,
+        isMaestro: false,
+        isInfiltrado: false,
         grid: null,
+        question: null,
       };
     }
     if (this.mode === 'dosPalabras') {
@@ -384,7 +554,10 @@ export class Round {
         categoryName: this.category.name,
         isMrWhite: false,
         isBufon: false,
+        isMaestro: false,
+        isInfiltrado: false,
         grid: null,
+        question: null,
       };
     }
     return {
@@ -396,7 +569,10 @@ export class Round {
       categoryName: this.category.name,
       isMrWhite: false,
       isBufon: false,
+      isMaestro: false,
+      isInfiltrado: false,
       grid: null,
+      question: null,
     };
   }
 }
@@ -404,13 +580,17 @@ export class Round {
 export type VoteOutcome =
   | 'continues'
   | 'impostorsWin'
+  | 'citizensWin'
   | 'impostorCaught'
   | 'mrWhiteCaught'
-  | 'bufonWins';
+  | 'bufonWins'
+  | 'infiltradoCaught'
+  | 'infiltradoWon';
 
 export interface GameOptions {
   rng?: RandomSource;
   recentWords?: Iterable<string>;
+  recentQuestions?: Iterable<string>;
   left?: Iterable<number>;
 }
 
@@ -434,6 +614,9 @@ export interface SerializedResult {
   mrWhiteWon?: boolean;
   bufonWon?: boolean;
   timedOut?: boolean;
+  infiltradoCaught?: boolean;
+  infiltradoWon?: boolean;
+  infiltradoTimedOut?: boolean;
   gains: Record<string, number>;
 }
 
@@ -448,6 +631,10 @@ export interface SerializedRound {
   speakingOrder: number[];
   mrWhite: number | null;
   bufon: number | null;
+  maestro?: number | null;
+  infiltrado?: number | null;
+  questionCitizens?: string | null;
+  questionImpostor?: string | null;
   camaleonGrid: string[] | null;
   eliminated: number[];
   awaitingEscapeGuess: boolean;
@@ -459,6 +646,8 @@ export interface GameSnapshot {
   rounds: SerializedRound[];
   scores: number[];
   usedWords: string[];
+  usedQuestions?: string[];
+  lastMaestro?: number | null;
   left?: number[];
 }
 
@@ -467,8 +656,11 @@ export class Game {
   readonly rounds: Round[] = [];
   readonly scores: number[];
   readonly usedWords: string[] = [];
+  readonly usedQuestions: string[] = [];
+  private lastMaestro: number | null = null;
   private readonly rng: RandomSource;
   private readonly recent: Set<string>;
+  private readonly recentQuestions: Set<string>;
   private readonly leftSet: Set<number>;
 
   constructor(settings: GameSettings, options: GameOptions = {}) {
@@ -476,6 +668,11 @@ export class Game {
     this.rng = options.rng ?? Math.random;
     this.recent = new Set(
       [...(options.recentWords ?? [])].map((word) => normalizeWord(word)),
+    );
+    this.recentQuestions = new Set(
+      [...(options.recentQuestions ?? [])].map((question) =>
+        normalizeWord(question),
+      ),
     );
     this.leftSet = new Set(options.left ?? []);
     this.scores = Array.from({ length: settings.players.length }, () => 0);
@@ -504,9 +701,12 @@ export class Game {
     );
     const activeCount = activeIndices.length;
     if (activeCount === 0) throw new Error('No players left in the game');
+    const infiltrado = this.settings.mode === 'infiltrado';
+    const questions = this.settings.mode === 'preguntas';
     const maxImpostors = maxImpostorsFor(activeCount, this.settings.mrWhite);
-    const count =
-      this.settings.mode === 'chaos'
+    const count = infiltrado
+      ? 0
+      : this.settings.mode === 'chaos'
         ? maxImpostors <= 0
           ? 0
           : 1 + randomIndex(this.rng, maxImpostors)
@@ -525,7 +725,7 @@ export class Game {
       this.rng,
       eligible.length >= count ? eligible : activeIndices,
     );
-    const impostors = new Set(seats.slice(0, count));
+    const impostors = infiltrado ? new Set<number>() : new Set(seats.slice(0, count));
     const speakingOrder = shuffled(this.rng, activeIndices);
 
     let word: WordEntry;
@@ -533,7 +733,13 @@ export class Game {
     let impostorWord: string | null = null;
     let category: Category;
     let camaleonGrid: string[] | null = null;
-    if (this.settings.mode === 'camaleon') {
+    let questionPair: QuestionPair | null = null;
+    if (questions) {
+      questionPair = this.pickQuestion();
+      word = questionWord(questionPair);
+      category = PSEUDO_QUESTION_CATEGORY;
+      this.usedQuestions.push(questionPair.key);
+    } else if (this.settings.mode === 'camaleon') {
       const picked = this.pickCamaleon();
       category = picked.category;
       word = picked.secret;
@@ -566,7 +772,7 @@ export class Game {
 
     let mrWhiteSeat: number | null = null;
     let bufonSeat: number | null = null;
-    if (this.settings.mrWhite || this.settings.bufon) {
+    if (!infiltrado && (this.settings.mrWhite || this.settings.bufon)) {
       const rest = shuffled(
         this.rng,
         activeIndices.filter((index) => !impostors.has(index)),
@@ -579,6 +785,19 @@ export class Game {
       if (this.settings.bufon && cursor < rest.length) {
         bufonSeat = rest[cursor]!;
       }
+    }
+
+    let maestroSeat: number | null = null;
+    let infiltradoSeat: number | null = null;
+    if (infiltrado) {
+      const candidates = activeIndices.filter(
+        (index) => index !== this.lastMaestro,
+      );
+      const pool = candidates.length > 0 ? candidates : activeIndices;
+      maestroSeat = pool[randomIndex(this.rng, pool.length)]!;
+      this.lastMaestro = maestroSeat;
+      const rest = activeIndices.filter((index) => index !== maestroSeat);
+      infiltradoSeat = rest[randomIndex(this.rng, rest.length)]!;
     }
 
     const round = new Round({
@@ -594,6 +813,9 @@ export class Game {
       fakeWord,
       mrWhite: mrWhiteSeat,
       bufon: bufonSeat,
+      maestro: maestroSeat,
+      infiltrado: infiltradoSeat,
+      questionPair,
       camaleonGrid,
       left: this.leftSet,
     });
@@ -614,6 +836,12 @@ export class Game {
     this.leftSet.add(player);
     const round = this.current;
     if (round === null || round.result !== null) return;
+    if (round.mode === 'infiltrado') {
+      if (player === round.infiltrado) {
+        this.finishInfiltrado(round, { timedOut: true });
+      }
+      return;
+    }
     if (round.awaitingEscapeGuess) {
       const accused = round.eliminated[round.eliminated.length - 1];
       if (accused === player) {
@@ -647,10 +875,36 @@ export class Game {
     ) {
       throw new Error(`Player ${player} cannot be voted out`);
     }
+    if (round.mode === 'infiltrado') {
+      if (player === round.maestro) {
+        throw new Error('The Maestro cannot be voted out');
+      }
+      round.eliminated.push(player);
+      if (player === round.infiltrado) {
+        this.finishInfiltrado(round, { caught: true });
+        return 'infiltradoCaught';
+      }
+      this.finishInfiltrado(round, { won: true });
+      return 'infiltradoWon';
+    }
     round.eliminated.push(player);
     if (round.bufon === player) {
       this.finish(round, 'bufon', false);
       return 'bufonWins';
+    }
+    if (round.mode === 'preguntas') {
+      const wasEvil =
+        round.mrWhite === player || round.impostors.has(player);
+      if (!wasEvil && round.evilLeft >= round.citizensLeft) {
+        this.finish(round, 'impostors', false);
+        return 'impostorsWin';
+      }
+      if (round.impostorsLeft === 0 && !round.mrWhiteAlive) {
+        this.finish(round, 'citizens', false);
+        return 'citizensWin';
+      }
+      this.dealQuestion(round);
+      return 'continues';
     }
     if (round.mrWhite === player) {
       round.awaitingEscapeGuess = true;
@@ -695,10 +949,64 @@ export class Game {
   /** Contrarreloj expiry ends the vote with the impostors' side winning (S47). */
   timeOut(): RoundResult {
     const round = this.current;
-    if (round === null || round.result !== null || round.awaitingEscapeGuess) {
+    if (
+      round === null ||
+      round.mode === 'infiltrado' ||
+      round.result !== null ||
+      round.awaitingEscapeGuess
+    ) {
       throw new Error('No vote is open');
     }
     return this.finish(round, 'impostors', false, true);
+  }
+
+  /** Infiltrado 4:00 expiry ends the round with no points (S51). */
+  infiltradoTimeOut(): RoundResult {
+    const round = this.current;
+    if (
+      round === null ||
+      round.mode !== 'infiltrado' ||
+      round.result !== null ||
+      round.awaitingEscapeGuess
+    ) {
+      throw new Error('No Infiltrado round is open');
+    }
+    return this.finishInfiltrado(round, { timedOut: true });
+  }
+
+  private finishInfiltrado(
+    round: Round,
+    options: { caught?: boolean; won?: boolean; timedOut?: boolean } = {},
+  ): RoundResult {
+    const caught = options.caught ?? false;
+    const won = options.won ?? false;
+    const timedOut = options.timedOut ?? false;
+    const gains: Record<number, number> = {};
+    const award = (player: number, points: number): void => {
+      this.scores[player] = (this.scores[player] ?? 0) + points;
+      gains[player] = (gains[player] ?? 0) + points;
+    };
+    const infiltrado = round.infiltrado;
+    if (caught && infiltrado !== null) {
+      for (let i = 0; i < this.settings.players.length; i++) {
+        if (i !== infiltrado && !this.leftSet.has(i)) award(i, 1);
+      }
+    } else if (won && infiltrado !== null && !this.leftSet.has(infiltrado)) {
+      award(infiltrado, 2);
+    }
+    const result = new RoundResult({
+      eliminated: [...round.eliminated],
+      escapeGuessed: false,
+      citizensWin: caught,
+      impostors: [],
+      timedOut,
+      infiltradoCaught: caught,
+      infiltradoWon: won,
+      infiltradoTimedOut: timedOut,
+      gains,
+    });
+    round.result = result;
+    return result;
   }
 
   snapshot(): GameSnapshot {
@@ -725,6 +1033,10 @@ export class Game {
         speakingOrder: [...round.speakingOrder],
         mrWhite: round.mrWhite,
         bufon: round.bufon,
+        maestro: round.maestro,
+        infiltrado: round.infiltrado,
+        questionCitizens: round.questionPair?.citizens ?? null,
+        questionImpostor: round.questionPair?.impostor ?? null,
         camaleonGrid:
           round.camaleonGrid === null ? null : [...round.camaleonGrid],
         eliminated: [...round.eliminated],
@@ -740,6 +1052,9 @@ export class Game {
                 mrWhiteWon: round.result.mrWhiteWon,
                 bufonWon: round.result.bufonWon,
                 timedOut: round.result.timedOut,
+                infiltradoCaught: round.result.infiltradoCaught,
+                infiltradoWon: round.result.infiltradoWon,
+                infiltradoTimedOut: round.result.infiltradoTimedOut,
                 gains: Object.fromEntries(
                   Object.entries(round.result.gains).map(([key, value]) => [
                     String(key),
@@ -750,6 +1065,8 @@ export class Game {
       })),
       scores: [...this.scores],
       usedWords: [...this.usedWords],
+      usedQuestions: [...this.usedQuestions],
+      lastMaestro: this.lastMaestro,
       left: [...this.leftSet],
     };
   }
@@ -762,13 +1079,38 @@ export class Game {
       game.scores[i] = snapshot.scores[i] ?? 0;
     }
     game.usedWords.push(...snapshot.usedWords);
+    game.usedQuestions.push(...(snapshot.usedQuestions ?? []));
+    game.lastMaestro = snapshot.lastMaestro ?? null;
     for (const serialized of snapshot.rounds) {
-      const category = CATALOG.find((candidate) => candidate.id === serialized.categoryId);
-      const word = category?.words.find((entry) => entry.word === serialized.wordWord);
-      if (!category || !word) {
-        throw new Error(
-          `Cannot restore round ${serialized.number}: word ${serialized.wordWord} not in catalog`,
+      let category: Category;
+      let word: WordEntry;
+      let questionPair: QuestionPair | null = null;
+      if (settings.mode === 'preguntas') {
+        const citizens = serialized.questionCitizens ?? serialized.wordWord;
+        const impostor = serialized.questionImpostor ?? '';
+        const found = findQuestionPair(citizens, impostor) ?? findQuestionPair(citizens);
+        if (found === undefined) {
+          throw new Error(
+            `Cannot restore round ${serialized.number}: question ${citizens} not in bank`,
+          );
+        }
+        questionPair = found;
+        word = questionWord(found);
+        category = PSEUDO_QUESTION_CATEGORY;
+      } else {
+        const foundCategory = CATALOG.find(
+          (candidate) => candidate.id === serialized.categoryId,
         );
+        const foundWord = foundCategory?.words.find(
+          (entry) => entry.word === serialized.wordWord,
+        );
+        if (!foundCategory || !foundWord) {
+          throw new Error(
+            `Cannot restore round ${serialized.number}: word ${serialized.wordWord} not in catalog`,
+          );
+        }
+        category = foundCategory;
+        word = foundWord;
       }
       let secondWord: WordEntry | null = null;
       const secondWordText = serialized.secondWordWord ?? null;
@@ -787,6 +1129,7 @@ export class Game {
         secondWord,
         impostorWord: serialized.impostorWord ?? null,
         category,
+        questionPair,
         impostors: new Set(serialized.impostors),
         speakingOrder: serialized.speakingOrder,
         mode: settings.mode,
@@ -794,6 +1137,8 @@ export class Game {
         fakeWord: serialized.fakeWord,
         mrWhite: serialized.mrWhite ?? null,
         bufon: serialized.bufon ?? null,
+        maestro: serialized.maestro ?? null,
+        infiltrado: serialized.infiltrado ?? null,
         camaleonGrid: serialized.camaleonGrid ?? null,
         left: game.leftSet,
       });
@@ -812,6 +1157,9 @@ export class Game {
           mrWhiteWon: serialized.result.mrWhiteWon ?? false,
           bufonWon: serialized.result.bufonWon ?? false,
           timedOut: serialized.result.timedOut ?? false,
+          infiltradoCaught: serialized.result.infiltradoCaught ?? false,
+          infiltradoWon: serialized.result.infiltradoWon ?? false,
+          infiltradoTimedOut: serialized.result.infiltradoTimedOut ?? false,
           gains,
         });
       }
@@ -869,6 +1217,26 @@ export class Game {
     });
     round.result = result;
     return result;
+  }
+
+  private pickQuestion(): QuestionPair {
+    const used = new Set(this.usedQuestions.map((key) => normalizeWord(key)));
+    let options = QUESTION_BANK.filter(
+      (pair) => !used.has(pair.key) && !this.recentQuestions.has(pair.key),
+    );
+    if (options.length === 0) {
+      options = QUESTION_BANK.filter((pair) => !used.has(pair.key));
+    }
+    if (options.length === 0) options = [...QUESTION_BANK];
+    return options[randomIndex(this.rng, options.length)]!;
+  }
+
+  private dealQuestion(round: Round): QuestionPair {
+    const pair = this.pickQuestion();
+    this.usedQuestions.push(pair.key);
+    round.questionPair = pair;
+    round.word = questionWord(pair);
+    return pair;
   }
 
   private pickWord(): { category: Category; word: WordEntry } {
