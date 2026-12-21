@@ -1,11 +1,14 @@
 import {
+  BufonIcon,
   ChevronRightIcon,
   ClockIcon,
   MaskIcon,
+  MrWhiteIcon,
   SparkleIcon,
   TrophyIcon,
 } from '../components/icons';
 import { VoiceChip } from '../components/VoiceChip';
+import { WordGrid } from '../components/WordGrid';
 import type { VoiceState } from '../net/voice';
 import { joinNames, roleLabel, sharedRank } from '../rules';
 import type { RoomView } from '../state/roomState';
@@ -26,13 +29,19 @@ export function ResultScreen({ view, voiceState, onNextRound }: ResultScreenProp
     );
   }
 
-  const headline = result.citizensWin
-    ? '¡LO ATRAPARON!'
-    : result.escapeGuessed
-      ? '¡ADIVINÓ LA PALABRA!'
-      : result.impostorIds.length > 1
-        ? '¡SE ESCAPARON!'
-        : '¡SE ESCAPÓ!';
+  const headline = result.timedOut
+    ? '¡SE ACABÓ EL TIEMPO!'
+    : result.bufonWon
+      ? '¡ERA EL BUFÓN!'
+      : result.mrWhiteWon
+        ? '¡MR. WHITE LA ADIVINÓ!'
+        : result.citizensWin
+          ? '¡LO ATRAPARON!'
+          : result.escapeGuessed
+            ? '¡ADIVINÓ LA PALABRA!'
+            : result.impostorIds.length > 1
+              ? '¡SE ESCAPARON!'
+              : '¡SE ESCAPÓ!';
 
   const impostorNames = result.impostorIds.map(
     (id) => view.players.find((player) => player.id === id)?.name ?? id,
@@ -43,11 +52,22 @@ export function ResultScreen({ view, voiceState, onNextRound }: ResultScreenProp
       : impostorNames.length === 1
         ? `${impostorNames[0]} era el impostor`
         : `${joinNames(impostorNames)} eran los impostores`;
+  const subline = result.bufonWon
+    ? `${result.accusedName} era el Bufón y ganó la ronda`
+    : result.mrWhiteWon
+      ? `${result.accusedName} era Mr. White y adivinó la palabra`
+      : impostorSentence;
+  const showAccused =
+    !result.timedOut &&
+    result.accusedId.trim().length > 0 &&
+    result.accusedName.trim().length > 0;
 
   const scoreboard = [...result.rows].sort(
     (a, b) => b.score - a.score || a.name.localeCompare(b.name),
   );
   const maxScore = scoreboard.length > 0 ? Math.max(...scoreboard.map((row) => row.score)) : 0;
+  const isDosPalabras = result.mode === 'dosPalabras';
+  const isCamaleon = result.mode === 'camaleon';
 
   return (
     <div className="screen result-screen">
@@ -63,20 +83,39 @@ export function ResultScreen({ view, voiceState, onNextRound }: ResultScreenProp
         <div className="zone-main">
           <div className="result-hero">
             <h1 className="result-headline">{headline}</h1>
-            {impostorSentence.length > 0 ? (
-              <p className="result-subline">{impostorSentence}</p>
+            {subline.length > 0 ? (
+              <p className="result-subline">{subline}</p>
             ) : null}
-            <p className="muted">
-              Acusaron a {result.accusedName} ({roleLabel(result.accusedRole)})
-            </p>
+            {showAccused ? (
+              <p className="muted">
+                Acusaron a {result.accusedName} ({roleLabel(result.accusedRole)})
+              </p>
+            ) : null}
           </div>
 
           <section className="panel word-panel">
             <p className="kicker sticker">
               <SparkleIcon className="kicker-icon" />
-              LA PALABRA ERA
+              {isDosPalabras ? 'LAS PALABRAS ERAN' : 'LA PALABRA ERA'}
             </p>
-            <p className="result-word">{result.word}</p>
+            {isDosPalabras ? (
+              <div className="result-words">
+                <p className="result-word">{result.word}</p>
+                {result.secondWord !== null ? (
+                  <p className="result-word secondary">{result.secondWord}</p>
+                ) : null}
+              </div>
+            ) : (
+              <p className="result-word">{result.word}</p>
+            )}
+            {isCamaleon && result.grid !== null && result.grid.length > 0 ? (
+              <WordGrid
+                words={result.grid}
+                secret={result.word}
+                className="result-word-grid"
+                label="Las 16 palabras"
+              />
+            ) : null}
             <p className="muted">{result.category}</p>
           </section>
 
@@ -111,25 +150,45 @@ export function ResultScreen({ view, voiceState, onNextRound }: ResultScreenProp
               Roles y puntos
             </h2>
             <ul className="result-roles">
-              {result.rows.map((row) => (
-                <li key={row.id} className="result-role-row">
-                  <span className="result-role-name">
-                    {row.name}
-                    <VoiceChip
-                      playerId={row.id}
-                      voice={view.voice}
-                      voiceState={voiceState}
-                      myPlayerId={view.playerId}
-                    />
-                  </span>
-                  <span className={`role-chip${row.isImpostor ? ' impostor' : ''}`}>
-                    {row.isImpostor ? <MaskIcon /> : null}
-                    {roleLabel(row.isImpostor ? 'impostor' : 'citizen')}
-                  </span>
-                  {row.eliminated ? <span className="tag">AFUERA</span> : null}
-                  {row.gain > 0 ? <span className="gain">+{row.gain}</span> : null}
-                </li>
-              ))}
+              {result.rows.map((row) => {
+                const role =
+                  result.roles?.[row.id] ?? (row.isImpostor ? 'impostor' : 'citizen');
+                const chipClass =
+                  role === 'impostor'
+                    ? 'role-chip impostor'
+                    : role === 'mrWhite'
+                      ? 'role-chip mrwhite'
+                      : role === 'bufon'
+                        ? 'role-chip bufon'
+                        : 'role-chip';
+                const icon =
+                  role === 'impostor' ? (
+                    <MaskIcon />
+                  ) : role === 'mrWhite' ? (
+                    <MrWhiteIcon />
+                  ) : role === 'bufon' ? (
+                    <BufonIcon />
+                  ) : null;
+                return (
+                  <li key={row.id} className="result-role-row">
+                    <span className="result-role-name">
+                      {row.name}
+                      <VoiceChip
+                        playerId={row.id}
+                        voice={view.voice}
+                        voiceState={voiceState}
+                        myPlayerId={view.playerId}
+                      />
+                    </span>
+                    <span className={chipClass}>
+                      {icon}
+                      {roleLabel(role)}
+                    </span>
+                    {row.eliminated ? <span className="tag">AFUERA</span> : null}
+                    {row.gain > 0 ? <span className="gain">+{row.gain}</span> : null}
+                  </li>
+                );
+              })}
             </ul>
           </section>
 

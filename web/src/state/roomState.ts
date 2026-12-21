@@ -1,6 +1,7 @@
 import {
   MAX_PLAYERS,
   MIN_PLAYERS,
+  MIN_PLAYERS_WITH_OPTIONAL_ROLE,
   type CardMessage,
   type ClueBroadcastMessage,
   type EliminatedMessage,
@@ -101,6 +102,9 @@ export interface RoomState {
   clues: ClueBroadcastMessage[];
   votedIds: string[];
   votesTotal: number;
+  voteDeadline: number | null;
+  publicGrid: string[] | null;
+  publicCategory: string | null;
   elimination: EliminatedMessage | null;
   guessResult: GuessResultMessage | null;
   result: ResultMessage | null;
@@ -138,6 +142,9 @@ export function createInitialState(): RoomState {
     clues: [],
     votedIds: [],
     votesTotal: 0,
+    voteDeadline: null,
+    publicGrid: null,
+    publicCategory: null,
     elimination: null,
     guessResult: null,
     result: null,
@@ -164,6 +171,9 @@ function resetRoundFields(state: RoomState): RoomState {
     clues: [],
     votedIds: [],
     votesTotal: 0,
+    voteDeadline: null,
+    publicGrid: null,
+    publicCategory: null,
     elimination: null,
     guessResult: null,
     result: null,
@@ -265,6 +275,9 @@ export function roomReducer(
         ...base,
         card: action,
         round: action.round,
+        publicGrid: action.grid !== undefined ? [...action.grid] : base.publicGrid,
+        publicCategory:
+          action.category !== undefined ? action.category : base.publicCategory,
       };
     }
 
@@ -284,6 +297,11 @@ export function roomReducer(
           action.phase === 'vote'
             ? action.order?.length ?? state.votesTotal
             : state.votesTotal,
+        voteDeadline: action.phase === 'vote' ? action.voteDeadline ?? null : null,
+        publicGrid:
+          action.grid !== undefined ? [...action.grid] : state.publicGrid,
+        publicCategory:
+          action.category !== undefined ? action.category : state.publicCategory,
         targetId:
           action.phase === 'lastChance'
             ? action.targetId ?? state.elimination?.playerId ?? null
@@ -312,6 +330,9 @@ export function roomReducer(
         round: action.round,
         votedIds: action.votedIds,
         votesTotal: action.total,
+        voteDeadline: action.voteDeadline ?? state.voteDeadline,
+        publicGrid:
+          action.grid !== undefined ? [...action.grid] : state.publicGrid,
       };
 
     case 'eliminated':
@@ -335,6 +356,7 @@ export function roomReducer(
         round: action.round,
         totalRounds: action.totalRounds,
         result: action,
+        voteDeadline: null,
         phase: 'result',
       };
 
@@ -443,6 +465,8 @@ export interface CardView {
   hint: string | null;
   fakeWord: string | null;
   isImpostor: boolean;
+  secondWord?: string | null;
+  grid?: string[];
 }
 
 export interface PhaseView {
@@ -459,6 +483,9 @@ export interface PhaseView {
   votedIds: string[];
   votedCount: number;
   votesTotal: number;
+  voteDeadline: number | null;
+  grid: string[] | null;
+  category: string | null;
   targetId: string | null;
   targetName: string | null;
   canCloseVote: boolean;
@@ -514,6 +541,8 @@ export interface RoundResultView {
   totalRounds: number;
   mode: GameMode;
   word: string;
+  secondWord: string | null;
+  grid: string[] | null;
   category: string;
   accusedId: string;
   accusedName: string;
@@ -522,6 +551,10 @@ export interface RoundResultView {
   impostorIds: string[];
   citizensWin: boolean;
   escapeGuessed: boolean;
+  timedOut: boolean;
+  mrWhiteWon: boolean;
+  bufonWon: boolean;
+  roles: Record<string, Role> | null;
   tieBreak: boolean;
   tieBreakCandidates: string[];
   tieBreakCandidateNames: string[];
@@ -629,7 +662,14 @@ export function selectRoomView(state: RoomState): RoomView {
     players,
     settings: state.settings,
     isHost,
-    canStart: !state.started && isHost && state.players.length >= MIN_PLAYERS,
+    canStart:
+      !state.started &&
+      isHost &&
+      state.players.length >= MIN_PLAYERS &&
+      (state.settings?.mrWhite !== true ||
+        state.players.length >= MIN_PLAYERS_WITH_OPTIONAL_ROLE) &&
+      (state.settings?.bufon !== true ||
+        state.players.length >= MIN_PLAYERS_WITH_OPTIONAL_ROLE),
     isFull: state.players.length >= MAX_PLAYERS,
     started: state.started,
   };
@@ -642,12 +682,16 @@ export function selectRoomView(state: RoomState): RoomView {
           mode: state.card.mode,
           role: state.card.role,
           showsImpostorLabel: state.card.showsImpostorLabel,
-          category: state.card.category,
-          categoryId: state.card.categoryId,
+          category: state.card.category ?? '',
+          categoryId: state.card.categoryId ?? '',
           word: state.card.word ?? null,
           hint: state.card.hint ?? null,
           fakeWord: state.card.fakeWord ?? null,
           isImpostor: state.card.role === 'impostor',
+          ...(state.card.secondWord !== undefined
+            ? { secondWord: state.card.secondWord }
+            : {}),
+          ...(state.card.grid !== undefined ? { grid: [...state.card.grid] } : {}),
         };
 
   const phase: PhaseView = {
@@ -664,6 +708,9 @@ export function selectRoomView(state: RoomState): RoomView {
     votedIds: state.votedIds,
     votedCount: state.votedIds.length,
     votesTotal,
+    voteDeadline: state.voteDeadline,
+    grid: state.publicGrid,
+    category: state.publicCategory,
     targetId: state.targetId,
     targetName: playerName(state, state.targetId),
     canCloseVote: isHost && state.phase === 'vote' && state.votedIds.length > 0,
@@ -741,6 +788,8 @@ export function selectRoomView(state: RoomState): RoomView {
       totalRounds: raw.totalRounds,
       mode: raw.mode,
       word: raw.word,
+      secondWord: raw.secondWord ?? null,
+      grid: raw.grid ?? null,
       category: raw.category,
       accusedId: raw.accusedId,
       accusedName: playerName(state, raw.accusedId) ?? raw.accusedId,
@@ -749,6 +798,10 @@ export function selectRoomView(state: RoomState): RoomView {
       impostorIds: raw.impostorIds,
       citizensWin: raw.citizensWin,
       escapeGuessed: raw.escapeGuessed,
+      timedOut: raw.timedOut ?? false,
+      mrWhiteWon: raw.mrWhiteWon ?? false,
+      bufonWon: raw.bufonWon ?? false,
+      roles: raw.roles ?? null,
       tieBreak: raw.tieBreak,
       tieBreakCandidates: raw.tieBreakCandidates,
       tieBreakCandidateNames: candidateNames(state, raw.tieBreakCandidates),

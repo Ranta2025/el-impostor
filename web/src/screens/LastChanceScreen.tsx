@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { CheckIcon, ClockIcon } from '../components/icons';
+import { WordGrid } from '../components/WordGrid';
 import type { RoomView } from '../state/roomState';
 
 interface LastChanceScreenProps {
@@ -19,6 +20,31 @@ export function LastChanceScreen({ view, onGuess }: LastChanceScreenProps) {
   }
   const trimmed = draft.trim();
   const name = lastChance.name ?? '';
+  const mode = view.card?.mode ?? 'classic';
+  const role = lastChance.role;
+  const isMrWhite = role === 'mrWhite';
+  const isCamaleon = mode === 'camaleon';
+  const isDosPalabras = mode === 'dosPalabras';
+  const grid = view.phase.grid ?? (view.card?.grid ?? []);
+
+  let prompt: string | null = null;
+  if (isCamaleon) {
+    prompt = '¿Cuál era la palabra secreta?';
+  } else if (isDosPalabras) {
+    prompt = isMrWhite
+      ? '¿Adivinó alguna de las dos palabras?'
+      : '¿Adivinó la palabra que le faltaba?';
+  } else if (isMrWhite) {
+    prompt = '¿Adivinó la palabra?';
+  }
+
+  const intro = isMrWhite
+    ? '¡Era Mr. White!'
+    : role === 'impostor' && !isDosPalabras && !isCamaleon
+      ? '¡Era impostor! Si adivina la palabra, ganan los impostores.'
+      : isCamaleon
+        ? '¡Era el camaleón!'
+        : '¡Era impostor!';
 
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -42,9 +68,8 @@ export function LastChanceScreen({ view, onGuess }: LastChanceScreenProps) {
           ÚLTIMA CHANCE
         </p>
         <h1 className="screen-title">{name}</h1>
-        <p className="muted">
-          ¡Era impostor! Si adivina la palabra, ganan los impostores.
-        </p>
+        <p className="muted">{intro}</p>
+        {prompt !== null ? <p className="last-chance-prompt">{prompt}</p> : null}
       </div>
 
       {lastChance.guessResult !== null ? (
@@ -54,31 +79,46 @@ export function LastChanceScreen({ view, onGuess }: LastChanceScreenProps) {
       ) : null}
 
       {lastChance.isMyGuess ? (
-        <form className="panel form-panel" onSubmit={submit}>
-          <div className="field">
-            <label htmlFor="guess-input">Tu palabra</label>
-            <input
-              id="guess-input"
-              value={draft}
-              maxLength={60}
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              placeholder="Escribí la palabra que creés que era"
-              onChange={(event) => setDraft(event.target.value)}
+        isCamaleon ? (
+          <div className="panel camaleon-public last-chance-grid">
+            <WordGrid
+              words={grid}
+              onPick={onGuess}
+              disabled={lastChance.guessResult !== null}
+              label="Elegí la palabra secreta"
             />
           </div>
-          <button type="submit" className="pill-btn expand" disabled={trimmed.length === 0}>
-            <CheckIcon />
-            Adivinar
-          </button>
-        </form>
+        ) : (
+          <form className="panel form-panel" onSubmit={submit}>
+            <div className="field">
+              <label htmlFor="guess-input">Tu palabra</label>
+              <input
+                id="guess-input"
+                value={draft}
+                maxLength={60}
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                placeholder="Escribí la palabra que creés que era"
+                onChange={(event) => setDraft(event.target.value)}
+              />
+            </div>
+            <button type="submit" className="pill-btn expand" disabled={trimmed.length === 0}>
+              <CheckIcon />
+              Adivinar
+            </button>
+          </form>
+        )
       ) : (
         <div className="panel waiting-panel" role="status">
           <span className="waiting-icon" aria-hidden="true">
             <ClockIcon />
           </span>
-          <p>Esperando a que {name} escriba su palabra…</p>
+          <p>
+            {isCamaleon
+              ? `Esperando a que ${name} elija una palabra…`
+              : `Esperando a que ${name} escriba su palabra…`}
+          </p>
         </div>
       )}
     </div>

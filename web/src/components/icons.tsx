@@ -310,3 +310,67 @@ export function SmartphoneIcon(props: IconProps) {
     </Icon>
   );
 }
+
+export function TimerIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="13.2" r="7.3" />
+      <path d="M12 9.4v3.8l2.6 1.7" />
+      <path d="M9.6 3.2h4.8" />
+      <path d="M12 3.2v2.7" />
+      <path d="M18.2 6.4l1.4-1.4" />
+    </Icon>
+  );
+}
+
+export function TwoWordsIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="3.5" y="4" width="10.5" height="8.5" rx="2.2" />
+      <rect x="10" y="11.5" width="10.5" height="8.5" rx="2.2" />
+      <path d="M6.4 8.2h4.6" />
+      <path d="M12.8 15.8h4.7" />
+    </Icon>
+  );
+}
+
+export function ChameleonIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4.2 13.8c1.8-4.2 5.1-6.3 9.2-6.3 2.4 0 4.3.8 5.9 2.3" />
+      <path d="M19.3 9.8c1.1 2.4.4 5.1-1.9 6.7-2.1 1.5-4.8 1.6-7.3.4" />
+      <path d="M8.2 16.9c-2.2-.7-3.6-2-4-4.1-.4-1.8.2-3.3 1.7-4.4" />
+      <circle cx="14.4" cy="10.6" r="2.1" />
+      <path d="M14.4 10.6h.01" strokeWidth="2.8" />
+      <path d="M4.8 5.4l1.2 2.1" />
+      <path d="M8.3 4.3l.4 2.4" />
+    </Icon>
+  );
+}
+
+export function BufonIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M7.2 9.4L5 4.8l4.3 2.5L12 3.8l2.7 3.5L19 4.8l-2.2 4.6" />
+      <path d="M7.2 9.4c1.3 1.3 3 2 4.8 2s3.5-.7 4.8-2" />
+      <circle cx="5" cy="4.8" r="1.1" />
+      <circle cx="19" cy="4.8" r="1.1" />
+      <circle cx="12" cy="3.8" r="1.1" />
+      <path d="M8.4 14.5c.8 1.4 2 2.1 3.6 2.1s2.8-.7 3.6-2.1" />
+      <path d="M9.3 11.9h.01" strokeWidth="2.6" />
+      <path d="M14.7 11.9h.01" strokeWidth="2.6" />
+    </Icon>
+  );
+}
+
+export function MrWhiteIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M5 11.5c0-3.4 2.9-6 7-6s7 2.6 7 6" />
+      <path d="M4.4 11.5h15.2" />
+      <path d="M6.2 11.5v5.7c1.8 1 3.7 1.5 5.8 1.5s4-.5 5.8-1.5v-5.7" />
+      <circle cx="15" cy="14" r="1.7" />
+      <path d="M6.5 3.8l11 11" />
+    </Icon>
+  );
+}

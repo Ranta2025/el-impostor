@@ -65,6 +65,11 @@ export function CluesScreen({ view, voiceState, onClue, onSkip }: CluesScreenPro
                 ? 'Te toca a vos: una palabra o una frase corta.'
                 : 'Una palabra o una frase corta. Esperá tu turno.'}
             </p>
+            {view.card?.mode === 'dosPalabras' ? (
+              <p className="muted clue-mode-note">
+                Tu pista tiene que servir para las dos palabras.
+              </p>
+            ) : null}
           </section>
 
           {view.phase.isMyTurn ? (

@@ -3,10 +3,12 @@ import {
   CheckIcon,
   ClockIcon,
   MaskIcon,
+  TimerIcon,
   UsersIcon,
 } from '../components/icons';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { VoiceChip } from '../components/VoiceChip';
+import { WordGrid } from '../components/WordGrid';
 import type { VoiceState } from '../net/voice';
 import type { PlayerView, RoomView } from '../state/roomState';
 
@@ -17,8 +19,38 @@ interface VoteScreenProps {
   onCloseVote: () => void;
 }
 
+function formatCountdown(ms: number): string {
+  const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+function useClock(deadline: number | null): number {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (deadline === null) return;
+    setNow(Date.now());
+    if (Date.now() >= deadline) return;
+    const timer = setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      if (current >= deadline) clearInterval(timer);
+    }, 250);
+    return () => clearInterval(timer);
+  }, [deadline]);
+
+  return now;
+}
+
 export function VoteScreen({ view, voiceState, onVote, onCloseVote }: VoteScreenProps) {
   const [selected, setSelected] = useState<string | null>(null);
+  const deadline = view.phase.voteDeadline;
+  const now = useClock(deadline);
+  const remainingMs = deadline === null ? null : Math.max(0, deadline - now);
+  const expired = remainingMs !== null && remainingMs <= 0;
+  const lastTen = remainingMs !== null && remainingMs > 0 && remainingMs <= 10_000;
 
   useEffect(() => {
     setSelected(null);
@@ -39,6 +71,7 @@ export function VoteScreen({ view, voiceState, onVote, onCloseVote }: VoteScreen
         : `Confirmar voto a ${selectedPlayer.name}`;
   const voteRatio =
     view.votes.total > 0 ? view.votes.votedCount / view.votes.total : 0;
+  const grid = view.phase.grid;
 
   return (
     <div className="screen vote-screen">
@@ -60,6 +93,41 @@ export function VoteScreen({ view, voiceState, onVote, onCloseVote }: VoteScreen
             <p className="muted">Decidan en voz alta y marquen al más votado.</p>
           </div>
 
+          {remainingMs !== null ? (
+            <section
+              className={`panel vote-timer-panel${lastTen ? ' last-ten' : ''}${
+                expired ? ' expired' : ''
+              }`}
+            >
+              <p className="kicker">
+                <TimerIcon className="kicker-icon" />
+                CONTRARRELOJ
+              </p>
+              <p
+                role="timer"
+                aria-label="Tiempo restante"
+                className={`vote-timer-value${lastTen ? ' last-ten' : ''}`}
+              >
+                {formatCountdown(remainingMs)}
+              </p>
+              {expired ? (
+                <p role="status" className="vote-timer-expired">
+                  Se acabó el tiempo. Esperando el resultado…
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+
+          {grid !== null && grid.length > 0 ? (
+            <section className="panel camaleon-public vote-grid-panel">
+              <p className="kicker">LAS 16 PALABRAS</p>
+              {view.phase.category !== null ? (
+                <p className="camaleon-category">{view.phase.category}</p>
+              ) : null}
+              <WordGrid words={grid} label="Las 16 palabras" />
+            </section>
+          ) : null}
+
           <section className="panel progress-panel">
             <p className="progress-text">
               <UsersIcon className="kicker-icon" />
@@ -80,7 +148,10 @@ export function VoteScreen({ view, voiceState, onVote, onCloseVote }: VoteScreen
                     className={`vote-card${isSelected ? ' selected' : ''}`}
                     aria-label={`Votar a ${player.name}`}
                     aria-pressed={isSelected}
-                    onClick={() => setSelected(player.id)}
+                    disabled={expired}
+                    onClick={() => {
+                      if (!expired) setSelected(player.id);
+                    }}
                   >
                     <PlayerAvatar name={player.name} index={index} className="vote-avatar" />
                     <span className="vote-name">{player.name}</span>
@@ -110,9 +181,9 @@ export function VoteScreen({ view, voiceState, onVote, onCloseVote }: VoteScreen
             <button
               type="button"
               className="pill-btn expand"
-              disabled={selected === null}
+              disabled={selected === null || expired}
               onClick={() => {
-                if (selected !== null) onVote(selected);
+                if (selected !== null && !expired) onVote(selected);
               }}
             >
               <CheckIcon />
@@ -122,7 +193,7 @@ export function VoteScreen({ view, voiceState, onVote, onCloseVote }: VoteScreen
               <button
                 type="button"
                 className="btn ghost"
-                disabled={!view.phase.canCloseVote}
+                disabled={!view.phase.canCloseVote || expired}
                 onClick={onCloseVote}
               >
                 Cerrar votación

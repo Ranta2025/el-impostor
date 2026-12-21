@@ -4,27 +4,51 @@ export const MODE_LABELS: Record<GameMode, string> = {
   classic: 'Clásico',
   incognito: 'Incógnito',
   chaos: 'Caos',
+  dosPalabras: 'Dos palabras',
+  camaleon: 'Camaleón',
 };
 
 export const MODE_DESCRIPTIONS: Record<GameMode, string> = {
   classic: 'Palabra para todos; pista para el impostor.',
   incognito: 'El impostor ve una palabra falsa.',
   chaos: 'Los impostores se sortean cada ronda.',
+  dosPalabras: 'Dos palabras por ronda; el impostor ve solo una.',
+  camaleon: '16 palabras en la grilla; hay que descubrir la secreta.',
 };
 
-export const GAME_MODES: readonly GameMode[] = ['classic', 'incognito', 'chaos'];
+export const GAME_MODES: readonly GameMode[] = [
+  'classic',
+  'incognito',
+  'chaos',
+  'dosPalabras',
+  'camaleon',
+];
 
 export const MIN_ROUNDS = 1;
 export const MAX_ROUNDS = 50;
 export const MIN_IMPOSTORS = 1;
 
 /** Same rule as lib/game/game.dart and server/src/engine/game.ts. */
-export function maxImpostorsFor(players: number): number {
+export function maxImpostorsFor(players: number, mrWhite = false): number {
+  if (mrWhite) return Math.min(3, Math.max(0, Math.floor((players - 3) / 2)));
   return Math.max(1, Math.min(3, Math.floor((players - 1) / 2)));
 }
 
 export function roleLabel(role: Role): string {
-  return role === 'impostor' ? 'IMPOSTOR' : 'INOCENTE';
+  switch (role) {
+    case 'impostor':
+      return 'IMPOSTOR';
+    case 'mrWhite':
+      return 'MR. WHITE';
+    case 'bufon':
+      return 'BUFÓN';
+    case 'citizen':
+      return 'INOCENTE';
+  }
+}
+
+export function modeAppliesHint(mode: GameMode): boolean {
+  return mode !== 'dosPalabras' && mode !== 'camaleon';
 }
 
 export function joinNames(names: readonly string[]): string {

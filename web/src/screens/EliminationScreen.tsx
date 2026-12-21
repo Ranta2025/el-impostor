@@ -1,7 +1,9 @@
 import {
+  BufonIcon,
   ChevronRightIcon,
   ClockIcon,
   MaskIcon,
+  MrWhiteIcon,
   SmileIcon,
   SparkleIcon,
 } from '../components/icons';
@@ -13,6 +15,13 @@ interface EliminationScreenProps {
   onContinue: () => void;
 }
 
+const ROLE_HEADLINES = {
+  impostor: '¡ERA IMPOSTOR!',
+  citizen: '¡ERA INOCENTE!',
+  mrWhite: '¡ERA MR. WHITE!',
+  bufon: '¡ERA EL BUFÓN!',
+} as const;
+
 export function EliminationScreen({ view, onContinue }: EliminationScreenProps) {
   const elimination = view.elimination;
   if (elimination === null) {
@@ -22,7 +31,28 @@ export function EliminationScreen({ view, onContinue }: EliminationScreenProps) 
       </div>
     );
   }
-  const impostor = elimination.role === 'impostor';
+  const role = elimination.role;
+  const isImpostor = role === 'impostor';
+  const isMrWhite = role === 'mrWhite';
+  const isBufon = role === 'bufon';
+  const dangerous = isImpostor || isMrWhite;
+  const badgeIcon = isImpostor ? (
+    <MaskIcon />
+  ) : isMrWhite ? (
+    <MrWhiteIcon />
+  ) : isBufon ? (
+    <BufonIcon />
+  ) : (
+    <SmileIcon />
+  );
+  const lastChanceActive =
+    view.lastChance?.active === true && (isImpostor || isMrWhite);
+  const detail = lastChanceActive
+    ? `${elimination.name} tiene una última chance para adivinar la palabra.`
+    : isBufon
+      ? 'El Bufón gana la ronda en solitario.'
+      : 'Misma palabra: den otra vuelta de pistas.';
+
   return (
     <div className="screen elimination-screen">
       <div className="section-head">
@@ -33,22 +63,21 @@ export function EliminationScreen({ view, onContinue }: EliminationScreenProps) 
       </div>
 
       <div className="elimination-reveal">
-        <div className={`elimination-badge${impostor ? ' danger' : ''}`} aria-hidden="true">
-          {impostor ? <MaskIcon /> : <SmileIcon />}
+        <div
+          className={`elimination-badge${dangerous ? ' danger' : ''}${isBufon ? ' bufon' : ''}`}
+          aria-hidden="true"
+        >
+          {badgeIcon}
         </div>
         <p className="kicker sticker">
           <SparkleIcon className="kicker-icon" />
           QUEDÓ AFUERA
         </p>
         <h1 className="elimination-name">{elimination.name}</h1>
-        <h2 className={`elimination-role${impostor ? ' danger-text' : ''}`}>
-          {impostor ? '¡ERA IMPOSTOR!' : '¡ERA INOCENTE!'}
+        <h2 className={`elimination-role${dangerous ? ' danger-text' : ''}`}>
+          {ROLE_HEADLINES[role]}
         </h2>
-        <p className="muted">
-          {view.lastChance?.active && impostor
-            ? `${elimination.name} tiene una última chance para adivinar la palabra.`
-            : 'Misma palabra: den otra vuelta de pistas.'}
-        </p>
+        <p className="muted">{detail}</p>
       </div>
 
       {elimination.tieBreak ? (

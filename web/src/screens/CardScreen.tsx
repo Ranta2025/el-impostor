@@ -1,11 +1,14 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import {
+  BufonIcon,
   CheckIcon,
   ClockIcon,
   EyeIcon,
   HandIcon,
   MaskIcon,
+  MrWhiteIcon,
 } from '../components/icons';
+import { WordGrid } from '../components/WordGrid';
 import type { RoomView } from '../state/roomState';
 
 interface CardScreenProps {
@@ -65,8 +68,191 @@ export function CardScreen({ view, onReady }: CardScreenProps) {
       ? `RONDA ${card.round} DE ${view.phase.totalRounds}`
       : `RONDA ${card.round}`;
 
+  const isCamaleon = card.mode === 'camaleon';
+  const isDosPalabras = card.mode === 'dosPalabras';
+  const grid = isCamaleon ? card.grid ?? view.phase.grid ?? [] : [];
+  const publicCategory = card.category || view.phase.category || '';
   const word = card.word ?? card.fakeWord ?? '';
-  const showImpostorLabel = card.isImpostor && card.showsImpostorLabel;
+  const secretWord = card.word ?? null;
+  const showImpostorLabel =
+    card.role === 'impostor' && card.showsImpostorLabel && !isCamaleon;
+
+  const classicNote =
+    'Describila con una palabra, sin decirla. ¡Que el impostor no la adivine!';
+  const bufonNote = 'Tenés la palabra, pero ganás si te votan para afuera.';
+  const dosWordsNote = 'Tu pista tiene que servir para las dos palabras.';
+
+  const renderFront = () => {
+    if (card.role === 'mrWhite') {
+      return (
+        <div className="holo-card-inner">
+          <span className="card-mark" aria-hidden="true">
+            <MrWhiteIcon />
+          </span>
+          <p className="card-role card-role-long">Sos MR. WHITE</p>
+          <p className="card-note">
+            No tenés palabra. Escuchá a los demás y disimulá.
+          </p>
+          {isCamaleon && grid.length > 0 ? (
+            <div className="card-grid-wrap">
+              <WordGrid words={grid} className="card-word-grid" label="Las 16 palabras" />
+            </div>
+          ) : null}
+        </div>
+      );
+    }
+
+    if (card.role === 'bufon') {
+      return (
+        <div className="holo-card-inner">
+          <span className="card-mark" aria-hidden="true">
+            <BufonIcon />
+          </span>
+          {card.category.length > 0 ? (
+            <p className="card-category">{card.category.toUpperCase()}</p>
+          ) : null}
+          <p className="card-role card-role-long">Sos el BUFÓN</p>
+          <p className="card-note">{bufonNote}</p>
+          {isCamaleon ? (
+            <>
+              <div className="card-grid-wrap">
+                <WordGrid
+                  words={grid}
+                  secret={secretWord}
+                  className="card-word-grid"
+                  label="Las 16 palabras"
+                />
+              </div>
+              {secretWord !== null ? (
+                <p className="card-word">{secretWord}</p>
+              ) : null}
+            </>
+          ) : isDosPalabras ? (
+            <>
+              <div className="card-words">
+                <p className="card-word">{card.word ?? ''}</p>
+                <p className="card-word">{card.secondWord ?? ''}</p>
+              </div>
+              <p className="card-note">{dosWordsNote}</p>
+            </>
+          ) : (
+            <p className="card-word">{word}</p>
+          )}
+        </div>
+      );
+    }
+
+    if (card.role === 'impostor') {
+      if (isCamaleon) {
+        return (
+          <div className="holo-card-inner">
+            <span className="card-mark" aria-hidden="true">
+              <MaskIcon />
+            </span>
+            {card.category.length > 0 ? (
+              <p className="card-category">{card.category.toUpperCase()}</p>
+            ) : null}
+            <p className="card-role card-role-long">Sos el CAMALEÓN</p>
+            <p className="card-note">Una de estas es la secreta. Disimulá.</p>
+            <div className="card-grid-wrap">
+              <WordGrid
+                words={grid}
+                className="card-word-grid"
+                label="Las 16 palabras"
+              />
+            </div>
+          </div>
+        );
+      }
+      if (isDosPalabras) {
+        return (
+          <div className="holo-card-inner">
+            <span className="card-mark" aria-hidden="true">
+              <MaskIcon />
+            </span>
+            <p className="card-category">{card.category.toUpperCase()}</p>
+            <p className="card-role-lead">Sos el</p>
+            <p className="card-role">IMPOSTOR</p>
+            <p className="card-word">{card.word ?? ''}</p>
+            <p className="card-note">
+              Te falta una. Tu pista tiene que servir también para la que no ves.
+            </p>
+          </div>
+        );
+      }
+      if (showImpostorLabel) {
+        return (
+          <div className="holo-card-inner">
+            <span className="card-mark" aria-hidden="true">
+              <MaskIcon />
+            </span>
+            <p className="card-category">{card.category.toUpperCase()}</p>
+            <p className="card-role-lead">Sos el</p>
+            <p className="card-role">IMPOSTOR</p>
+            {card.hint !== null ? (
+              <div className="card-hint">
+                <span className="card-hint-label">
+                  TU PISTA · {card.category.toUpperCase()}
+                </span>
+                <span className="card-hint-text">{card.hint}</span>
+              </div>
+            ) : (
+              <p className="card-note">Sin pista: escuchá y mezclate.</p>
+            )}
+          </div>
+        );
+      }
+      return (
+        <div className="holo-card-inner">
+          <p className="card-category">{card.category.toUpperCase()}</p>
+          <p className="card-word">{word}</p>
+          <p className="card-note">{classicNote}</p>
+        </div>
+      );
+    }
+
+    if (isCamaleon) {
+      return (
+        <div className="holo-card-inner">
+          {card.category.length > 0 ? (
+            <p className="card-category">{card.category.toUpperCase()}</p>
+          ) : null}
+          <div className="card-grid-wrap">
+            <WordGrid
+              words={grid}
+              secret={secretWord}
+              className="card-word-grid"
+              label="Las 16 palabras"
+            />
+          </div>
+          {secretWord !== null ? (
+            <p className="card-word">{secretWord}</p>
+          ) : null}
+        </div>
+      );
+    }
+
+    if (isDosPalabras) {
+      return (
+        <div className="holo-card-inner">
+          <p className="card-category">{card.category.toUpperCase()}</p>
+          <div className="card-words">
+            <p className="card-word">{card.word ?? ''}</p>
+            <p className="card-word">{card.secondWord ?? ''}</p>
+          </div>
+          <p className="card-note">{dosWordsNote}</p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="holo-card-inner">
+        <p className="card-category">{card.category.toUpperCase()}</p>
+        <p className="card-word">{word}</p>
+        <p className="card-note">{classicNote}</p>
+      </div>
+    );
+  };
 
   return (
     <div className="screen card-screen">
@@ -88,6 +274,16 @@ export function CardScreen({ view, onReady }: CardScreenProps) {
         <h1 className="card-owner">{view.me?.name ?? ''}</h1>
       </div>
 
+      {isCamaleon && grid.length > 0 ? (
+        <section className="panel camaleon-public">
+          <p className="kicker sticker">ESTAS SON LAS 16 PALABRAS</p>
+          {publicCategory.length > 0 ? (
+            <p className="camaleon-category">{publicCategory}</p>
+          ) : null}
+          <WordGrid words={grid} label="Las 16 palabras" />
+        </section>
+      ) : null}
+
       <div className={`card-stage${pressed ? ' raised' : ''}`}>
         <div className="card-float">
           <div className={`flip-card${pressed ? ' flipped' : ''}`}>
@@ -100,38 +296,15 @@ export function CardScreen({ view, onReady }: CardScreenProps) {
               </div>
             </div>
             <div
-              className={`holo-card flip-face flip-face-front${showImpostorLabel ? ' impostor' : ''}`}
+              className={`holo-card flip-face flip-face-front${
+                showImpostorLabel ? ' impostor' : ''
+              }${card.role === 'mrWhite' ? ' role-mrwhite' : ''}${
+                card.role === 'bufon' ? ' role-bufon' : ''
+              }`}
               aria-hidden={pressed ? undefined : true}
             >
               {pressed ? (
-                showImpostorLabel ? (
-                  <div className="holo-card-inner">
-                    <span className="card-mark" aria-hidden="true">
-                      <MaskIcon />
-                    </span>
-                    <p className="card-category">{card.category.toUpperCase()}</p>
-                    <p className="card-role-lead">Sos el</p>
-                    <p className="card-role">IMPOSTOR</p>
-                    {card.hint !== null ? (
-                      <div className="card-hint">
-                        <span className="card-hint-label">
-                          TU PISTA · {card.category.toUpperCase()}
-                        </span>
-                        <span className="card-hint-text">{card.hint}</span>
-                      </div>
-                    ) : (
-                      <p className="card-note">Sin pista: escuchá y mezclate.</p>
-                    )}
-                  </div>
-                ) : (
-                  <div className="holo-card-inner">
-                    <p className="card-category">{card.category.toUpperCase()}</p>
-                    <p className="card-word">{word}</p>
-                    <p className="card-note">
-                      Describila con una palabra, sin decirla. ¡Que el impostor no la adivine!
-                    </p>
-                  </div>
-                )
+                renderFront()
               ) : (
                 <div className="holo-card-inner face-down-empty" aria-hidden="true">
                   <span className="face-down-symbol" aria-hidden="true">
