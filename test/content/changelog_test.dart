@@ -19,8 +19,9 @@ int _compareVersions(String a, String b) {
 void main() {
   group('changelog (S26)', () {
     test('ships the newest entries first with their copy', () {
-      expect(releaseNotes, hasLength(12));
+      expect(releaseNotes, hasLength(13));
       expect(releaseNotes.map((n) => (n.version, n.title, n.date)).toList(), [
+        ('0.3.0', 'Todos los modos en online', null),
         ('0.2.2', 'Voz en las salas online', null),
         ('0.2.1', 'Salir de la sala y web sin VPN', null),
         ('0.2.0', 'Jugar online', null),
@@ -35,52 +36,57 @@ void main() {
         ('0.1.1', 'Primera versión', '2026-12-18'),
       ]);
       expect(releaseNotes.first.bullets, [
+        'La sala online ahora tiene todos los modos: además de Clásico, Incógnito y Caos, están Dibujo, Preguntas, Camaleón, Dos palabras e Infiltrado.',
+        'Roles opcionales Mr. White y Bufón, y Contrarreloj de 90 segundos para votar; en la app y en la web.',
+        'Dibujo con canvas compartido y dos vueltas; Preguntas con 80 pares y respuestas en voz alta; Infiltrado con Maestro y reloj de 4 minutos.',
+      ]);
+      expect(releaseNotes[1].bullets, [
         'Nuevo: hablá con tus amigos en la sala online. Tocá Activar voz; podés silenciarte o salir de la voz cuando quieras.',
         'Hasta 8 personas con voz por sala. Al lado de cada jugador ves si tiene voz, si está silenciado o si no conectó el audio.',
         'La voz usa tus datos: abajo ves cuántos megas lleva. Si están en el mismo cuarto, usen audífonos para que no pite.',
       ]);
-      expect(releaseNotes[1].bullets, [
+      expect(releaseNotes[2].bullets, [
         'Si alguien sale de la sala se va de la lista y los demás se enteran; si se va el anfitrión, se cierra la sala para todos.',
         'La app ahora usa importor.vercel.app para jugar online y muestra la dirección de la web para compartir.',
       ]);
-      expect(releaseNotes[2].bullets, [
+      expect(releaseNotes[3].bullets, [
         'Nuevo botón Jugar online en la app: creá una sala o unite con un código desde el teléfono.',
         'Jugá con amigos desde la app o la web: cartas privadas, pistas, votación secreta, última chance, resultado, podio y chat.',
       ]);
-      expect(releaseNotes[3].bullets, [
+      expect(releaseNotes[4].bullets, [
         'Nuevo modo Dos palabras: tu pista tiene que servir para dos palabras a la vez, y el impostor ve solo una.',
         'Nuevo modo Infiltrado: adivinen la palabra preguntando al Maestro y descubran quién ya la sabía.',
         'Ajustes más ordenado: temas en su propia pantalla y ayuda en un solo lugar.',
       ]);
-      expect(releaseNotes[4].bullets, [
+      expect(releaseNotes[5].bullets, [
         'Nuevo modo Camaleón: todos ven 16 palabras y el camaleón tiene que adivinar cuál es la secreta.',
         'Contrarreloj opcional: 90 segundos para votar o ganan los impostores.',
       ]);
-      expect(releaseNotes[5].bullets, [
+      expect(releaseNotes[6].bullets, [
         'Nuevo modo Preguntas: todos responden una pregunta y el impostor recibe otra parecida sin saberlo.',
         'Más de 70 pares de preguntas para responder corto y en voz alta.',
       ]);
-      expect(releaseNotes[6].bullets, [
+      expect(releaseNotes[7].bullets, [
         'Nuevos roles opcionales en PARTIDA: Mr. White (no tiene palabra y puede ganar solo si adivina) y Bufón (gana solo si lo votan).',
         'Nueva sección Novedades en Ajustes con lo que trae cada versión.',
         'Si salís de Ajustes durante una descarga, al volver la ves seguir y no se empieza otra.',
       ]);
-      expect(releaseNotes[7].bullets, [
+      expect(releaseNotes[8].bullets, [
         'Nuevo modo Dibujo: cada uno hace un trazo por turno, en dos vueltas, y el impostor solo ve la categoría.',
         'El dibujo se ve en la votación y en el resultado.',
       ]);
-      expect(releaseNotes[8].bullets, [
+      expect(releaseNotes[9].bullets, [
         'Buscar actualizaciones muestra que está cargando y reintenta sola si la conexión falla.',
         'Reportá errores o sugerí mejoras desde Ajustes → Ayuda, sin cuenta.',
       ]);
-      expect(releaseNotes[9].bullets, [
+      expect(releaseNotes[10].bullets, [
         'Si se corta la descarga de una actualización, sigue desde donde quedó.',
       ]);
-      expect(releaseNotes[10].bullets, [
+      expect(releaseNotes[11].bullets, [
         'Diseño nuevo con 8 temas: 6 oscuros con neón y 2 claros.',
         'Pistas más sutiles que guían sin delatar la palabra.',
       ]);
-      expect(releaseNotes[11].bullets, [
+      expect(releaseNotes[12].bullets, [
         '16 categorías, modos Clásico, Incógnito y Caos.',
         'Eliminación por votos, última chance del impostor y marcador.',
         'Jugadores guardados y actualizaciones desde la app.',

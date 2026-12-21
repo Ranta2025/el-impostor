@@ -428,7 +428,7 @@ void main() {
       await tester.tap(find.byTooltip('Ajustes y tema'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Lo último: 0.2.2'), findsOneWidget);
+      expect(find.text('Lo último: 0.3.0'), findsOneWidget);
       expect(find.text('Qué trae la 0.1.0'), findsNothing);
       expect(find.text('Dos palabras e Infiltrado'), findsNothing);
       expect(

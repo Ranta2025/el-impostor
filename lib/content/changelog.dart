@@ -18,6 +18,15 @@ class ReleaseNote {
 /// Bundled release notes, newest first (S26). Every release adds its entry.
 const List<ReleaseNote> releaseNotes = [
   ReleaseNote(
+    version: '0.3.0',
+    title: 'Todos los modos en online',
+    bullets: [
+      'La sala online ahora tiene todos los modos: además de Clásico, Incógnito y Caos, están Dibujo, Preguntas, Camaleón, Dos palabras e Infiltrado.',
+      'Roles opcionales Mr. White y Bufón, y Contrarreloj de 90 segundos para votar; en la app y en la web.',
+      'Dibujo con canvas compartido y dos vueltas; Preguntas con 80 pares y respuestas en voz alta; Infiltrado con Maestro y reloj de 4 minutos.',
+    ],
+  ),
+  ReleaseNote(
     version: '0.2.2',
     title: 'Voz en las salas online',
     bullets: [

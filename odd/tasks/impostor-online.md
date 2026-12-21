@@ -113,7 +113,7 @@ Status: planned; implementation starts after 0.1.9 is published (L2). Research: 
 - T12 | S46-S49 | worker mxxd4z4z (retomado mxxezur7) | Android batch 1 screens: roles, timer, Dos palabras, Camaleón | done: 322 Flutter tests, analyze clean
 - T13 | S50-S52 | worker mxxeztou + inline verification | batch 2a server/protocol: Preguntas (80 pairs), Infiltrado (Maestro/Infiltrado, 4 min), Dibujo (strokes, 2 laps, continuation) | done: 171 server tests, typecheck clean
 - T14 | S50-S52 | workers mxxiie17 (web) + mxxiiigl (Android) | batch 2b screens: Preguntas, Infiltrado, Dibujo | done: Android 354 tests, web 121 tests, both clean
-- T15 | S46-S52 | pending | deploy server + web, test without VPN, publish Android release with all online modes
+- T15 | S46-S52 | inline | deploy server + web, test without VPN, publish Android release with all online modes | server+web deployed (172 server tests, 121 web tests; smoke OK); Android 0.3.0 build in progress
 
 ## Log
 
@@ -143,3 +143,4 @@ Status: planned; implementation starts after 0.1.9 is published (L2). Research: 
 - L24: Cloudflare Realtime Serverless SFU asks for a payment card on Get Started (user screenshot, Cuba).
 - L25 (user): "a ver lo que sea free que no necesite tarjeta" — switch S45 to P2P mesh + free STUN, signaling via room DO.
 - L26 (user): "deja el nombre que esta continua con la implementacion de los demas modos de juego en el online" — keep importor.vercel.app; implement remaining online modes (roles, Contrarreloj, Dos palabras, Camaleón in batch 1; Preguntas, Infiltrado, Dibujo in batch 2).
+- L27 (user): "ya cuando compiles... continua con la implementacion de los demas modos de juego en el online" — completed batch 1 (roles, Contrarreloj, Dos palabras, Camaleón) and batch 2 (Preguntas, Infiltrado, Dibujo) across server/web/Android; 0.3.0 release.
