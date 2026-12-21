@@ -690,12 +690,18 @@ export class Room implements DurableObject {
     strokes?: DrawStroke[];
     lap?: number;
     lapTotal?: number;
+    maestroId?: string;
   } {
     if (round.mode === 'camaleon' && round.camaleonGrid !== null) {
       return { grid: [...round.camaleonGrid], category: round.category.name };
     }
     if (round.mode === 'infiltrado') {
-      return { category: round.category.name };
+      const maestro =
+        round.maestro === null ? undefined : state.players[round.maestro];
+      return {
+        category: round.category.name,
+        ...(maestro === undefined ? {} : { maestroId: maestro.id }),
+      };
     }
     if (round.mode === 'dibujo') {
       return {
@@ -2247,6 +2253,9 @@ export class Room implements DurableObject {
             totalRounds: state.settings.rounds,
             order: this.currentOrder(state, game),
             category: round.category.name,
+            ...(round.maestro === null
+              ? {}
+              : { maestroId: state.players[round.maestro]?.id }),
             ...(state.questionDeadline === null
               ? {}
               : { questionDeadline: state.questionDeadline }),

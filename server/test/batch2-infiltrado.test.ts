@@ -725,4 +725,30 @@ describe('Infiltrado leave semantics (S51/S42)', () => {
     });
     expect(closed.reason).toBe('host_left');
   });
+
+  it('resends maestroId when a player reconnects during the vote phase', async () => {
+    const code = await createRoomCode();
+    const seats = await seatPlayers(code, ['Ana', 'Beto', 'Carla', 'Dani']);
+    const { host, maestroPhase } = await startInfiltrado(code, seats, { rounds: 1 });
+    await dealCards(seats, host, 1);
+    await allReadyToQuestioning(seats, host, 1);
+    const vote = await guessedToVote(host, 1);
+    expect(vote.maestroId).toBe(maestroPhase.maestroId);
+    const reconnecting = seats[2]!;
+    reconnecting.client.close();
+    await host.client.waitForType(
+      'lobby',
+      (message) =>
+        message.players.find((player) => player.id === reconnecting.id)?.connected === false,
+    );
+    const back = await openSocket(code);
+    const mark = back.mark();
+    back.send({ type: 'join', name: reconnecting.name, token: reconnecting.token });
+    const restored = await back.waitForType(
+      'phase',
+      (candidate) => candidate.phase === 'vote' && candidate.round === 1,
+      { from: mark },
+    );
+    expect(restored.maestroId).toBe(maestroPhase.maestroId);
+  });
 });
