@@ -110,7 +110,7 @@ Status: planned; implementation starts after 0.1.9 is published (L2). Research: 
 - T8 | S5,S46-S49 | pending | batch 1: online roles (Mr. White/Bufón), Contrarreloj, Dos palabras, Camaleón — server, web, Android
 - T10 | S46-S49 | worker mxxbshi5 + inline verification | server/protocol batch 1: roles, vote timer, Dos palabras, Camaleón + tests | done: 121 server tests, typecheck clean
 - T11 | S46-S49 | worker mxxd4so1 | web batch 1 screens | done: 96 web tests, typecheck clean
-- T12 | S46-S49 | pending | Android batch 1 screens | pending
+- T12 | S46-S49 | worker mxxd4z4z (retomado mxxezur7) | Android batch 1 screens: roles, timer, Dos palabras, Camaleón | done: 322 Flutter tests, analyze clean
 - T13 | S50-S52 | pending | batch 2a server/protocol: Preguntas, Infiltrado, Dibujo + tests
 - T14 | S50-S52 | pending | batch 2b web and Android screens for Preguntas, Infiltrado, Dibujo
 - T15 | S46-S52 | pending | deploy server + web, test without VPN, publish Android release with all online modes
