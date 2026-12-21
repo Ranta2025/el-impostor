@@ -112,7 +112,7 @@ Status: planned; implementation starts after 0.1.9 is published (L2). Research: 
 - T11 | S46-S49 | worker mxxd4so1 | web batch 1 screens | done: 96 web tests, typecheck clean
 - T12 | S46-S49 | worker mxxd4z4z (retomado mxxezur7) | Android batch 1 screens: roles, timer, Dos palabras, Camaleón | done: 322 Flutter tests, analyze clean
 - T13 | S50-S52 | worker mxxeztou + inline verification | batch 2a server/protocol: Preguntas (80 pairs), Infiltrado (Maestro/Infiltrado, 4 min), Dibujo (strokes, 2 laps, continuation) | done: 171 server tests, typecheck clean
-- T14 | S50-S52 | pending | batch 2b web and Android screens for Preguntas, Infiltrado, Dibujo
+- T14 | S50-S52 | workers mxxiie17 (web) + mxxiiigl (Android) | batch 2b screens: Android done 354 tests, analyze clean; web in progress
 - T15 | S46-S52 | pending | deploy server + web, test without VPN, publish Android release with all online modes
 
 ## Log
