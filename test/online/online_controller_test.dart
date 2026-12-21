@@ -584,6 +584,190 @@ void main() {
         failing.dispose();
       },
     );
+
+    test('carries batch 1 card, phase, vote and result extras and clears on new round', () async {
+      final grid = List.generate(15, (i) => 'Palabra $i')..add('Secreta');
+      await controller.connectToRoom('ABC234', 'Ana');
+      client.simulateJoined();
+      client.simulateLobby(players: const [ana, beto, carla], started: true);
+      client.emitMessage(
+        parseServerMessage(
+          jsonEncode({
+            'type': 'card',
+            'round': 1,
+            'mode': 'camaleon',
+            'role': 'citizen',
+            'showsImpostorLabel': false,
+            'category': 'Comida',
+            'categoryId': 'comida',
+            'word': 'Secreta',
+            'grid': grid,
+          }),
+        )!,
+      );
+      final card = controller.card!;
+      expect(card.grid, grid);
+      expect(card.category, 'Comida');
+
+      client.emitMessage(
+        parseServerMessage(
+          jsonEncode({
+            'type': 'phase',
+            'phase': 'vote',
+            'round': 1,
+            'totalRounds': 5,
+            'order': ['p1', 'p2', 'p3'],
+            'votedIds': [],
+            'voteDeadline': 1760000000000,
+            'grid': grid,
+            'category': 'Comida',
+          }),
+        )!,
+      );
+      expect(controller.voteDeadline, 1760000000000);
+      expect(controller.grid, grid);
+      expect(controller.category, 'Comida');
+
+      client.emitMessage(
+        parseServerMessage(
+          jsonEncode({
+            'type': 'vote',
+            'round': 1,
+            'voterId': 'p1',
+            'votedIds': ['p1'],
+            'total': 3,
+            'voteDeadline': 1760000005000,
+            'grid': grid,
+          }),
+        )!,
+      );
+      expect(controller.voteDeadline, 1760000005000);
+      expect(controller.grid, grid);
+
+      client.emitMessage(
+        parseServerMessage(
+          jsonEncode({
+            'type': 'result',
+            'round': 1,
+            'totalRounds': 5,
+            'mode': 'dosPalabras',
+            'word': 'Secreta',
+            'secondWord': 'Tacos',
+            'grid': grid,
+            'category': 'Comida',
+            'accusedId': 'p1',
+            'accusedRole': 'mrWhite',
+            'eliminated': [],
+            'impostorIds': ['p3'],
+            'citizensWin': false,
+            'escapeGuessed': true,
+            'timedOut': false,
+            'mrWhiteWon': true,
+            'bufonWon': false,
+            'roles': {'p1': 'mrWhite', 'p2': 'bufon', 'p3': 'impostor'},
+            'tieBreak': false,
+            'tieBreakCandidates': [],
+            'gains': {'p1': 2},
+            'scores': {'p1': 2, 'p2': 0, 'p3': 0},
+            'finalRound': false,
+          }),
+        )!,
+      );
+      final result = controller.result!;
+      expect(result.secondWord, 'Tacos');
+      expect(result.grid, grid);
+      expect(result.mrWhiteWon, isTrue);
+      expect(result.roles['p1'], OnlineRole.fromWire('mrWhite'));
+
+      client.emitMessage(
+        parseServerMessage(
+          jsonEncode({
+            'type': 'card',
+            'round': 2,
+            'mode': 'classic',
+            'role': 'citizen',
+            'showsImpostorLabel': false,
+            'category': 'Comida',
+            'categoryId': 'comida',
+            'word': 'Pizza',
+          }),
+        )!,
+      );
+      expect(controller.voteDeadline, isNull);
+      expect(controller.grid, isNull);
+      expect(controller.category, isNull);
+    });
+
+    test(
+      'canStart requires five players when Mr. White or Bufón is enabled',
+      () async {
+        await controller.connectToRoom('ABC234', 'Ana');
+        client.simulateJoined();
+        void emitLobby({
+          required int count,
+          required bool mrWhite,
+          required bool bufon,
+        }) {
+          final players = [
+            for (var i = 0; i < count; i++)
+              {'id': 'p${i + 1}', 'name': 'J${i + 1}', 'connected': true},
+          ];
+          client.emitMessage(
+            parseServerMessage(
+              jsonEncode({
+                'type': 'lobby',
+                'code': 'ABC234',
+                'hostId': 'p1',
+                'started': false,
+                'players': players,
+                'settings': {
+                  'mode': 'classic',
+                  'categories': ['comida'],
+                  'impostors': 1,
+                  'hint': true,
+                  'rounds': 5,
+                  'mrWhite': mrWhite,
+                  'bufon': bufon,
+                  'contrarreloj': false,
+                },
+              }),
+            )!,
+          );
+        }
+
+        emitLobby(count: 4, mrWhite: true, bufon: false);
+        expect(controller.settings?.toJson()['mrWhite'], isTrue);
+        expect(controller.canStart, isFalse);
+        emitLobby(count: 5, mrWhite: true, bufon: false);
+        expect(controller.canStart, isTrue);
+        emitLobby(count: 4, mrWhite: false, bufon: true);
+        expect(controller.canStart, isFalse);
+        emitLobby(count: 5, mrWhite: false, bufon: true);
+        expect(controller.canStart, isTrue);
+        emitLobby(count: 2, mrWhite: false, bufon: false);
+        expect(controller.canStart, isFalse);
+        emitLobby(count: 3, mrWhite: false, bufon: false);
+        expect(controller.canStart, isTrue);
+      },
+    );
+
+    test('sendSettings includes the batch 1 role and timer flags', () {
+      final settings = RoomSettings.fromJson({
+        'mode': 'camaleon',
+        'categories': ['comida'],
+        'impostors': 1,
+        'hint': true,
+        'rounds': 5,
+        'mrWhite': true,
+        'bufon': true,
+        'contrarreloj': true,
+      });
+      controller.sendSettings(settings);
+      final message = client.sent.single as SettingsMessage;
+      expect(message.toJson()['mrWhite'], isTrue);
+      expect(message.toJson()['bufon'], isTrue);
+      expect(message.toJson()['contrarreloj'], isTrue);
+    });
   });
 }
 

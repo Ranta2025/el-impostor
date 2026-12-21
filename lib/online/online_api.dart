@@ -21,12 +21,21 @@ const int maxOnlineNameLength = 16;
 const int maxClueLength = 24;
 const int maxChatLength = 200;
 const int maxVoiceMembers = 8;
+const int onlineMinRolePlayers = 5;
+const int onlineCamaleonGridSize = 16;
+const int onlineVoteDurationMs = 90000;
 
 final RegExp onlineRoomCodePattern = RegExp(
   '^[$roomCodeAlphabet]{$roomCodeLength}\$',
 );
 
-int maxOnlineImpostorsFor(int players) {
+int maxOnlineImpostorsFor(int players, {bool mrWhite = false}) {
+  if (mrWhite) {
+    final computed = (players - 3) ~/ 2;
+    if (computed < 0) return 0;
+    if (computed > 3) return 3;
+    return computed;
+  }
   final computed = (players - 1) ~/ 2;
   if (computed < 1) return 1;
   if (computed > 3) return 3;
@@ -109,7 +118,9 @@ enum OnlineConnectionStatus {
 enum OnlineGameMode {
   classic('classic', 'Clásico'),
   incognito('incognito', 'Incógnito'),
-  chaos('chaos', 'Caos');
+  chaos('chaos', 'Caos'),
+  dosPalabras('dosPalabras', 'Dos palabras'),
+  camaleon('camaleon', 'Camaleón');
 
   const OnlineGameMode(this.wire, this.label);
 
@@ -120,6 +131,8 @@ enum OnlineGameMode {
     OnlineGameMode.classic => 'Palabra para todos; pista para el impostor.',
     OnlineGameMode.incognito => 'El impostor ve una palabra falsa.',
     OnlineGameMode.chaos => 'Los impostores se sortean cada ronda.',
+    OnlineGameMode.dosPalabras => 'Dos palabras; el impostor ve solo una.',
+    OnlineGameMode.camaleon => '16 palabras; el camaleón adivina la secreta.',
   };
 
   static OnlineGameMode fromWire(String value) => values.firstWhere(
@@ -130,7 +143,9 @@ enum OnlineGameMode {
 
 enum OnlineRole {
   impostor('impostor'),
-  citizen('citizen');
+  citizen('citizen'),
+  mrWhite('mrWhite'),
+  bufon('bufon');
 
   const OnlineRole(this.wire);
   final String wire;
@@ -177,6 +192,9 @@ class RoomSettings {
     required this.impostors,
     required this.hint,
     required this.rounds,
+    this.mrWhite = false,
+    this.bufon = false,
+    this.contrarreloj = false,
   });
 
   final OnlineGameMode mode;
@@ -184,6 +202,9 @@ class RoomSettings {
   final int impostors;
   final bool hint;
   final int rounds;
+  final bool mrWhite;
+  final bool bufon;
+  final bool contrarreloj;
 
   factory RoomSettings.fromJson(Map<String, dynamic> json) => RoomSettings(
     mode: OnlineGameMode.fromWire(_string(json, 'mode')),
@@ -191,6 +212,9 @@ class RoomSettings {
     impostors: _int(json, 'impostors'),
     hint: _bool(json, 'hint'),
     rounds: _int(json, 'rounds'),
+    mrWhite: _optionalBool(json, 'mrWhite') ?? false,
+    bufon: _optionalBool(json, 'bufon') ?? false,
+    contrarreloj: _optionalBool(json, 'contrarreloj') ?? false,
   );
 
   Map<String, dynamic> toJson() => {
@@ -199,6 +223,9 @@ class RoomSettings {
     'impostors': impostors,
     'hint': hint,
     'rounds': rounds,
+    'mrWhite': mrWhite,
+    'bufon': bufon,
+    'contrarreloj': contrarreloj,
   };
 
   RoomSettings copyWith({
@@ -207,12 +234,18 @@ class RoomSettings {
     int? impostors,
     bool? hint,
     int? rounds,
+    bool? mrWhite,
+    bool? bufon,
+    bool? contrarreloj,
   }) => RoomSettings(
     mode: mode ?? this.mode,
     categories: categories ?? this.categories,
     impostors: impostors ?? this.impostors,
     hint: hint ?? this.hint,
     rounds: rounds ?? this.rounds,
+    mrWhite: mrWhite ?? this.mrWhite,
+    bufon: bufon ?? this.bufon,
+    contrarreloj: contrarreloj ?? this.contrarreloj,
   );
 
   @override
@@ -222,11 +255,22 @@ class RoomSettings {
       _listEquals(other.categories, categories) &&
       other.impostors == impostors &&
       other.hint == hint &&
-      other.rounds == rounds;
+      other.rounds == rounds &&
+      other.mrWhite == mrWhite &&
+      other.bufon == bufon &&
+      other.contrarreloj == contrarreloj;
 
   @override
-  int get hashCode =>
-      Object.hash(mode, Object.hashAll(categories), impostors, hint, rounds);
+  int get hashCode => Object.hash(
+    mode,
+    Object.hashAll(categories),
+    impostors,
+    hint,
+    rounds,
+    mrWhite,
+    bufon,
+    contrarreloj,
+  );
 }
 
 class PublicPlayer {
@@ -644,35 +688,43 @@ class CardMessage extends ServerMessage {
     required this.mode,
     required this.role,
     required this.showsImpostorLabel,
-    required this.category,
-    required this.categoryId,
+    this.category,
+    this.categoryId,
     this.word,
+    this.secondWord,
     this.hint,
     this.fakeWord,
+    this.grid,
   });
 
   final int round;
   final OnlineGameMode mode;
   final OnlineRole role;
   final bool showsImpostorLabel;
-  final String category;
-  final String categoryId;
+  final String? category;
+  final String? categoryId;
   final String? word;
+  final String? secondWord;
   final String? hint;
   final String? fakeWord;
+  final List<String>? grid;
 
   bool get isImpostor => role == OnlineRole.impostor;
+  bool get isMrWhite => role == OnlineRole.mrWhite;
+  bool get isBufon => role == OnlineRole.bufon;
 
   factory CardMessage.fromJson(Map<String, dynamic> json) => CardMessage(
     round: _int(json, 'round'),
     mode: OnlineGameMode.fromWire(_string(json, 'mode')),
     role: OnlineRole.fromWire(_string(json, 'role')),
     showsImpostorLabel: _bool(json, 'showsImpostorLabel'),
-    category: _string(json, 'category'),
-    categoryId: _string(json, 'categoryId'),
+    category: _optionalString(json, 'category'),
+    categoryId: _optionalString(json, 'categoryId'),
     word: _optionalString(json, 'word'),
+    secondWord: _optionalString(json, 'secondWord'),
     hint: _optionalString(json, 'hint'),
     fakeWord: _optionalString(json, 'fakeWord'),
+    grid: _optionalStringList(json, 'grid'),
   );
 
   @override
@@ -689,6 +741,9 @@ class PhaseMessage extends ServerMessage {
     this.readyIds,
     this.votedIds,
     this.targetId,
+    this.voteDeadline,
+    this.grid,
+    this.category,
   });
 
   final OnlineRoomPhase phase;
@@ -699,6 +754,9 @@ class PhaseMessage extends ServerMessage {
   final List<String>? readyIds;
   final List<String>? votedIds;
   final String? targetId;
+  final int? voteDeadline;
+  final List<String>? grid;
+  final String? category;
 
   factory PhaseMessage.fromJson(Map<String, dynamic> json) => PhaseMessage(
     phase: OnlineRoomPhase.fromWire(_string(json, 'phase')),
@@ -709,6 +767,9 @@ class PhaseMessage extends ServerMessage {
     readyIds: _optionalStringList(json, 'readyIds'),
     votedIds: _optionalStringList(json, 'votedIds'),
     targetId: _optionalString(json, 'targetId'),
+    voteDeadline: _optionalInt(json, 'voteDeadline'),
+    grid: _optionalStringList(json, 'grid'),
+    category: _optionalString(json, 'category'),
   );
 
   @override
@@ -771,12 +832,16 @@ class VoteBroadcastMessage extends ServerMessage {
     required this.voterId,
     required this.votedIds,
     required this.total,
+    this.voteDeadline,
+    this.grid,
   });
 
   final int round;
   final String voterId;
   final List<String> votedIds;
   final int total;
+  final int? voteDeadline;
+  final List<String>? grid;
 
   factory VoteBroadcastMessage.fromJson(Map<String, dynamic> json) =>
       VoteBroadcastMessage(
@@ -784,6 +849,8 @@ class VoteBroadcastMessage extends ServerMessage {
         voterId: _string(json, 'voterId'),
         votedIds: List.unmodifiable(_stringList(json, 'votedIds')),
         total: _int(json, 'total'),
+        voteDeadline: _optionalInt(json, 'voteDeadline'),
+        grid: _optionalStringList(json, 'grid'),
       );
 
   @override
@@ -892,12 +959,20 @@ class ResultMessage extends ServerMessage {
     required this.gains,
     required this.scores,
     required this.finalRound,
+    this.secondWord,
+    this.grid,
+    this.timedOut = false,
+    this.mrWhiteWon = false,
+    this.bufonWon = false,
+    this.roles = const {},
   });
 
   final int round;
   final int totalRounds;
   final OnlineGameMode mode;
   final String word;
+  final String? secondWord;
+  final List<String>? grid;
   final String category;
   final String accusedId;
   final OnlineRole accusedRole;
@@ -905,6 +980,10 @@ class ResultMessage extends ServerMessage {
   final List<String> impostorIds;
   final bool citizensWin;
   final bool escapeGuessed;
+  final bool timedOut;
+  final bool mrWhiteWon;
+  final bool bufonWon;
+  final Map<String, OnlineRole> roles;
   final bool tieBreak;
   final List<String> tieBreakCandidates;
   final Map<String, int> gains;
@@ -916,6 +995,8 @@ class ResultMessage extends ServerMessage {
     totalRounds: _int(json, 'totalRounds'),
     mode: OnlineGameMode.fromWire(_string(json, 'mode')),
     word: _string(json, 'word'),
+    secondWord: _optionalString(json, 'secondWord'),
+    grid: _optionalStringList(json, 'grid'),
     category: _string(json, 'category'),
     accusedId: _string(json, 'accusedId'),
     accusedRole: OnlineRole.fromWire(_string(json, 'accusedRole')),
@@ -925,6 +1006,10 @@ class ResultMessage extends ServerMessage {
     impostorIds: List.unmodifiable(_stringList(json, 'impostorIds')),
     citizensWin: _bool(json, 'citizensWin'),
     escapeGuessed: _bool(json, 'escapeGuessed'),
+    timedOut: _optionalBool(json, 'timedOut') ?? false,
+    mrWhiteWon: _optionalBool(json, 'mrWhiteWon') ?? false,
+    bufonWon: _optionalBool(json, 'bufonWon') ?? false,
+    roles: _optionalRoleMap(json, 'roles'),
     tieBreak: _bool(json, 'tieBreak'),
     tieBreakCandidates: List.unmodifiable(
       _stringList(json, 'tieBreakCandidates'),
@@ -1117,6 +1202,21 @@ bool _bool(Map<String, dynamic> json, String key) {
   throw FormatException('Expected $key to be a boolean');
 }
 
+bool? _optionalBool(Map<String, dynamic> json, String key) {
+  final value = json[key];
+  if (value == null) return null;
+  if (value is bool) return value;
+  throw FormatException('Expected $key to be a boolean');
+}
+
+int? _optionalInt(Map<String, dynamic> json, String key) {
+  final value = json[key];
+  if (value == null) return null;
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  throw FormatException('Expected $key to be a number');
+}
+
 List<String> _stringList(Map<String, dynamic> json, String key) {
   final value = json[key];
   if (value is! List) throw FormatException('Expected $key to be a list');
@@ -1142,6 +1242,23 @@ Map<String, int> _intMap(Map<String, dynamic> json, String key) {
     result[entry.key as String] = (entry.value as num).toInt();
   }
   return result;
+}
+
+Map<String, OnlineRole> _optionalRoleMap(
+  Map<String, dynamic> json,
+  String key,
+) {
+  final value = json[key];
+  if (value == null) return const {};
+  if (value is! Map) throw FormatException('Expected $key to be a map');
+  final result = <String, OnlineRole>{};
+  for (final entry in value.entries) {
+    if (entry.key is! String || entry.value is! String) {
+      throw FormatException('Expected $key to map ids to roles');
+    }
+    result[entry.key as String] = OnlineRole.fromWire(entry.value as String);
+  }
+  return Map.unmodifiable(result);
 }
 
 ServerMessage? serverMessageFromJson(Map<String, dynamic> json) {

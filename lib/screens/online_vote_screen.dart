@@ -4,6 +4,7 @@ import '../online/online_api.dart';
 import '../online/online_controller.dart';
 import '../ui/scope.dart';
 import '../ui/widgets.dart';
+import '../ui/word_grid.dart';
 import 'online_common.dart';
 
 class OnlineVoteScreen extends StatefulWidget {
@@ -18,6 +19,7 @@ class OnlineVoteScreen extends StatefulWidget {
 class _OnlineVoteScreenState extends State<OnlineVoteScreen> {
   String? _selectedId;
   int _lastRound = -1;
+  int? _expiredDeadline;
 
   @override
   void initState() {
@@ -80,6 +82,11 @@ class _OnlineVoteScreenState extends State<OnlineVoteScreen> {
         controller.order.isEmpty ||
         (controller.playerId != null &&
             controller.order.contains(controller.playerId));
+    final deadline = controller.voteDeadline;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final timeExpired =
+        deadline != null && (_expiredDeadline == deadline || deadline <= nowMs);
+    final grid = controller.grid;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -110,6 +117,51 @@ class _OnlineVoteScreenState extends State<OnlineVoteScreen> {
               color: p.soft,
             ),
           ),
+          if (deadline != null) ...[
+            const SizedBox(height: 10),
+            Center(
+              child: OnlineVoteCountdown(
+                key: ValueKey(
+                  'online-vote-countdown-${controller.round}-$deadline',
+                ),
+                deadlineMs: deadline,
+                onExpired: () {
+                  if (!mounted) return;
+                  setState(() => _expiredDeadline = deadline);
+                },
+              ),
+            ),
+          ],
+          if (timeExpired) ...[
+            const SizedBox(height: 8),
+            Container(
+              key: const ValueKey('online-vote-timeout-waiting'),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: p.accent.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: p.accent, width: 1.5),
+              ),
+              child: Text(
+                'Se acabó el tiempo. Esperando el resultado del servidor…',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.25,
+                  fontWeight: FontWeight.w900,
+                  color: p.foreground,
+                ),
+              ),
+            ),
+          ],
+          if (grid != null && grid.length == onlineCamaleonGridSize) ...[
+            const SizedBox(height: 10),
+            WordGrid(
+              key: const ValueKey('online-vote-grid'),
+              words: grid,
+              cellHeight: 36,
+            ),
+          ],
           const SizedBox(height: 12),
           GlassPanel(
             borderRadius: 20,
@@ -175,7 +227,9 @@ class _OnlineVoteScreenState extends State<OnlineVoteScreen> {
                   child: GestureDetector(
                     key: ValueKey('online-vote-${player.id}'),
                     behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(() => _selectedId = player.id),
+                    onTap: timeExpired
+                        ? null
+                        : () => setState(() => _selectedId = player.id),
                     child: ExcludeSemantics(
                       child: Container(
                         padding: const EdgeInsets.all(8),
@@ -237,7 +291,7 @@ class _OnlineVoteScreenState extends State<OnlineVoteScreen> {
             PillButton(
               label: confirmLabel,
               expand: true,
-              onPressed: selected == null
+              onPressed: timeExpired || selected == null
                   ? null
                   : () => controller.sendVote(selected),
             ),
@@ -249,7 +303,9 @@ class _OnlineVoteScreenState extends State<OnlineVoteScreen> {
               ghost: true,
               height: 44,
               expand: true,
-              onPressed: controller.canCloseVote ? controller.closeVote : null,
+              onPressed: timeExpired || !controller.canCloseVote
+                  ? null
+                  : controller.closeVote,
             ),
           ],
           const SizedBox(height: 12),

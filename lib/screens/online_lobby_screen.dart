@@ -14,6 +14,8 @@ const List<OnlineGameMode> _onlineModes = [
   OnlineGameMode.classic,
   OnlineGameMode.incognito,
   OnlineGameMode.chaos,
+  OnlineGameMode.dosPalabras,
+  OnlineGameMode.camaleon,
 ];
 
 class OnlineLobbyScreen extends StatefulWidget {
@@ -59,6 +61,14 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
     super.dispose();
   }
 
+  int _effectiveMaxImpostors(RoomSettings settings) {
+    final computed = maxOnlineImpostorsFor(
+      _controller.players.length,
+      mrWhite: settings.mrWhite,
+    );
+    return computed < 1 ? 1 : computed;
+  }
+
   void _onControllerChanged() {
     if (!mounted) return;
     final server = _controller.settings;
@@ -67,7 +77,7 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
       _draft = server;
     }
     if (server != null && _controller.isHost) {
-      final maxImpostors = maxOnlineImpostorsFor(_controller.players.length);
+      final maxImpostors = _effectiveMaxImpostors(server);
       if (server.impostors > maxImpostors) {
         final clamped = server.copyWith(impostors: maxImpostors);
         _draft = clamped;
@@ -80,10 +90,31 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
   RoomSettings? get _settings => _draft ?? _controller.settings;
 
   void _update(RoomSettings next) {
-    final maxImpostors = maxOnlineImpostorsFor(_controller.players.length);
-    final settings = next.copyWith(
-      impostors: next.impostors.clamp(1, maxImpostors),
-      rounds: next.rounds.clamp(minOnlineRounds, maxOnlineRounds),
+    var categories = next.categories;
+    if (next.mode == OnlineGameMode.camaleon) {
+      final known = _controller.categories;
+      if (known != null && known.isNotEmpty) {
+        final validIds = {
+          for (final category in known)
+            if (category.wordCount >= onlineCamaleonGridSize) category.id,
+        };
+        final filtered = categories
+            .where(validIds.contains)
+            .toList(growable: false);
+        if (filtered.isNotEmpty) {
+          categories = filtered;
+        } else if (validIds.isNotEmpty) {
+          categories = [
+            known.firstWhere((category) => validIds.contains(category.id)).id,
+          ];
+        }
+      }
+    }
+    final normalized = next.copyWith(categories: categories);
+    final maxImpostors = _effectiveMaxImpostors(normalized);
+    final settings = normalized.copyWith(
+      impostors: normalized.impostors.clamp(1, maxImpostors),
+      rounds: normalized.rounds.clamp(minOnlineRounds, maxOnlineRounds),
     );
     setState(() => _draft = settings);
     _controller.sendSettings(settings);
@@ -109,7 +140,9 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
     final lobby = controller.lobby;
     final isHost = controller.isHost;
     final settings = _settings;
-    final maxImpostors = maxOnlineImpostorsFor(players.length);
+    final maxImpostors = settings == null
+        ? 1
+        : _effectiveMaxImpostors(settings);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -310,19 +343,25 @@ class _HostSettings extends StatelessWidget {
       children: [
         Text('Modo', style: _labelStyle(p)),
         const SizedBox(height: 6),
-        Row(
-          children: [
-            for (final mode in _onlineModes) ...[
-              Expanded(
-                child: _ModeOption(
-                  mode: mode,
-                  selected: settings.mode == mode,
-                  onTap: () => onUpdate(settings.copyWith(mode: mode)),
-                ),
-              ),
-              if (mode != _onlineModes.last) const SizedBox(width: 6),
-            ],
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final tileWidth = (constraints.maxWidth - 12) / 3;
+            return Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final mode in _onlineModes)
+                  SizedBox(
+                    width: tileWidth,
+                    child: _ModeOption(
+                      mode: mode,
+                      selected: settings.mode == mode,
+                      onTap: () => onUpdate(settings.copyWith(mode: mode)),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: 4),
         Text(
@@ -380,6 +419,9 @@ class _HostSettings extends StatelessWidget {
                   onlyOne:
                       settings.categories.contains(category.id) &&
                       settings.categories.length <= 1,
+                  disabled:
+                      settings.mode == OnlineGameMode.camaleon &&
+                      category.wordCount < onlineCamaleonGridSize,
                   onTap: () {
                     final selected = settings.categories.contains(category.id);
                     if (selected && settings.categories.length <= 1) return;
@@ -443,33 +485,34 @@ class _HostSettings extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Pista al impostor',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: p.foreground,
-                ),
-              ),
-            ),
-            Text(
-              settings.hint ? 'Sí' : 'No',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                color: p.soft,
-              ),
-            ),
-            const SizedBox(width: 6),
-            ToggleSwitch(
-              value: settings.hint,
-              onChanged: (value) => onUpdate(settings.copyWith(hint: value)),
-              semanticLabel: 'Pista al impostor',
-            ),
-          ],
+        _HintSettingRow(settings: settings, onUpdate: onUpdate),
+        const SizedBox(height: 8),
+        _RoleSettingRow(
+          label: 'Mr. White',
+          subtitle: 'Sin palabra: gana solo si adivina',
+          lockedText: 'Mr. White necesita al menos 5 jugadores',
+          value: settings.mrWhite,
+          locked: playersCount < onlineMinRolePlayers,
+          onChanged: (value) => onUpdate(settings.copyWith(mrWhite: value)),
+        ),
+        const SizedBox(height: 6),
+        _RoleSettingRow(
+          label: 'Bufón',
+          subtitle: 'Gana si lo votan',
+          lockedText: 'Bufón necesita al menos 5 jugadores',
+          value: settings.bufon,
+          locked: playersCount < onlineMinRolePlayers,
+          onChanged: (value) => onUpdate(settings.copyWith(bufon: value)),
+        ),
+        const SizedBox(height: 6),
+        _RoleSettingRow(
+          label: 'Contrarreloj',
+          subtitle: '90 s para debatir y votar',
+          lockedText: null,
+          value: settings.contrarreloj,
+          locked: false,
+          onChanged: (value) =>
+              onUpdate(settings.copyWith(contrarreloj: value)),
         ),
         const SizedBox(height: 10),
         Row(
@@ -586,18 +629,20 @@ class _CategoryChip extends StatelessWidget {
     required this.category,
     required this.selected,
     required this.onlyOne,
+    required this.disabled,
     required this.onTap,
   });
 
   final CategoryInfo category;
   final bool selected;
   final bool onlyOne;
+  final bool disabled;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
-    final enabled = !onlyOne;
+    final enabled = !onlyOne && !disabled;
     return Semantics(
       button: true,
       selected: selected,
@@ -608,7 +653,7 @@ class _CategoryChip extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: enabled ? onTap : null,
         child: Opacity(
-          opacity: onlyOne ? 0.55 : 1,
+          opacity: disabled ? 0.35 : (onlyOne ? 0.55 : 1),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
             decoration: BoxDecoration(
@@ -652,6 +697,119 @@ class _CategoryChip extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _HintSettingRow extends StatelessWidget {
+  const _HintSettingRow({required this.settings, required this.onUpdate});
+
+  final RoomSettings settings;
+  final ValueChanged<RoomSettings> onUpdate;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ImpostorScope.of(context).palette;
+    final camaleon = settings.mode == OnlineGameMode.camaleon;
+    final dosPalabras = settings.mode == OnlineGameMode.dosPalabras;
+    final disabled = camaleon || dosPalabras;
+    final status = camaleon
+        ? 'No aplica en Camaleón'
+        : dosPalabras
+        ? 'No aplica en Dos palabras'
+        : settings.hint
+        ? 'Sí'
+        : 'No';
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            disabled ? 'Pista al impostor · $status' : 'Pista al impostor',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: disabled ? p.dim : p.foreground,
+            ),
+          ),
+        ),
+        Text(
+          status,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+            color: disabled ? p.dim : p.soft,
+          ),
+        ),
+        const SizedBox(width: 6),
+        ToggleSwitch(
+          value: disabled ? false : settings.hint,
+          onChanged: disabled
+              ? null
+              : (value) => onUpdate(settings.copyWith(hint: value)),
+          semanticLabel: 'Pista al impostor',
+        ),
+      ],
+    );
+  }
+}
+
+class _RoleSettingRow extends StatelessWidget {
+  const _RoleSettingRow({
+    required this.label,
+    required this.subtitle,
+    required this.lockedText,
+    required this.value,
+    required this.locked,
+    required this.onChanged,
+  });
+
+  final String label;
+  final String subtitle;
+  final String? lockedText;
+  final bool value;
+  final bool locked;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ImpostorScope.of(context).palette;
+    final enabled = !locked || value;
+    final hint = locked && lockedText != null ? lockedText! : subtitle;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: enabled ? p.foreground : p.dim,
+                ),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                hint,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  height: 1.2,
+                  fontWeight: FontWeight.w600,
+                  color: locked ? p.dim : p.soft,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        ToggleSwitch(
+          value: value,
+          onChanged: enabled ? onChanged : null,
+          semanticLabel: label,
+        ),
+      ],
     );
   }
 }
@@ -726,6 +884,15 @@ class _GuestSettings extends StatelessWidget {
         Text('Rondas: ${settings.rounds}', style: style),
         const SizedBox(height: 4),
         Text('Pista al impostor: ${settings.hint ? 'Sí' : 'No'}', style: style),
+        const SizedBox(height: 4),
+        Text('Mr. White: ${settings.mrWhite ? 'Sí' : 'No'}', style: style),
+        const SizedBox(height: 4),
+        Text('Bufón: ${settings.bufon ? 'Sí' : 'No'}', style: style),
+        const SizedBox(height: 4),
+        Text(
+          'Contrarreloj: ${settings.contrarreloj ? 'Sí' : 'No'}',
+          style: style,
+        ),
         const SizedBox(height: 12),
         Text(
           'Esperando que el anfitrión empiece… Hay $playersCount de '

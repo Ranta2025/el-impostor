@@ -1,9 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../online/online_api.dart';
 import '../online/online_controller.dart';
 import '../ui/scope.dart';
 import '../ui/widgets.dart';
+import '../ui/word_grid.dart';
 import 'online_common.dart';
 
 class OnlineLastChanceScreen extends StatefulWidget {
@@ -52,6 +54,19 @@ class _OnlineLastChanceScreenState extends State<OnlineLastChanceScreen> {
             for (final id in elimination.tieBreakCandidates)
               controller.playerName(id),
           ];
+    final mode =
+        controller.card?.mode ??
+        controller.settings?.mode ??
+        OnlineGameMode.classic;
+    final isDosPalabras = mode == OnlineGameMode.dosPalabras;
+    final isCamaleon = mode == OnlineGameMode.camaleon;
+    final isMrWhite = lastChance.role == OnlineRole.mrWhite;
+    final prompt = isDosPalabras
+        ? (isMrWhite
+              ? '¿Adivinó alguna de las dos palabras?'
+              : '¿Adivinó la palabra que le faltaba?')
+        : null;
+    final grid = controller.grid ?? controller.card?.grid;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -73,13 +88,15 @@ class _OnlineLastChanceScreenState extends State<OnlineLastChanceScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            '¡ERA IMPOSTOR!',
+            isMrWhite ? '¡ERA MR. WHITE!' : '¡ERA IMPOSTOR!',
             textAlign: TextAlign.center,
             style: titleStyle(p, size: 22, color: p.danger),
           ),
           const SizedBox(height: 8),
           Text(
-            '¡Era impostor! Si adivina la palabra, ganan los impostores.',
+            isMrWhite
+                ? 'Si adivina la palabra, gana solo.'
+                : '¡Era impostor! Si adivina la palabra, ganan los impostores.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13,
@@ -88,6 +105,19 @@ class _OnlineLastChanceScreenState extends State<OnlineLastChanceScreen> {
               color: p.soft,
             ),
           ),
+          if (prompt != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              prompt,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.25,
+                fontWeight: FontWeight.w900,
+                color: p.accent,
+              ),
+            ),
+          ],
           if (elimination?.tieBreak ?? false) ...[
             const SizedBox(height: 12),
             GlassPanel(
@@ -133,67 +163,94 @@ class _OnlineLastChanceScreenState extends State<OnlineLastChanceScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'Tu palabra',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      color: p.foreground,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    key: const ValueKey('online-guess'),
-                    controller: _guessController,
-                    maxLength: 60,
-                    maxLengthEnforcement: MaxLengthEnforcement.enforced,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    textCapitalization: TextCapitalization.none,
-                    onChanged: (_) => setState(() {}),
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: p.cardInk,
-                    ),
-                    cursorColor: p.accent,
-                    decoration: InputDecoration(
-                      counterText: '',
-                      hintText: 'Escribí la palabra que creés que era',
-                      hintStyle: TextStyle(
+                  if (isCamaleon)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Tocá la palabra que creés que era la secreta.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.25,
+                            fontWeight: FontWeight.w800,
+                            color: p.foreground,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        if (grid != null &&
+                            grid.length == onlineCamaleonGridSize)
+                          WordGrid(
+                            key: const ValueKey('online-last-chance-grid'),
+                            words: grid,
+                            cellHeight: 40,
+                            onWordTap: controller.sendGuess,
+                          ),
+                      ],
+                    )
+                  else ...[
+                    Text(
+                      'Tu palabra',
+                      style: TextStyle(
                         fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: p.cardInk.withValues(alpha: 0.5),
-                      ),
-                      filled: true,
-                      fillColor: p.card,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide.none,
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(color: p.accent, width: 2),
+                        fontWeight: FontWeight.w800,
+                        color: p.foreground,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  PillButton(
-                    label: 'Adivinar',
-                    expand: true,
-                    height: 48,
-                    onPressed: trimmed.isEmpty
-                        ? null
-                        : () {
-                            controller.sendGuess(trimmed);
-                            _guessController.clear();
-                            setState(() {});
-                          },
-                  ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      key: const ValueKey('online-guess'),
+                      controller: _guessController,
+                      maxLength: 60,
+                      maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      textCapitalization: TextCapitalization.none,
+                      onChanged: (_) => setState(() {}),
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: p.cardInk,
+                      ),
+                      cursorColor: p.accent,
+                      decoration: InputDecoration(
+                        counterText: '',
+                        hintText: 'Escribí la palabra que creés que era',
+                        hintStyle: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: p.cardInk.withValues(alpha: 0.5),
+                        ),
+                        filled: true,
+                        fillColor: p.card,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: p.accent, width: 2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    PillButton(
+                      label: 'Adivinar',
+                      expand: true,
+                      height: 48,
+                      onPressed: trimmed.isEmpty
+                          ? null
+                          : () {
+                              controller.sendGuess(trimmed);
+                              _guessController.clear();
+                              setState(() {});
+                            },
+                    ),
+                  ],
                 ],
               ),
             )

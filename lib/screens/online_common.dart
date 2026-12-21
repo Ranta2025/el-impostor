@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../online/online_api.dart';
@@ -5,8 +7,12 @@ import '../theme/palettes.dart';
 import '../ui/scope.dart';
 import '../ui/widgets.dart';
 
-String onlineRoleLabel(OnlineRole role) =>
-    role == OnlineRole.impostor ? 'IMPOSTOR' : 'INOCENTE';
+String onlineRoleLabel(OnlineRole role) => switch (role) {
+  OnlineRole.impostor => 'IMPOSTOR',
+  OnlineRole.citizen => 'INOCENTE',
+  OnlineRole.mrWhite => 'MR. WHITE',
+  OnlineRole.bufon => 'BUFÓN',
+};
 
 String joinNames(List<String> names) {
   if (names.isEmpty) return '';
@@ -192,3 +198,126 @@ class OnlineScoreBar extends StatelessWidget {
 
 // Keeps the palette import referenced in case a screen only needs helpers.
 typedef OnlinePalette = ImpostorPalette;
+
+/// Server-authoritative Contrarreloj countdown for the online vote screen
+/// (S47). Remaining seconds are always `voteDeadline - now`.
+class OnlineVoteCountdown extends StatefulWidget {
+  const OnlineVoteCountdown({
+    super.key,
+    required this.deadlineMs,
+    required this.onExpired,
+    this.nowMs,
+  });
+
+  final int deadlineMs;
+  final VoidCallback onExpired;
+  final int Function()? nowMs;
+
+  @override
+  State<OnlineVoteCountdown> createState() => _OnlineVoteCountdownState();
+}
+
+class _OnlineVoteCountdownState extends State<OnlineVoteCountdown> {
+  late int _secondsLeft = _remaining();
+  Timer? _timer;
+  bool _expiredNotified = false;
+
+  int _now() => widget.nowMs?.call() ?? DateTime.now().millisecondsSinceEpoch;
+
+  int _remaining() {
+    final diff = widget.deadlineMs - _now();
+    if (diff <= 0) return 0;
+    return (diff / 1000).ceil();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_secondsLeft <= 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _notifyExpired());
+    } else {
+      _timer = Timer.periodic(const Duration(seconds: 1), _onTick);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant OnlineVoteCountdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.deadlineMs != widget.deadlineMs) {
+      _timer?.cancel();
+      _timer = null;
+      _expiredNotified = false;
+      _secondsLeft = _remaining();
+      if (_secondsLeft <= 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _notifyExpired());
+      } else {
+        _timer = Timer.periodic(const Duration(seconds: 1), _onTick);
+      }
+    }
+  }
+
+  void _onTick(Timer timer) {
+    if (!mounted) {
+      timer.cancel();
+      return;
+    }
+    final remaining = _remaining();
+    if (remaining <= 0) {
+      timer.cancel();
+      _timer = null;
+      setState(() => _secondsLeft = 0);
+      _notifyExpired();
+      return;
+    }
+    setState(() => _secondsLeft = remaining);
+  }
+
+  void _notifyExpired() {
+    if (_expiredNotified || !mounted) return;
+    _expiredNotified = true;
+    widget.onExpired();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  String get _label {
+    final minutes = _secondsLeft ~/ 60;
+    final seconds = _secondsLeft % 60;
+    return '$minutes:${seconds.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ImpostorScope.of(context).palette;
+    final lastTen = _secondsLeft <= 10;
+    final color = lastTen ? p.accent : p.foreground;
+    return Semantics(
+      label: 'Quedan $_secondsLeft segundos',
+      child: Container(
+        key: const ValueKey('online-vote-countdown'),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+        decoration: BoxDecoration(
+          color: p.glass,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: lastTen ? p.accent : p.edge, width: 2),
+          boxShadow: [hardShadow(p)],
+        ),
+        child: Text(
+          _label,
+          key: const ValueKey('online-countdown-label'),
+          style: TextStyle(
+            fontFamily: 'Archivo Black',
+            fontSize: 44,
+            height: 1,
+            fontWeight: FontWeight.w400,
+            color: color,
+          ),
+        ),
+      ),
+    );
+  }
+}

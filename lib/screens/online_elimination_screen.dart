@@ -33,6 +33,16 @@ class OnlineEliminationScreen extends StatelessWidget {
       );
     }
     final impostor = elimination.role == OnlineRole.impostor;
+    final mrWhite = elimination.role == OnlineRole.mrWhite;
+    final bufon = elimination.role == OnlineRole.bufon;
+    final special = impostor || mrWhite || bufon;
+    final roleLabel = impostor
+        ? '¡ERA IMPOSTOR!'
+        : mrWhite
+        ? '¡ERA MR. WHITE!'
+        : bufon
+        ? '¡ERA EL BUFÓN!'
+        : '¡ERA INOCENTE!';
     final guessResult = controller.guessResult;
     final roundLabel = controller.totalRounds > 0
         ? 'RONDA ${elimination.round} DE ${controller.totalRounds}'
@@ -60,7 +70,7 @@ class OnlineEliminationScreen extends StatelessWidget {
                 boxShadow: [hardShadow(p, dy: 5)],
               ),
               child: Icon(
-                impostor ? Icons.theater_comedy : Icons.sentiment_satisfied,
+                special ? Icons.theater_comedy : Icons.sentiment_satisfied,
                 size: 38,
                 color: impostor ? p.onAccent : p.cardInk,
               ),
@@ -80,12 +90,14 @@ class OnlineEliminationScreen extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            impostor ? '¡ERA IMPOSTOR!' : '¡ERA INOCENTE!',
+            roleLabel,
             textAlign: TextAlign.center,
             style: titleStyle(
               p,
               size: 24,
-              color: impostor ? p.danger : p.foreground,
+              color: impostor
+                  ? p.danger
+                  : (mrWhite || bufon ? p.accent : p.foreground),
             ),
           ),
           const SizedBox(height: 8),

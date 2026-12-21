@@ -225,6 +225,9 @@ class OnlineController extends ChangeNotifier {
   List<String> _votedIds = const [];
   int _votesTotal = 0;
   String? _targetId;
+  int? _voteDeadline;
+  List<String>? _grid;
+  String? _category;
   CardMessage? _card;
   List<ClueBroadcastMessage> _clues = const [];
   EliminatedMessage? _elimination;
@@ -269,6 +272,9 @@ class OnlineController extends ChangeNotifier {
       ? _votesTotal
       : (_order.isNotEmpty ? _order.length : _players.length);
   String? get targetId => _targetId;
+  int? get voteDeadline => _voteDeadline;
+  List<String>? get grid => _grid;
+  String? get category => _category;
   CardMessage? get card => _card;
   List<ClueBroadcastMessage> get clues => _clues;
   EliminatedMessage? get elimination => _elimination;
@@ -291,8 +297,22 @@ class OnlineController extends ChangeNotifier {
       _phase == OnlineRoomPhase.clue &&
       _speakerId != null &&
       _speakerId == _playerId;
-  bool get canStart =>
-      !_started && isHost && _players.length >= minOnlinePlayers;
+  bool get canStart {
+    if (_started || !isHost || _players.length < minOnlinePlayers) {
+      return false;
+    }
+    final current = _settings;
+    if (current != null) {
+      if (current.mrWhite && _players.length < onlineMinRolePlayers) {
+        return false;
+      }
+      if (current.bufon && _players.length < onlineMinRolePlayers) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   bool get canCloseVote =>
       isHost && _phase == OnlineRoomPhase.vote && _votedIds.isNotEmpty;
   bool get canNextRound =>
@@ -619,6 +639,9 @@ class OnlineController extends ChangeNotifier {
           _clues = const [];
           _votedIds = const [];
           _votesTotal = 0;
+          _voteDeadline = null;
+          _grid = null;
+          _category = null;
           _elimination = null;
           _guessResult = null;
           _result = null;
@@ -652,6 +675,9 @@ class OnlineController extends ChangeNotifier {
         _targetId = phase.phase == OnlineRoomPhase.lastChance
             ? phase.targetId ?? _elimination?.playerId
             : null;
+        _voteDeadline = phase.voteDeadline;
+        _grid = phase.grid == null ? null : List.unmodifiable(phase.grid!);
+        _category = phase.category;
       // Keep the last guess result until the next elimination/new round so
       // the elimination reveal can show it.
       case final ReadyStateMessage ready:
@@ -664,6 +690,8 @@ class OnlineController extends ChangeNotifier {
         _round = vote.round;
         _votedIds = List.unmodifiable(vote.votedIds);
         _votesTotal = vote.total;
+        if (vote.voteDeadline != null) _voteDeadline = vote.voteDeadline;
+        if (vote.grid != null) _grid = List.unmodifiable(vote.grid!);
       case final EliminatedMessage eliminated:
         _round = eliminated.round;
         _elimination = eliminated;
@@ -675,6 +703,7 @@ class OnlineController extends ChangeNotifier {
         _round = result.round;
         _totalRounds = result.totalRounds;
         _result = result;
+        _voteDeadline = null;
         _phase = OnlineRoomPhase.result;
       case final FinalMessage finalMessage:
         _final = finalMessage;
@@ -774,6 +803,9 @@ class OnlineController extends ChangeNotifier {
     _votedIds = const [];
     _votesTotal = 0;
     _targetId = null;
+    _voteDeadline = null;
+    _grid = null;
+    _category = null;
     _card = null;
     _clues = const [];
     _elimination = null;

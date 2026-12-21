@@ -48,6 +48,9 @@ void main() {
             'impostors': 2,
             'hint': false,
             'rounds': 7,
+            'mrWhite': false,
+            'bufon': false,
+            'contrarreloj': false,
           },
           {'type': 'start'},
           {'type': 'ready'},
@@ -294,6 +297,241 @@ void main() {
       expect(maxOnlineImpostorsFor(6), 2);
       expect(maxOnlineImpostorsFor(7), 3);
       expect(maxOnlineImpostorsFor(20), 3);
+    });
+  });
+
+  group('online batch 1 protocol (S46-S49)', () {
+    test('new modes and roles parse from the wire', () {
+      for (final entry in {
+        'dosPalabras': 'Dos palabras',
+        'camaleon': 'Camaleón',
+      }.entries) {
+        final mode = OnlineGameMode.fromWire(entry.key);
+        expect(mode.wire, entry.key);
+        expect(mode.label, entry.value);
+      }
+      for (final wire in ['mrWhite', 'bufon']) {
+        final role = OnlineRole.fromWire(wire);
+        expect(role.wire, wire);
+      }
+      expect(OnlineGameMode.fromWire('classic'), OnlineGameMode.classic);
+      expect(OnlineRole.fromWire('citizen'), OnlineRole.citizen);
+    });
+
+    test('room settings parse missing role/timer flags as false and serialize them', () {
+      final legacy = RoomSettings.fromJson({
+        'mode': 'classic',
+        'categories': ['comida'],
+        'impostors': 1,
+        'hint': true,
+        'rounds': 5,
+      });
+      final legacyJson = legacy.toJson();
+      expect(legacyJson['mrWhite'], isFalse);
+      expect(legacyJson['bufon'], isFalse);
+      expect(legacyJson['contrarreloj'], isFalse);
+
+      final parsed = RoomSettings.fromJson({
+        'mode': 'camaleon',
+        'categories': ['comida'],
+        'impostors': 1,
+        'hint': false,
+        'rounds': 3,
+        'mrWhite': true,
+        'bufon': true,
+        'contrarreloj': true,
+      });
+      final json = parsed.toJson();
+      expect(json['mode'], 'camaleon');
+      expect(json['mrWhite'], isTrue);
+      expect(json['bufon'], isTrue);
+      expect(json['contrarreloj'], isTrue);
+      expect(parsed.mrWhite, isTrue);
+      expect(parsed.bufon, isTrue);
+      expect(parsed.contrarreloj, isTrue);
+      expect(SettingsMessage(parsed).toJson()['bufon'], isTrue);
+      expect(parsed.copyWith(mrWhite: false).toJson()['mrWhite'], isFalse);
+    });
+
+    test(
+      'card parses second word, grid and optional category for Mr. White',
+      () {
+        final two = parseServerMessage(
+          jsonEncode({
+            'type': 'card',
+            'round': 1,
+            'mode': 'dosPalabras',
+            'role': 'citizen',
+            'showsImpostorLabel': false,
+            'category': 'Comida',
+            'categoryId': 'comida',
+            'word': 'Pizza',
+            'secondWord': 'Tacos',
+          }),
+        );
+        expect(two, isA<CardMessage>());
+        final twoCard = two as CardMessage;
+        expect(twoCard.word, 'Pizza');
+        expect(twoCard.secondWord, 'Tacos');
+        expect(twoCard.grid, isNull);
+
+        final grid = List.generate(15, (i) => 'Palabra $i')..add('Pizza');
+        final mr = parseServerMessage(
+          jsonEncode({
+            'type': 'card',
+            'round': 2,
+            'mode': 'camaleon',
+            'role': 'mrWhite',
+            'showsImpostorLabel': true,
+            'grid': grid,
+          }),
+        );
+        expect(mr, isA<CardMessage>());
+        final mrCard = mr as CardMessage;
+        expect(mrCard.role, OnlineRole.fromWire('mrWhite'));
+        expect(mrCard.category, isNull);
+        expect(mrCard.categoryId, isNull);
+        expect(mrCard.word, isNull);
+        expect(mrCard.grid, grid);
+      },
+    );
+
+    test(
+      'phase and vote broadcasts carry deadline and camaleon grid/category',
+      () {
+        final grid = List.generate(16, (i) => 'Palabra $i');
+        final phase = parseServerMessage(
+          jsonEncode({
+            'type': 'phase',
+            'phase': 'vote',
+            'round': 1,
+            'totalRounds': 5,
+            'order': ['p1', 'p2', 'p3'],
+            'votedIds': [],
+            'voteDeadline': 1760000000000,
+            'grid': grid,
+            'category': 'Comida',
+          }),
+        );
+        expect(phase, isA<PhaseMessage>());
+        final phaseMessage = phase as PhaseMessage;
+        expect(phaseMessage.voteDeadline, 1760000000000);
+        expect(phaseMessage.grid, grid);
+        expect(phaseMessage.category, 'Comida');
+
+        final vote = parseServerMessage(
+          jsonEncode({
+            'type': 'vote',
+            'round': 1,
+            'voterId': 'p1',
+            'votedIds': ['p1'],
+            'total': 3,
+            'voteDeadline': 1760000005000,
+            'grid': grid,
+          }),
+        );
+        expect(vote, isA<VoteBroadcastMessage>());
+        final voteMessage = vote as VoteBroadcastMessage;
+        expect(voteMessage.voteDeadline, 1760000005000);
+        expect(voteMessage.grid, grid);
+
+        final legacy = parseServerMessage(
+          jsonEncode({
+            'type': 'phase',
+            'phase': 'clue',
+            'round': 1,
+            'totalRounds': 5,
+          }),
+        );
+        final legacyPhase = legacy as PhaseMessage;
+        expect(legacyPhase.voteDeadline, isNull);
+        expect(legacyPhase.grid, isNull);
+        expect(legacyPhase.category, isNull);
+      },
+    );
+
+    test(
+      'result parses optional batch 1 fields and defaults them when absent',
+      () {
+        final grid = List.generate(16, (i) => 'Palabra $i');
+        final parsed = parseServerMessage(
+          jsonEncode({
+            'type': 'result',
+            'round': 1,
+            'totalRounds': 5,
+            'mode': 'dosPalabras',
+            'word': 'Pizza',
+            'secondWord': 'Tacos',
+            'grid': grid,
+            'category': 'Comida',
+            'accusedId': 'p1',
+            'accusedRole': 'mrWhite',
+            'eliminated': [],
+            'impostorIds': ['p3'],
+            'citizensWin': false,
+            'escapeGuessed': true,
+            'timedOut': false,
+            'mrWhiteWon': true,
+            'bufonWon': false,
+            'roles': {'p1': 'mrWhite', 'p2': 'bufon', 'p3': 'impostor'},
+            'tieBreak': false,
+            'tieBreakCandidates': [],
+            'gains': {'p1': 2},
+            'scores': {'p1': 2, 'p2': 0, 'p3': 0},
+            'finalRound': false,
+          }),
+        );
+        expect(parsed, isA<ResultMessage>());
+        final result = parsed as ResultMessage;
+        expect(result.word, 'Pizza');
+        expect(result.secondWord, 'Tacos');
+        expect(result.grid, grid);
+        expect(result.timedOut, isFalse);
+        expect(result.mrWhiteWon, isTrue);
+        expect(result.bufonWon, isFalse);
+        final roles = result.roles;
+        expect(roles['p1'], OnlineRole.fromWire('mrWhite'));
+        expect(roles['p2'], OnlineRole.fromWire('bufon'));
+        expect(roles['p3'], OnlineRole.impostor);
+
+        final legacy = parseServerMessage(
+          jsonEncode({
+            'type': 'result',
+            'round': 1,
+            'totalRounds': 5,
+            'mode': 'classic',
+            'word': 'Pizza',
+            'category': 'Comida',
+            'accusedId': '',
+            'accusedRole': 'citizen',
+            'eliminated': [],
+            'impostorIds': [],
+            'citizensWin': false,
+            'escapeGuessed': false,
+            'tieBreak': false,
+            'tieBreakCandidates': [],
+            'gains': {},
+            'scores': {},
+            'finalRound': false,
+          }),
+        );
+        final legacyResult = legacy as ResultMessage;
+        expect(legacyResult.secondWord, isNull);
+        expect(legacyResult.grid, isNull);
+        expect(legacyResult.timedOut, isFalse);
+        expect(legacyResult.mrWhiteWon, isFalse);
+        expect(legacyResult.bufonWon, isFalse);
+        expect(legacyResult.roles, isEmpty);
+      },
+    );
+
+    test('maxOnlineImpostorsFor accounts for Mr. White seat', () {
+      expect(maxOnlineImpostorsFor(5, mrWhite: true), 1);
+      expect(maxOnlineImpostorsFor(6, mrWhite: true), 1);
+      expect(maxOnlineImpostorsFor(7, mrWhite: true), 2);
+      expect(maxOnlineImpostorsFor(9, mrWhite: true), 3);
+      expect(maxOnlineImpostorsFor(20, mrWhite: true), 3);
+      expect(maxOnlineImpostorsFor(7), 3);
     });
   });
 }

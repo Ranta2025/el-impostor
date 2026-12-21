@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impostor_app/online/online_api.dart';
 import 'package:impostor_app/online/online_controller.dart';
@@ -81,6 +83,14 @@ void joinRoom(
     settings: settings ?? defaultOnlineSettings(),
     voice: voice,
   );
+}
+
+void emitRawServer(OnlineHarness harness, Map<String, dynamic> json) {
+  final message = parseServerMessage(jsonEncode(json));
+  if (message == null) {
+    throw StateError('Unsupported raw server message: ${json['type']}');
+  }
+  harness.client.emitMessage(message);
 }
 
 void emitCard(
@@ -176,9 +186,10 @@ ResultMessage sampleResult({
 );
 
 Future<void> holdCard(WidgetTester tester, {bool release = true}) async {
-  final gesture = await tester.startGesture(
-    tester.getCenter(find.byKey(const ValueKey('online-card'))),
-  );
+  final card = find.byKey(const ValueKey('online-card'));
+  await tester.ensureVisible(card);
+  await tester.pumpAndSettle();
+  final gesture = await tester.startGesture(tester.getCenter(card));
   await tester.pump();
   if (release) {
     await gesture.up();

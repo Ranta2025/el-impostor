@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impostor_app/online/online_api.dart';
+import 'package:impostor_app/theme/palettes.dart';
 import 'package:impostor_app/ui/widgets.dart';
+import 'package:impostor_app/ui/word_grid.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'test_helpers.dart';
@@ -447,6 +449,754 @@ void main() {
       expect(find.text('1'), findsWidgets);
     });
   });
+
+  group('Online card variants (S46-S49)', () {
+    testWidgets('Mr. White classic card has no word or category', (
+      tester,
+    ) async {
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(harness, started: true);
+      emitRawServer(harness, {
+        'type': 'card',
+        'round': 1,
+        'mode': 'classic',
+        'role': 'mrWhite',
+        'showsImpostorLabel': true,
+      });
+      emitPhase(harness, phase: OnlineRoomPhase.ready);
+      await tester.pumpAndSettle();
+      expect(_button(tester, 'Listo').onPressed, isNull);
+      await holdCard(tester, release: false);
+      expect(find.text('Sos MR. WHITE'), findsOneWidget);
+      expect(
+        find.text('No tenés palabra. Escuchá a los demás y disimulá.'),
+        findsOneWidget,
+      );
+      expect(find.byType(WordGrid), findsNothing);
+      expect(find.textContaining('IMPOSTOR'), findsNothing);
+    });
+
+    testWidgets('Bufón card shows the warning and the word', (tester) async {
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(harness, started: true);
+      emitRawServer(harness, {
+        'type': 'card',
+        'round': 1,
+        'mode': 'classic',
+        'role': 'bufon',
+        'showsImpostorLabel': false,
+        'category': 'Comida',
+        'categoryId': 'comida',
+        'word': 'Pizza',
+      });
+      emitPhase(harness, phase: OnlineRoomPhase.ready);
+      await tester.pumpAndSettle();
+      await holdCard(tester, release: false);
+      expect(find.text('Sos el BUFÓN'), findsOneWidget);
+      expect(
+        find.text('Tenés la palabra, pero ganás si te votan para afuera.'),
+        findsOneWidget,
+      );
+      expect(find.text('Pizza'), findsOneWidget);
+      expect(find.text('COMIDA'), findsOneWidget);
+    });
+
+    testWidgets('Dos palabras citizens and Bufón see both words', (
+      tester,
+    ) async {
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(harness, started: true);
+      emitRawServer(harness, {
+        'type': 'card',
+        'round': 1,
+        'mode': 'dosPalabras',
+        'role': 'citizen',
+        'showsImpostorLabel': false,
+        'category': 'Comida',
+        'categoryId': 'comida',
+        'word': 'Pizza',
+        'secondWord': 'Tacos',
+      });
+      emitPhase(harness, phase: OnlineRoomPhase.ready);
+      await tester.pumpAndSettle();
+      await holdCard(tester, release: false);
+      expect(find.text('Pizza'), findsOneWidget);
+      expect(find.text('Tacos'), findsOneWidget);
+      expect(
+        find.text('Tu pista tiene que servir para las dos palabras.'),
+        findsOneWidget,
+      );
+
+      emitRawServer(harness, {
+        'type': 'card',
+        'round': 2,
+        'mode': 'dosPalabras',
+        'role': 'bufon',
+        'showsImpostorLabel': false,
+        'category': 'Comida',
+        'categoryId': 'comida',
+        'word': 'Queso',
+        'secondWord': 'Pan',
+      });
+      emitPhase(harness, phase: OnlineRoomPhase.ready, round: 2);
+      await tester.pumpAndSettle();
+      await holdCard(tester, release: false);
+      expect(find.text('Sos el BUFÓN'), findsOneWidget);
+      expect(find.text('Queso'), findsOneWidget);
+      expect(find.text('Pan'), findsOneWidget);
+      expect(
+        find.text('Tu pista tiene que servir para las dos palabras.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Dos palabras impostor sees one word and the missing clue', (
+      tester,
+    ) async {
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(harness, started: true);
+      emitRawServer(harness, {
+        'type': 'card',
+        'round': 1,
+        'mode': 'dosPalabras',
+        'role': 'impostor',
+        'showsImpostorLabel': true,
+        'category': 'Comida',
+        'categoryId': 'comida',
+        'word': 'Pizza',
+      });
+      emitPhase(harness, phase: OnlineRoomPhase.ready);
+      await tester.pumpAndSettle();
+      await holdCard(tester, release: false);
+      expect(find.text('Sos el IMPOSTOR'), findsOneWidget);
+      expect(find.text('Pizza'), findsOneWidget);
+      expect(
+        find.text(
+          'Te falta una. Tu pista tiene que servir también para la que no ves.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Tacos'), findsNothing);
+    });
+
+    testWidgets('Camaleón shows the public grid before reveal and highlights '
+        'the secret after hold', (tester) async {
+      final grid = _grid16('Pizza');
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(harness, started: true);
+      emitRawServer(harness, {
+        'type': 'card',
+        'round': 1,
+        'mode': 'camaleon',
+        'role': 'citizen',
+        'showsImpostorLabel': false,
+        'category': 'Comida',
+        'categoryId': 'comida',
+        'word': 'Pizza',
+        'grid': grid,
+      });
+      emitRawServer(harness, {
+        'type': 'phase',
+        'phase': 'ready',
+        'round': 1,
+        'totalRounds': 5,
+        'order': ['p1', 'p2', 'p3'],
+        'readyIds': [],
+        'grid': grid,
+        'category': 'Comida',
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('ESTAS SON LAS 16 PALABRAS'), findsOneWidget);
+      expect(find.text('Comida'), findsOneWidget);
+      expect(
+        tester
+            .widgetList<WordGrid>(find.byType(WordGrid))
+            .every((widget) => widget.highlighted == null),
+        isTrue,
+      );
+      await holdCard(tester, release: false);
+      expect(
+        tester
+            .widgetList<WordGrid>(find.byType(WordGrid))
+            .any((widget) => widget.highlighted == 'Pizza'),
+        isTrue,
+      );
+    });
+
+    testWidgets('Camaleón impostor sees a plain grid and never the secret', (
+      tester,
+    ) async {
+      final grid = _grid16('Pizza');
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(harness, started: true);
+      emitRawServer(harness, {
+        'type': 'card',
+        'round': 1,
+        'mode': 'camaleon',
+        'role': 'impostor',
+        'showsImpostorLabel': true,
+        'category': 'Comida',
+        'categoryId': 'comida',
+        'grid': grid,
+      });
+      emitRawServer(harness, {
+        'type': 'phase',
+        'phase': 'ready',
+        'round': 1,
+        'totalRounds': 5,
+        'order': ['p1', 'p2', 'p3'],
+        'readyIds': [],
+        'grid': grid,
+        'category': 'Comida',
+      });
+      await tester.pumpAndSettle();
+      await holdCard(tester, release: false);
+      expect(find.text('Sos el CAMALEÓN'), findsOneWidget);
+      expect(
+        find.text('Una de estas es la secreta. Disimulá.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('IMPOSTOR'), findsNothing);
+      expect(find.text('Pizza'), findsWidgets);
+      expect(
+        tester
+            .widgetList<WordGrid>(find.byType(WordGrid))
+            .every((widget) => widget.highlighted == null),
+        isTrue,
+      );
+    });
+
+    testWidgets('Camaleón Mr. White sees Mr. White copy and a plain grid', (
+      tester,
+    ) async {
+      final grid = _grid16('Pizza');
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(harness, started: true);
+      emitRawServer(harness, {
+        'type': 'card',
+        'round': 1,
+        'mode': 'camaleon',
+        'role': 'mrWhite',
+        'showsImpostorLabel': true,
+        'grid': grid,
+      });
+      emitRawServer(harness, {
+        'type': 'phase',
+        'phase': 'ready',
+        'round': 1,
+        'totalRounds': 5,
+        'order': ['p1', 'p2', 'p3'],
+        'readyIds': [],
+        'grid': grid,
+        'category': 'Comida',
+      });
+      await tester.pumpAndSettle();
+      await holdCard(tester, release: false);
+      expect(find.text('Sos MR. WHITE'), findsOneWidget);
+      expect(
+        find.text('No tenés palabra. Escuchá a los demás y disimulá.'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widgetList<WordGrid>(find.byType(WordGrid))
+            .every((widget) => widget.highlighted == null),
+        isTrue,
+      );
+    });
+
+    testWidgets('Dos palabras Mr. White gets no category or words', (
+      tester,
+    ) async {
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(harness, started: true);
+      emitRawServer(harness, {
+        'type': 'card',
+        'round': 1,
+        'mode': 'dosPalabras',
+        'role': 'mrWhite',
+        'showsImpostorLabel': true,
+      });
+      emitPhase(harness, phase: OnlineRoomPhase.ready);
+      await tester.pumpAndSettle();
+      await holdCard(tester, release: false);
+      expect(find.text('Sos MR. WHITE'), findsOneWidget);
+      expect(
+        find.text('No tenés palabra. Escuchá a los demás y disimulá.'),
+        findsOneWidget,
+      );
+      expect(find.text('Pizza'), findsNothing);
+      expect(find.text('Tacos'), findsNothing);
+    });
+  });
+
+  group('Online vote timer and Camaleón grid (S47, S49)', () {
+    testWidgets('Camaleón vote shows a read-only plain grid', (tester) async {
+      final grid = _grid16('Pizza');
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(harness, started: true);
+      emitRawServer(harness, {
+        'type': 'phase',
+        'phase': 'vote',
+        'round': 1,
+        'totalRounds': 5,
+        'order': ['p1', 'p2', 'p3'],
+        'votedIds': [],
+        'grid': grid,
+        'category': 'Comida',
+      });
+      await tester.pumpAndSettle();
+      expect(find.byType(WordGrid), findsOneWidget);
+      final gridWidget = tester.widget<WordGrid>(find.byType(WordGrid));
+      expect(gridWidget.onWordTap, isNull);
+      expect(gridWidget.highlighted, isNull);
+      await tester.tap(find.byKey(const ValueKey('word-grid-cell-Pizza')));
+      await tester.pumpAndSettle();
+      expect(harness.client.sent.whereType<GuessMessage>(), isEmpty);
+
+      await tester.tap(find.bySemanticsLabel('Votar a Beto'));
+      await tester.pumpAndSettle();
+      expect(_button(tester, 'Confirmar voto a Beto').onPressed, isNotNull);
+    });
+
+    testWidgets('countdown uses voteDeadline and highlights the last 10 s', (
+      tester,
+    ) async {
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(harness, started: true);
+      final deadline = DateTime.now().millisecondsSinceEpoch + 5000;
+      emitRawServer(harness, {
+        'type': 'phase',
+        'phase': 'vote',
+        'round': 1,
+        'totalRounds': 5,
+        'order': ['p1', 'p2', 'p3'],
+        'votedIds': [],
+        'voteDeadline': deadline,
+      });
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('online-vote-countdown')),
+        findsOneWidget,
+      );
+      final label = tester.widget<Text>(
+        find.byKey(const ValueKey('online-countdown-label')),
+      );
+      expect(label.data, matches(RegExp(r'^0:0[45]$')));
+      expect(label.style?.color, ImpostorPalette.aurora_.accent);
+      expect(
+        find.byKey(const ValueKey('online-vote-timeout-waiting')),
+        findsNothing,
+      );
+    });
+
+    testWidgets(
+      'expired deadline shows waiting for the server and disables votes',
+      (tester) async {
+        final harness = await pumpOnlineApp(tester);
+        joinRoom(harness, started: true);
+        final deadline = DateTime.now().millisecondsSinceEpoch - 1000;
+        emitRawServer(harness, {
+          'type': 'phase',
+          'phase': 'vote',
+          'round': 1,
+          'totalRounds': 5,
+          'order': ['p1', 'p2', 'p3'],
+          'votedIds': [],
+          'voteDeadline': deadline,
+        });
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Se acabó el tiempo. Esperando el resultado del servidor…'),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('online-vote-timeout-waiting')),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const ValueKey('online-countdown-label')),
+              )
+              .data,
+          '0:00',
+        );
+
+        await tester.tap(find.bySemanticsLabel('Votar a Beto'));
+        await tester.pumpAndSettle();
+        expect(_button(tester, 'Confirmar voto').onPressed, isNull);
+
+        emitRawServer(harness, {
+          'type': 'vote',
+          'round': 1,
+          'voterId': 'p1',
+          'votedIds': ['p1'],
+          'total': 3,
+          'voteDeadline': deadline,
+        });
+        await tester.pumpAndSettle();
+        expect(_button(tester, 'Cerrar votación').onPressed, isNull);
+        expect(harness.client.sent.whereType<VoteMessage>(), isEmpty);
+        expect(harness.client.sent.whereType<CloseVoteMessage>(), isEmpty);
+        expect(find.text('¡SE ACABÓ EL TIEMPO!'), findsNothing);
+      },
+    );
+  });
+
+  group('Online last chance variants (S46-S49)', () {
+    testWidgets('Dos palabras caught impostor types the missing word', (
+      tester,
+    ) async {
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(
+        harness,
+        myId: 'p2',
+        myName: 'Beto',
+        hostId: 'p1',
+        players: const [ana, beto, carla],
+        started: true,
+      );
+      emitRawServer(harness, {
+        'type': 'card',
+        'round': 1,
+        'mode': 'dosPalabras',
+        'role': 'impostor',
+        'showsImpostorLabel': true,
+        'category': 'Comida',
+        'categoryId': 'comida',
+        'word': 'Pizza',
+      });
+      emitRawServer(harness, {
+        'type': 'eliminated',
+        'round': 1,
+        'playerId': 'p2',
+        'name': 'Beto',
+        'role': 'impostor',
+        'tieBreak': false,
+        'tieBreakCandidates': [],
+      });
+      emitRawServer(harness, {
+        'type': 'phase',
+        'phase': 'lastChance',
+        'round': 1,
+        'totalRounds': 5,
+        'targetId': 'p2',
+        'order': ['p1', 'p2', 'p3'],
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('¿Adivinó la palabra que le faltaba?'), findsOneWidget);
+      final input = find.byKey(const ValueKey('online-guess'));
+      expect(input, findsOneWidget);
+      await tester.enterText(input, 'Tacos');
+      await tester.pump();
+      await tester.ensureVisible(find.text('Adivinar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Adivinar'));
+      await tester.pumpAndSettle();
+      expect((harness.client.sent.last as GuessMessage).word, 'Tacos');
+    });
+
+    testWidgets('Dos palabras Mr. White typed guess asks either word', (
+      tester,
+    ) async {
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(
+        harness,
+        myId: 'p2',
+        myName: 'Beto',
+        hostId: 'p1',
+        players: const [ana, beto, carla],
+        started: true,
+      );
+      emitRawServer(harness, {
+        'type': 'card',
+        'round': 1,
+        'mode': 'dosPalabras',
+        'role': 'mrWhite',
+        'showsImpostorLabel': true,
+      });
+      emitRawServer(harness, {
+        'type': 'eliminated',
+        'round': 1,
+        'playerId': 'p2',
+        'name': 'Beto',
+        'role': 'mrWhite',
+        'tieBreak': false,
+        'tieBreakCandidates': [],
+      });
+      emitRawServer(harness, {
+        'type': 'phase',
+        'phase': 'lastChance',
+        'round': 1,
+        'totalRounds': 5,
+        'targetId': 'p2',
+        'order': ['p1', 'p2', 'p3'],
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('¡ERA MR. WHITE!'), findsOneWidget);
+      expect(find.text('Si adivina la palabra, gana solo.'), findsOneWidget);
+      expect(find.text('¿Adivinó alguna de las dos palabras?'), findsOneWidget);
+      final input = find.byKey(const ValueKey('online-guess'));
+      expect(input, findsOneWidget);
+      await tester.enterText(input, 'Pizza');
+      await tester.pump();
+      await tester.ensureVisible(find.text('Adivinar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Adivinar'));
+      await tester.pumpAndSettle();
+      expect((harness.client.sent.last as GuessMessage).word, 'Pizza');
+    });
+
+    testWidgets(
+      'Camaleón last chance taps a grid word and sends GuessMessage',
+      (tester) async {
+        final grid = _grid16('Pizza');
+        final harness = await pumpOnlineApp(tester);
+        joinRoom(
+          harness,
+          myId: 'p2',
+          myName: 'Beto',
+          hostId: 'p1',
+          players: const [ana, beto, carla],
+          started: true,
+        );
+        emitRawServer(harness, {
+          'type': 'card',
+          'round': 1,
+          'mode': 'camaleon',
+          'role': 'impostor',
+          'showsImpostorLabel': true,
+          'category': 'Comida',
+          'categoryId': 'comida',
+          'grid': grid,
+        });
+        emitRawServer(harness, {
+          'type': 'eliminated',
+          'round': 1,
+          'playerId': 'p2',
+          'name': 'Beto',
+          'role': 'impostor',
+          'tieBreak': false,
+          'tieBreakCandidates': [],
+        });
+        emitRawServer(harness, {
+          'type': 'phase',
+          'phase': 'lastChance',
+          'round': 1,
+          'totalRounds': 5,
+          'targetId': 'p2',
+          'order': ['p1', 'p2', 'p3'],
+          'grid': grid,
+          'category': 'Comida',
+        });
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('online-guess')), findsNothing);
+        expect(find.byType(WordGrid), findsOneWidget);
+        expect(
+          tester.widget<WordGrid>(find.byType(WordGrid)).onWordTap,
+          isNotNull,
+        );
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('word-grid-cell-Pizza')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('word-grid-cell-Pizza')));
+        await tester.pumpAndSettle();
+        expect((harness.client.sent.last as GuessMessage).word, 'Pizza');
+      },
+    );
+
+    testWidgets('Camaleón Mr. White last chance also uses the grid', (
+      tester,
+    ) async {
+      final grid = _grid16('Pizza');
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(
+        harness,
+        myId: 'p2',
+        myName: 'Beto',
+        hostId: 'p1',
+        players: const [ana, beto, carla],
+        started: true,
+      );
+      emitRawServer(harness, {
+        'type': 'card',
+        'round': 1,
+        'mode': 'camaleon',
+        'role': 'mrWhite',
+        'showsImpostorLabel': true,
+        'grid': grid,
+      });
+      emitRawServer(harness, {
+        'type': 'eliminated',
+        'round': 1,
+        'playerId': 'p2',
+        'name': 'Beto',
+        'role': 'mrWhite',
+        'tieBreak': false,
+        'tieBreakCandidates': [],
+      });
+      emitRawServer(harness, {
+        'type': 'phase',
+        'phase': 'lastChance',
+        'round': 1,
+        'totalRounds': 5,
+        'targetId': 'p2',
+        'order': ['p1', 'p2', 'p3'],
+        'grid': grid,
+        'category': 'Comida',
+      });
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('online-guess')), findsNothing);
+      expect(find.byType(WordGrid), findsOneWidget);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('word-grid-cell-Pizza')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('word-grid-cell-Pizza')));
+      await tester.pumpAndSettle();
+      expect((harness.client.sent.last as GuessMessage).word, 'Pizza');
+    });
+  });
+
+  group('Online result variants and elimination labels (S46-S49)', () {
+    testWidgets('elimination reveal shows Mr. White label', (tester) async {
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(harness, started: true);
+      emitPhase(harness, phase: OnlineRoomPhase.clue, speakerId: 'p1');
+      emitRawServer(harness, {
+        'type': 'eliminated',
+        'round': 1,
+        'playerId': 'p2',
+        'name': 'Beto',
+        'role': 'mrWhite',
+        'tieBreak': false,
+        'tieBreakCandidates': [],
+      });
+      emitPhase(harness, phase: OnlineRoomPhase.clue, speakerId: 'p1');
+      await tester.pumpAndSettle();
+      expect(find.text('¡ERA MR. WHITE!'), findsOneWidget);
+    });
+
+    testWidgets('Bufón result headline and score', (tester) async {
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(harness, started: true);
+      emitRawServer(
+        harness,
+        _resultJson(
+          mode: 'classic',
+          accusedId: 'p2',
+          accusedRole: 'bufon',
+          eliminated: const [
+            {'id': 'p2', 'name': 'Beto', 'role': 'bufon'},
+          ],
+          impostorIds: const ['p3'],
+          citizensWin: false,
+          bufonWon: true,
+          roles: const {'p1': 'citizen', 'p2': 'bufon', 'p3': 'impostor'},
+          gains: const {'p2': 3},
+          scores: const {'p1': 0, 'p2': 3, 'p3': 0},
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('¡ERA EL BUFÓN!'), findsOneWidget);
+      expect(find.text('BUFÓN'), findsWidgets);
+      expect(find.text('+3'), findsOneWidget);
+    });
+
+    testWidgets('Mr. White result headline and +2', (tester) async {
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(harness, started: true);
+      emitRawServer(
+        harness,
+        _resultJson(
+          mode: 'classic',
+          accusedId: 'p2',
+          accusedRole: 'mrWhite',
+          eliminated: const [
+            {'id': 'p2', 'name': 'Beto', 'role': 'mrWhite'},
+          ],
+          impostorIds: const ['p3'],
+          citizensWin: false,
+          escapeGuessed: true,
+          mrWhiteWon: true,
+          roles: const {'p1': 'citizen', 'p2': 'mrWhite', 'p3': 'impostor'},
+          gains: const {'p2': 2},
+          scores: const {'p1': 0, 'p2': 2, 'p3': 0},
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('¡MR. WHITE LA ADIVINÓ!'), findsOneWidget);
+      expect(find.text('MR. WHITE'), findsWidgets);
+      expect(find.text('+2'), findsOneWidget);
+    });
+
+    testWidgets('timeout result headline and no accused line', (tester) async {
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(harness, started: true);
+      emitRawServer(
+        harness,
+        _resultJson(
+          mode: 'classic',
+          accusedId: '',
+          accusedRole: 'citizen',
+          eliminated: const [],
+          impostorIds: const ['p2'],
+          citizensWin: false,
+          timedOut: true,
+          roles: const {'p1': 'citizen', 'p2': 'impostor', 'p3': 'citizen'},
+          gains: const {'p2': 1},
+          scores: const {'p1': 0, 'p2': 1, 'p3': 0},
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('¡SE ACABÓ EL TIEMPO!'), findsOneWidget);
+      expect(find.textContaining('Acusaron a'), findsNothing);
+      expect(find.text('+1'), findsOneWidget);
+    });
+
+    testWidgets('Dos palabras result shows both words', (tester) async {
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(harness, started: true);
+      emitRawServer(
+        harness,
+        _resultJson(
+          mode: 'dosPalabras',
+          word: 'Pizza',
+          secondWord: 'Tacos',
+          roles: const {'p1': 'citizen', 'p2': 'impostor', 'p3': 'citizen'},
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('LAS PALABRAS ERAN'), findsOneWidget);
+      expect(find.text('Pizza'), findsOneWidget);
+      expect(find.text('Tacos'), findsOneWidget);
+    });
+
+    testWidgets('Camaleón result shows the grid with the secret highlighted', (
+      tester,
+    ) async {
+      final grid = _grid16('Pizza');
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(harness, started: true);
+      emitRawServer(
+        harness,
+        _resultJson(
+          mode: 'camaleon',
+          word: 'Pizza',
+          grid: grid,
+          roles: const {'p1': 'citizen', 'p2': 'impostor', 'p3': 'citizen'},
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(WordGrid), findsOneWidget);
+      expect(
+        tester.widget<WordGrid>(find.byType(WordGrid)).highlighted,
+        'Pizza',
+      );
+    });
+  });
 }
 
 void emulateGuessMiss(OnlineHarness harness) {
@@ -455,3 +1205,53 @@ void emulateGuessMiss(OnlineHarness harness) {
   );
   emitPhase(harness, phase: OnlineRoomPhase.clue, speakerId: 'p1');
 }
+
+List<String> _grid16(String secret) => [
+  for (var i = 0; i < 15; i++) 'Palabra $i',
+  secret,
+];
+
+Map<String, dynamic> _resultJson({
+  required String mode,
+  String word = 'Pizza',
+  String? secondWord,
+  List<String>? grid,
+  String accusedId = 'p2',
+  String accusedRole = 'impostor',
+  List<Map<String, dynamic>> eliminated = const [
+    {'id': 'p2', 'name': 'Beto', 'role': 'impostor'},
+  ],
+  List<String> impostorIds = const ['p2'],
+  bool citizensWin = true,
+  bool escapeGuessed = false,
+  bool timedOut = false,
+  bool mrWhiteWon = false,
+  bool bufonWon = false,
+  Map<String, String>? roles,
+  Map<String, int> gains = const {'p1': 1, 'p3': 1},
+  Map<String, int> scores = const {'p1': 1, 'p2': 0, 'p3': 1},
+}) => {
+  'type': 'result',
+  'round': 1,
+  'totalRounds': 5,
+  'mode': mode,
+  'word': word,
+  'secondWord': ?secondWord,
+  'grid': ?grid,
+  'category': 'Comida',
+  'accusedId': accusedId,
+  'accusedRole': accusedRole,
+  'eliminated': eliminated,
+  'impostorIds': impostorIds,
+  'citizensWin': citizensWin,
+  'escapeGuessed': escapeGuessed,
+  'timedOut': timedOut,
+  'mrWhiteWon': mrWhiteWon,
+  'bufonWon': bufonWon,
+  'roles': ?roles,
+  'tieBreak': false,
+  'tieBreakCandidates': <String>[],
+  'gains': gains,
+  'scores': scores,
+  'finalRound': false,
+};

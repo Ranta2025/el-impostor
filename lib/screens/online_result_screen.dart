@@ -4,6 +4,7 @@ import '../online/online_api.dart';
 import '../online/online_controller.dart';
 import '../ui/scope.dart';
 import '../ui/widgets.dart';
+import '../ui/word_grid.dart';
 import 'online_common.dart';
 
 class OnlineResultScreen extends StatelessWidget {
@@ -12,10 +13,37 @@ class OnlineResultScreen extends StatelessWidget {
   final OnlineController controller;
 
   String _headline(ResultMessage result) {
+    if (result.timedOut) return '¡SE ACABÓ EL TIEMPO!';
+    if (result.mrWhiteWon) return '¡MR. WHITE LA ADIVINÓ!';
+    if (result.bufonWon) return '¡ERA EL BUFÓN!';
     if (result.citizensWin) return '¡LO ATRAPARON!';
     if (result.escapeGuessed) return '¡ADIVINÓ LA PALABRA!';
     if (result.impostorIds.length > 1) return '¡SE ESCAPARON!';
     return '¡SE ESCAPÓ!';
+  }
+
+  OnlineRole _roleFor(ResultMessage result, String id) {
+    final known = result.roles[id];
+    if (known != null) return known;
+    for (final entry in result.eliminated) {
+      if (entry.id == id) return entry.role;
+    }
+    if (id == result.accusedId) return result.accusedRole;
+    if (result.impostorIds.contains(id)) return OnlineRole.impostor;
+    return OnlineRole.citizen;
+  }
+
+  String? _playerWithRole(ResultMessage result, OnlineRole role) {
+    for (final entry in result.roles.entries) {
+      if (entry.value == role) return entry.key;
+    }
+    if (result.accusedRole == role && result.accusedId.isNotEmpty) {
+      return result.accusedId;
+    }
+    for (final entry in result.eliminated) {
+      if (entry.role == role) return entry.id;
+    }
+    return null;
   }
 
   @override
@@ -55,7 +83,7 @@ class OnlineResultScreen extends StatelessWidget {
             name: player.name,
             score: result.scores[player.id] ?? 0,
             gain: result.gains[player.id] ?? 0,
-            isImpostor: result.impostorIds.contains(player.id),
+            role: _roleFor(result, player.id),
             eliminated: result.eliminated.any((entry) => entry.id == player.id),
           ),
         );
@@ -68,12 +96,32 @@ class OnlineResultScreen extends StatelessWidget {
             name: id,
             score: result.scores[id] ?? 0,
             gain: result.gains[id] ?? 0,
-            isImpostor: result.impostorIds.contains(id),
+            role: _roleFor(result, id),
             eliminated: result.eliminated.any((entry) => entry.id == id),
           ),
         );
       }
     }
+    final mrWhiteId = _playerWithRole(result, OnlineRole.mrWhite);
+    final bufonId = _playerWithRole(result, OnlineRole.bufon);
+    final soloWinnerId = result.mrWhiteWon
+        ? mrWhiteId
+        : result.bufonWon
+        ? bufonId
+        : null;
+    String? soloSentence;
+    if (soloWinnerId != null) {
+      final soloName = controller.playerName(soloWinnerId);
+      final soloGain = result.gains[soloWinnerId] ?? 0;
+      soloSentence = result.mrWhiteWon
+          ? '$soloName adivinó la palabra y ganó solo con $soloGain puntos.'
+          : '$soloName era el Bufón y ganó solo con $soloGain puntos.';
+    }
+    final primarySentence =
+        soloSentence ??
+        (result.mrWhiteWon || result.bufonWon ? '' : impostorSentence);
+    final isDosPalabras = result.mode == OnlineGameMode.dosPalabras;
+    final showAccused = !result.timedOut && result.accusedId.isNotEmpty;
     final scoreboard = [...rows]
       ..sort((a, b) {
         final byScore = b.score.compareTo(a.score);
@@ -95,10 +143,10 @@ class OnlineResultScreen extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(_headline(result), style: titleStyle(p, size: 32)),
-          if (impostorSentence.isNotEmpty) ...[
+          if (primarySentence.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
-              impostorSentence,
+              primarySentence,
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w800,
@@ -106,28 +154,64 @@ class OnlineResultScreen extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 4),
-          Text(
-            'Acusaron a $accusedName (${onlineRoleLabel(result.accusedRole)})',
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              color: p.soft,
+          if (showAccused) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Acusaron a $accusedName (${onlineRoleLabel(result.accusedRole)})',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: p.soft,
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 12),
           GlassPanel(
             borderRadius: 22,
             padding: const EdgeInsets.all(14),
             child: Column(
               children: [
-                Text('LA PALABRA ERA', style: kickerStyle(p, color: p.accent)),
-                const SizedBox(height: 4),
                 Text(
-                  result.word,
-                  textAlign: TextAlign.center,
-                  style: titleStyle(p, size: 30),
+                  isDosPalabras ? 'LAS PALABRAS ERAN' : 'LA PALABRA ERA',
+                  style: kickerStyle(p, color: p.accent),
                 ),
+                const SizedBox(height: 4),
+                if (isDosPalabras)
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 12,
+                    runSpacing: 4,
+                    children: [
+                      Text(
+                        result.word,
+                        textAlign: TextAlign.center,
+                        style: titleStyle(p, size: 28),
+                      ),
+                      if (result.secondWord != null)
+                        Text(
+                          result.secondWord!,
+                          textAlign: TextAlign.center,
+                          style: titleStyle(p, size: 28),
+                        ),
+                    ],
+                  )
+                else
+                  Text(
+                    result.word,
+                    textAlign: TextAlign.center,
+                    style: titleStyle(p, size: 30),
+                  ),
+                if (result.mode == OnlineGameMode.camaleon &&
+                    result.grid != null &&
+                    result.grid!.length == onlineCamaleonGridSize) ...[
+                  const SizedBox(height: 10),
+                  WordGrid(
+                    key: const ValueKey('online-result-grid'),
+                    words: result.grid!,
+                    highlighted: result.word,
+                    cellHeight: 34,
+                  ),
+                ],
                 const SizedBox(height: 2),
                 Text(
                   result.category,
@@ -190,12 +274,8 @@ class OnlineResultScreen extends StatelessWidget {
                           ),
                         ),
                         OnlineTag(
-                          onlineRoleLabel(
-                            row.isImpostor
-                                ? OnlineRole.impostor
-                                : OnlineRole.citizen,
-                          ),
-                          highlight: row.isImpostor,
+                          onlineRoleLabel(row.role),
+                          highlight: row.role != OnlineRole.citizen,
                         ),
                         if (row.eliminated) ...[
                           const SizedBox(width: 5),
@@ -323,7 +403,7 @@ class _ResultRow {
     required this.name,
     required this.score,
     required this.gain,
-    required this.isImpostor,
+    required this.role,
     required this.eliminated,
   });
 
@@ -331,6 +411,6 @@ class _ResultRow {
   final String name;
   final int score;
   final int gain;
-  final bool isImpostor;
+  final OnlineRole role;
   final bool eliminated;
 }

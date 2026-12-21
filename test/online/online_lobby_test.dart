@@ -11,124 +11,123 @@ PillButton _button(WidgetTester tester, String label) =>
       find.ancestor(of: find.text(label), matching: find.byType(PillButton)),
     );
 
+Finder _toggleFinder(String label) => find.byWidgetPredicate(
+  (widget) => widget is ToggleSwitch && widget.semanticLabel == label,
+);
+
+ToggleSwitch _toggle(WidgetTester tester, String label) =>
+    tester.widget<ToggleSwitch>(_toggleFinder(label));
+
 void main() {
   group('OnlineLobbyScreen (S41)', () {
-    testWidgets(
-      'host sees code, copy, players, only the 3 online modes and settings',
-      (tester) async {
-        String? copied;
-        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    testWidgets('host sees code, copy, players, online modes and settings', (
+      tester,
+    ) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
           SystemChannels.platform,
-          (call) async {
-            if (call.method == 'Clipboard.setData') {
-              copied = (call.arguments as Map)['text'] as String?;
-            }
-            return null;
-          },
-        );
-        addTearDown(
-          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-            SystemChannels.platform,
-            null,
-          ),
-        );
+          null,
+        ),
+      );
 
-        final harness = await pumpOnlineApp(tester);
-        joinRoom(
-          harness,
-          players: const [
-            ana,
-            beto,
-            carla,
-            dani,
-            PublicPlayer(id: 'p5', name: 'Eva', connected: true),
-          ],
-          settings: defaultOnlineSettings(categories: const ['comida', 'cine']),
-        );
-        await tester.pumpAndSettle();
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(
+        harness,
+        players: const [
+          ana,
+          beto,
+          carla,
+          dani,
+          PublicPlayer(id: 'p5', name: 'Eva', connected: true),
+        ],
+        settings: defaultOnlineSettings(categories: const ['comida', 'cine']),
+      );
+      await tester.pumpAndSettle();
 
-        expect(find.text('CÓDIGO DE SALA'), findsOneWidget);
-        expect(find.text('ABC234'), findsOneWidget);
-        await tester.ensureVisible(find.text('Copiar código'));
-        await tester.tap(find.text('Copiar código'));
-        await tester.pumpAndSettle();
-        expect(copied, 'ABC234');
-        expect(find.text('Código copiado'), findsOneWidget);
+      expect(find.text('CÓDIGO DE SALA'), findsOneWidget);
+      expect(find.text('ABC234'), findsOneWidget);
+      await tester.ensureVisible(find.text('Copiar código'));
+      await tester.tap(find.text('Copiar código'));
+      await tester.pumpAndSettle();
+      expect(copied, 'ABC234');
+      expect(find.text('Código copiado'), findsOneWidget);
 
-        expect(find.bySemanticsLabel('Anfitrión'), findsOneWidget);
-        expect(find.bySemanticsLabel('Conectado'), findsNWidgets(5));
-        expect(find.text('JUGADORES · 5'), findsOneWidget);
+      expect(find.bySemanticsLabel('Anfitrión'), findsOneWidget);
+      expect(find.bySemanticsLabel('Conectado'), findsNWidgets(5));
+      expect(find.text('JUGADORES · 5'), findsOneWidget);
 
-        expect(find.text('Clásico'), findsOneWidget);
-        expect(find.text('Incógnito'), findsOneWidget);
-        expect(find.text('Caos'), findsOneWidget);
-        for (final offlineMode in [
-          'Dibujo',
-          'Preguntas',
-          'Camaleón',
-          'Dos palabras',
-          'Infiltrado',
-          'Contrarreloj',
-          'Mr. White',
-          'Bufón',
-        ]) {
-          expect(find.text(offlineMode), findsNothing, reason: offlineMode);
-        }
+      expect(find.text('Clásico'), findsOneWidget);
+      expect(find.text('Incógnito'), findsOneWidget);
+      expect(find.text('Caos'), findsOneWidget);
+      expect(find.text('Dos palabras'), findsOneWidget);
+      expect(find.text('Camaleón'), findsOneWidget);
+      expect(find.text('Mr. White'), findsOneWidget);
+      expect(find.text('Bufón'), findsOneWidget);
+      expect(find.text('Contrarreloj'), findsOneWidget);
+      for (final offlineMode in ['Dibujo', 'Preguntas', 'Infiltrado']) {
+        expect(find.text(offlineMode), findsNothing, reason: offlineMode);
+      }
 
-        expect(find.text('Comida'), findsOneWidget);
-        expect(find.text('Cine'), findsOneWidget);
-        expect(find.text('Fútbol'), findsOneWidget);
-        expect(find.text('Animales'), findsOneWidget);
-        expect(find.text('45'), findsNothing);
-        expect(find.textContaining('(45)'), findsOneWidget);
+      expect(find.text('Comida'), findsOneWidget);
+      expect(find.text('Cine'), findsOneWidget);
+      expect(find.text('Fútbol'), findsOneWidget);
+      expect(find.text('Animales'), findsOneWidget);
+      expect(find.text('45'), findsNothing);
+      expect(find.textContaining('(45)'), findsOneWidget);
 
-        await tapText(tester, 'Caos');
-        expect(
-          (harness.client.sent.last as SettingsMessage).settings.mode,
-          OnlineGameMode.chaos,
-        );
+      await tapText(tester, 'Caos');
+      expect(
+        (harness.client.sent.last as SettingsMessage).settings.mode,
+        OnlineGameMode.chaos,
+      );
 
-        await tapText(tester, 'Cine');
-        final categoriesAfter =
-            (harness.client.sent.last as SettingsMessage).settings.categories;
-        expect(categoriesAfter, ['comida']);
+      await tapText(tester, 'Cine');
+      final categoriesAfter =
+          (harness.client.sent.last as SettingsMessage).settings.categories;
+      expect(categoriesAfter, ['comida']);
 
-        // The last selected category cannot be removed.
-        await tapText(tester, 'Comida');
-        expect(
-          (harness.client.sent.last as SettingsMessage).settings.categories,
-          ['comida'],
-        );
+      // The last selected category cannot be removed.
+      await tapText(tester, 'Comida');
+      expect(
+        (harness.client.sent.last as SettingsMessage).settings.categories,
+        ['comida'],
+      );
 
-        await tester.ensureVisible(find.bySemanticsLabel('Más impostores'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.bySemanticsLabel('Más impostores'));
-        await tester.pumpAndSettle();
-        expect(
-          (harness.client.sent.last as SettingsMessage).settings.impostors,
-          2,
-        );
+      await tester.ensureVisible(find.bySemanticsLabel('Más impostores'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Más impostores'));
+      await tester.pumpAndSettle();
+      expect(
+        (harness.client.sent.last as SettingsMessage).settings.impostors,
+        2,
+      );
 
-        final hintSwitch = find.byType(ToggleSwitch);
-        await tester.ensureVisible(hintSwitch);
-        await tester.pumpAndSettle();
-        await tester.tap(hintSwitch);
-        await tester.pumpAndSettle();
-        expect(
-          (harness.client.sent.last as SettingsMessage).settings.hint,
-          isFalse,
-        );
+      final hintSwitch = _toggleFinder('Pista al impostor');
+      await tester.ensureVisible(hintSwitch);
+      await tester.pumpAndSettle();
+      await tester.tap(hintSwitch);
+      await tester.pumpAndSettle();
+      expect(
+        (harness.client.sent.last as SettingsMessage).settings.hint,
+        isFalse,
+      );
 
-        await tester.ensureVisible(find.bySemanticsLabel('Más rondas'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.bySemanticsLabel('Más rondas'));
-        await tester.pumpAndSettle();
-        expect(
-          (harness.client.sent.last as SettingsMessage).settings.rounds,
-          6,
-        );
-      },
-    );
+      await tester.ensureVisible(find.bySemanticsLabel('Más rondas'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Más rondas'));
+      await tester.pumpAndSettle();
+      expect((harness.client.sent.last as SettingsMessage).settings.rounds, 6);
+    });
 
     testWidgets('Empezar stays disabled below 3 players and starts with 3', (
       tester,
@@ -189,6 +188,9 @@ void main() {
       expect(find.text('Impostores: 1'), findsOneWidget);
       expect(find.text('Rondas: 4'), findsOneWidget);
       expect(find.text('Pista al impostor: No'), findsOneWidget);
+      expect(find.text('Mr. White: No'), findsOneWidget);
+      expect(find.text('Bufón: No'), findsOneWidget);
+      expect(find.text('Contrarreloj: No'), findsOneWidget);
       expect(find.text('Comida'), findsOneWidget);
       expect(find.text('Cine'), findsOneWidget);
       expect(
@@ -222,6 +224,250 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('JUGADORES · 2'), findsOneWidget);
       expect(find.text('Beto'), findsNothing);
+    });
+
+    testWidgets(
+      'host toggles Mr. White, Bufón and Contrarreloj; mode hint annotations',
+      (tester) async {
+        final harness = await pumpOnlineApp(tester);
+        joinRoom(
+          harness,
+          players: const [
+            ana,
+            beto,
+            carla,
+            dani,
+            PublicPlayer(id: 'p5', name: 'Eva', connected: true),
+          ],
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Dos palabras'), findsOneWidget);
+        expect(find.text('Camaleón'), findsOneWidget);
+
+        for (final label in ['Mr. White', 'Bufón', 'Contrarreloj']) {
+          final finder = _toggleFinder(label);
+          expect(finder, findsOneWidget, reason: label);
+          await tester.ensureVisible(finder);
+          await tester.pumpAndSettle();
+          await tester.tap(finder);
+          await tester.pumpAndSettle();
+        }
+        var last = harness.client.sent.last as SettingsMessage;
+        expect(last.toJson()['mrWhite'], isTrue);
+        expect(last.toJson()['bufon'], isTrue);
+        expect(last.toJson()['contrarreloj'], isTrue);
+
+        await tapText(tester, 'Dos palabras');
+        last = harness.client.sent.last as SettingsMessage;
+        expect(last.toJson()['mode'], 'dosPalabras');
+        expect(find.text('No aplica en Dos palabras'), findsOneWidget);
+        expect(_toggle(tester, 'Pista al impostor').onChanged, isNull);
+
+        await tapText(tester, 'Camaleón');
+        last = harness.client.sent.last as SettingsMessage;
+        expect(last.toJson()['mode'], 'camaleon');
+        expect(find.text('No aplica en Camaleón'), findsOneWidget);
+        expect(_toggle(tester, 'Pista al impostor').onChanged, isNull);
+      },
+    );
+
+    testWidgets('turning on Mr. White clamps the impostor limit', (
+      tester,
+    ) async {
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(
+        harness,
+        players: const [
+          ana,
+          beto,
+          carla,
+          dani,
+          PublicPlayer(id: 'p5', name: 'Eva', connected: true),
+          PublicPlayer(id: 'p6', name: 'Fede', connected: true),
+          PublicPlayer(id: 'p7', name: 'Gabi', connected: true),
+        ],
+      );
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 2; i++) {
+        final more = find.bySemanticsLabel('Más impostores');
+        await tester.ensureVisible(more);
+        await tester.pumpAndSettle();
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+      }
+      expect(
+        (harness.client.sent.last as SettingsMessage).toJson()['impostors'],
+        3,
+      );
+      final toggle = _toggleFinder('Mr. White');
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      final json = (harness.client.sent.last as SettingsMessage).toJson();
+      expect(json['mrWhite'], isTrue);
+      expect(json['impostors'], 2);
+    });
+
+    testWidgets(
+      'Camaleón filters and disables categories with fewer than 16 words',
+      (tester) async {
+        final api = FakeOnlineApi(
+          categoriesList: const [
+            CategoryInfo(id: 'comida', name: 'Comida', wordCount: 45),
+            CategoryInfo(id: 'familia', name: 'Familia', wordCount: 8),
+          ],
+        );
+        final harness = await pumpOnlineApp(tester, api: api);
+        joinRoom(
+          harness,
+          settings: defaultOnlineSettings(
+            categories: const ['comida', 'familia'],
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tapText(tester, 'Camaleón');
+        final last = harness.client.sent.last as SettingsMessage;
+        expect(last.toJson()['mode'], 'camaleon');
+        expect(last.toJson()['categories'], ['comida']);
+
+        expect(find.text('Familia'), findsOneWidget);
+        final sentBefore = harness.client.sent.length;
+        await tester.ensureVisible(find.text('Familia'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Familia'));
+        await tester.pumpAndSettle();
+        expect(harness.client.sent.length, sentBefore);
+        expect(
+          (harness.client.sent.last as SettingsMessage).toJson()['categories'],
+          ['comida'],
+        );
+      },
+    );
+
+    testWidgets(
+      'roles need five players: toggles locked, hint shown and server error visible',
+      (tester) async {
+        final harness = await pumpOnlineApp(tester);
+        joinRoom(harness, players: const [ana, beto, carla]);
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Mr. White necesita al menos 5 jugadores'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Bufón necesita al menos 5 jugadores'),
+          findsOneWidget,
+        );
+        expect(_toggle(tester, 'Mr. White').onChanged, isNull);
+        expect(_toggle(tester, 'Bufón').onChanged, isNull);
+
+        final sentBefore = harness.client.sent.length;
+        final mrWhiteToggle = _toggleFinder('Mr. White');
+        await tester.ensureVisible(mrWhiteToggle);
+        await tester.pumpAndSettle();
+        await tester.tap(mrWhiteToggle);
+        await tester.pumpAndSettle();
+        expect(harness.client.sent.length, sentBefore);
+
+        harness.client.emitMessage(
+          const ErrorMessage(
+            code: 'invalid_settings',
+            message: 'Mr. White necesita al menos 5 jugadores',
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Mr. White necesita al menos 5 jugadores'),
+          findsNWidgets(2),
+        );
+        expect(find.text('AJUSTES'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Empezar stays disabled when an optional role lacks five players',
+      (tester) async {
+        final harness = await pumpOnlineApp(tester);
+        joinRoom(harness, players: const [ana, beto, carla, dani]);
+        await tester.pumpAndSettle();
+        emitRawServer(harness, {
+          'type': 'lobby',
+          'code': 'ABC234',
+          'hostId': 'p1',
+          'started': false,
+          'players': [
+            for (final player in [ana, beto, carla, dani])
+              {
+                'id': player.id,
+                'name': player.name,
+                'connected': player.connected,
+              },
+          ],
+          'settings': {
+            'mode': 'classic',
+            'categories': ['comida'],
+            'impostors': 1,
+            'hint': true,
+            'rounds': 5,
+            'mrWhite': true,
+            'bufon': false,
+            'contrarreloj': false,
+          },
+        });
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Mr. White necesita al menos 5 jugadores'),
+          findsOneWidget,
+        );
+        expect(_button(tester, 'Empezar').onPressed, isNull);
+      },
+    );
+
+    testWidgets('guest sees enabled roles and timer read-only', (tester) async {
+      final harness = await pumpOnlineApp(tester);
+      joinRoom(
+        harness,
+        myId: 'p2',
+        myName: 'Beto',
+        hostId: 'p1',
+        players: const [
+          ana,
+          beto,
+          carla,
+          dani,
+          PublicPlayer(id: 'p5', name: 'Eva', connected: true),
+        ],
+      );
+      emitRawServer(harness, {
+        'type': 'lobby',
+        'code': 'ABC234',
+        'hostId': 'p1',
+        'started': false,
+        'players': const [
+          {'id': 'p1', 'name': 'Ana', 'connected': true},
+          {'id': 'p2', 'name': 'Beto', 'connected': true},
+          {'id': 'p3', 'name': 'Carla', 'connected': true},
+          {'id': 'p4', 'name': 'Dani', 'connected': true},
+          {'id': 'p5', 'name': 'Eva', 'connected': true},
+        ],
+        'settings': {
+          'mode': 'camaleon',
+          'categories': ['comida'],
+          'impostors': 1,
+          'hint': false,
+          'rounds': 5,
+          'mrWhite': true,
+          'bufon': true,
+          'contrarreloj': true,
+        },
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('Modo: Camaleón'), findsOneWidget);
+      expect(find.text('Mr. White: Sí'), findsOneWidget);
+      expect(find.text('Bufón: Sí'), findsOneWidget);
+      expect(find.text('Contrarreloj: Sí'), findsOneWidget);
+      expect(_toggleFinder('Mr. White'), findsNothing);
     });
 
     testWidgets('categories load failure shows a Spanish message and retry', (
