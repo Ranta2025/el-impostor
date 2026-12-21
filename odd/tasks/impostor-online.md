@@ -97,7 +97,7 @@ Status: planned; implementation starts after 0.1.9 is published (L2). Research: 
 - T6 | S1–S7 | pending | stage 1 release: test from Cuban mobile data (app + PWA); Android 0.2.0 published (sha256 5d98f68a…0c435a)
 - T6b | S43 | inline | Vercel front door (WS bridge + HTTP rewrites + static web) at importor.vercel.app; Android base URL + visible web URL in Online home ("DESDE LA WEB · importor.vercel.app" with Copiar) | deployed; smoke-tested OK; Android base URL switched and tested
 - T7 | S45 | inline+worker | server voice relay (f094f19, 88 tests) + web voice (e5a86e3, 78 tests); deployed to Cloudflare + importor.vercel.app, smoke OK; real two-device audio pending user test | done (code)
-- T9 | S45 | worker | Android voice with flutter_webrtc | in progress
+- T9 | S45 | worker | Android voice with flutter_webrtc (285 tests, analyze clean) | done (code), release 0.2.2
 - T8 | S5 | pending | later: online Dibujo, Preguntas, Camaleón, Dos palabras, Infiltrado, roles, Contrarreloj
 
 ## Log

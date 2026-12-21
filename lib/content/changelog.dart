@@ -18,6 +18,15 @@ class ReleaseNote {
 /// Bundled release notes, newest first (S26). Every release adds its entry.
 const List<ReleaseNote> releaseNotes = [
   ReleaseNote(
+    version: '0.2.2',
+    title: 'Voz en las salas online',
+    bullets: [
+      'Nuevo: hablá con tus amigos en la sala online. Tocá Activar voz; podés silenciarte o salir de la voz cuando quieras.',
+      'Hasta 8 personas con voz por sala. Al lado de cada jugador ves si tiene voz, si está silenciado o si no conectó el audio.',
+      'La voz usa tus datos: abajo ves cuántos megas lleva. Si están en el mismo cuarto, usen audífonos para que no pite.',
+    ],
+  ),
+  ReleaseNote(
     version: '0.2.1',
     title: 'Salir de la sala y web sin VPN',
     bullets: [
