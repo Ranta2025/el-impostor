@@ -96,7 +96,7 @@ Status: planned; implementation starts after 0.1.9 is published (L2). Research: 
 - T5 | S4,S6 | merged into T3a/T3b | React PWA hosted as Worker static assets
 - T6 | S1–S7 | pending | stage 1 release: test from Cuban mobile data (app + PWA); Android 0.2.0 published (sha256 5d98f68a…0c435a)
 - T6b | S43 | inline | Vercel front door (WS bridge + HTTP rewrites + static web) at importor.vercel.app; Android base URL + visible web URL in Online home ("DESDE LA WEB · importor.vercel.app" with Copiar) | deployed; smoke-tested OK; Android base URL switched and tested
-- T7 | S45 | worker | server voice membership + voiceSignal relay + web voice (P2P mesh, STUN) | pending
+- T7 | S45 | inline+worker | server voice membership + voiceSignal relay (server f094f19, 88 tests) + web voice (worker mxwjnrwi, in progress) | partial
 - T9 | S45 | pending | Android voice with flutter_webrtc | pending
 - T8 | S5 | pending | later: online Dibujo, Preguntas, Camaleón, Dos palabras, Infiltrado, roles, Contrarreloj
 
