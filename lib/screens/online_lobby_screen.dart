@@ -195,12 +195,22 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
                             ),
                           ),
                         ),
-                        if (player.id == controller.playerId) ...[
-                          const OnlineTag('vos', highlight: true),
+                        if (controller.voiceStatusFor(player.id)
+                            case final voiceStatus?) ...[
                           const SizedBox(width: 6),
+                          OnlineTag(
+                            voiceStatus,
+                            highlight: voiceStatus == 'con voz',
+                          ),
                         ],
-                        if (player.id == controller.hostId)
+                        if (player.id == controller.playerId) ...[
+                          const SizedBox(width: 6),
+                          const OnlineTag('vos', highlight: true),
+                        ],
+                        if (player.id == controller.hostId) ...[
+                          const SizedBox(width: 6),
                           const OnlineHostCrown(),
+                        ],
                       ],
                     ),
                   ),

@@ -188,7 +188,6 @@ class FakeOnlineApi extends OnlineApi {
   }
 }
 
-
 class FakeVoiceLocalStream implements VoiceLocalStream {
   bool disposed = false;
   bool muted = false;
@@ -220,7 +219,6 @@ class FakeVoicePeerConnection implements VoicePeerConnection {
   final List<VoiceLocalStream> attachedStreams = [];
   bool closed = false;
   int bytesTransferred = 0;
-  String? closeError;
 
   @override
   Stream<VoicePeerState> get states => _states.stream;
@@ -243,10 +241,7 @@ class FakeVoicePeerConnection implements VoicePeerConnection {
   }
 
   @override
-  Future<void> setRemoteDescription(
-    VoiceSignalKind kind,
-    String sdp,
-  ) async {
+  Future<void> setRemoteDescription(VoiceSignalKind kind, String sdp) async {
     remoteDescriptions.add((kind, sdp));
   }
 

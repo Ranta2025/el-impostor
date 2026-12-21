@@ -192,10 +192,7 @@ void main() {
         throwsFormatException,
       );
       expect(() => parseServerMessage('{not json'), throwsFormatException);
-      expect(
-        () => parseServerMessage('{"type": 42}'),
-        throwsFormatException,
-      );
+      expect(() => parseServerMessage('{"type": 42}'), throwsFormatException);
       expect(
         () => parseServerMessage('{"type":"lobby"}'),
         throwsFormatException,

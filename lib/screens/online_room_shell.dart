@@ -16,6 +16,7 @@ import 'online_last_chance_screen.dart';
 import 'online_lobby_screen.dart';
 import 'online_result_screen.dart';
 import 'online_vote_screen.dart';
+import 'online_voice_panel.dart';
 
 class OnlineRoomShell extends StatefulWidget {
   const OnlineRoomShell({super.key, required this.controller});
@@ -290,6 +291,15 @@ class _OnlineRoomShellState extends State<OnlineRoomShell> {
                       ],
                     ),
                   ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 2),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 480),
+                      child: OnlineVoicePanel(controller: controller),
+                    ),
+                  ),
+                ),
                 if (controller.error != null)
                   Container(
                     margin: const EdgeInsets.fromLTRB(14, 4, 14, 2),
