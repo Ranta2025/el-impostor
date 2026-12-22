@@ -1,5 +1,6 @@
 package dev.ranta.impostor_app
 
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -10,7 +11,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
-/** Bridges the in-app updater (S14): version, download folder and installer. */
+/** Bridges the in-app updater (S14) and the system share sheet. */
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -42,7 +43,56 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "impostor/share")
+            .setMethodCallHandler { call, result ->
+                val text = call.argument<String>("text") ?: ""
+                when (call.method) {
+                    "shareText" -> result.success(shareText(text))
+                    "shareImage" -> {
+                        val png = call.argument<ByteArray>("png")
+                        if (png == null) {
+                            result.error("bad_args", "png is required", null)
+                        } else {
+                            result.success(shareImage(png, text))
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
+
+    private fun shareText(text: String): Boolean =
+        openShareSheet(
+            Intent(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, text)
+        )
+
+    /** Writes the image to the cache and lends it to whichever app is chosen. */
+    private fun shareImage(png: ByteArray, text: String): Boolean {
+        val uri = try {
+            val folder = File(cacheDir, "shares").apply { mkdirs() }
+            val file = File(folder, "resultado.png").apply { writeBytes(png) }
+            FileProvider.getUriForFile(this, "$packageName.updates", file)
+        } catch (e: Exception) {
+            return false
+        }
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("image/png")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra(Intent.EXTRA_TEXT, text)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(null, uri)
+        return openShareSheet(send)
+    }
+
+    private fun openShareSheet(send: Intent): Boolean =
+        try {
+            startActivity(Intent.createChooser(send, null))
+            true
+        } catch (e: Exception) {
+            false
+        }
 
     /** Opens the system installer, or the permission screen the first time. */
     private fun installApk(apk: File): String {

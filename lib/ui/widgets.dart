@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../content/catalog.dart';
@@ -195,6 +196,9 @@ class PillButton extends StatelessWidget {
     this.expand = false,
     this.height = 56,
     this.semanticLabel,
+    this.fitLabel = false,
+    this.color,
+    this.onColor,
   });
 
   final String label;
@@ -204,12 +208,32 @@ class PillButton extends StatelessWidget {
   final double height;
   final String? semanticLabel;
 
+  /// Shrinks a label that does not fit instead of cutting it with "…".
+  final bool fitLabel;
+
+  /// Overrides the fill and text colours, for buttons on a coloured screen.
+  final Color? color;
+  final Color? onColor;
+
   @override
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
     final enabled = onPressed != null;
-    final background = ghost ? p.glass : p.accent;
-    final foreground = ghost ? p.foreground : p.onAccent;
+    final background = color ?? (ghost ? p.glass : p.accent);
+    final foreground = onColor ?? (ghost ? p.foreground : p.onAccent);
+    final text = Text(
+      label,
+      textAlign: TextAlign.center,
+      maxLines: 1,
+      overflow: fitLabel ? TextOverflow.visible : TextOverflow.ellipsis,
+      style: TextStyle(
+        fontFamily: 'Archivo',
+        fontSize: 15,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.2,
+        color: foreground,
+      ),
+    );
 
     final content = Container(
       height: height,
@@ -228,19 +252,9 @@ class PillButton extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Flexible(
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: 'Archivo',
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.2,
-                color: foreground,
-              ),
-            ),
+            child: fitLabel
+                ? FittedBox(fit: BoxFit.scaleDown, child: text)
+                : text,
           ),
           if (!ghost) ...[
             const SizedBox(width: 10),
@@ -515,4 +529,101 @@ class Kicker extends StatelessWidget {
     final p = ImpostorScope.of(context).palette;
     return Text(text, style: kickerStyle(p, color: color));
   }
+}
+
+/// Text that wraps only between words: when one word is wider than the
+/// available space the whole text shrinks instead of breaking the word.
+class WholeWords extends StatelessWidget {
+  const WholeWords(
+    this.text, {
+    super.key,
+    required this.style,
+    this.textAlign = TextAlign.center,
+  });
+
+  final String text;
+  final TextStyle style;
+  final TextAlign textAlign;
+
+  @override
+  Widget build(BuildContext context) => _ShrinkToLongestWord(
+    child: Text(text, textAlign: textAlign, style: style),
+  );
+}
+
+// A render object rather than a LayoutBuilder, so it also works under
+// IntrinsicHeight.
+class _ShrinkToLongestWord extends SingleChildRenderObjectWidget {
+  const _ShrinkToLongestWord({required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderShrinkToLongestWord();
+}
+
+class _RenderShrinkToLongestWord extends RenderProxyBox {
+  double _scale = 1;
+
+  // A paragraph's minimum intrinsic width is that of its longest word.
+  double _layoutWidth(double available) => math.max(
+    available,
+    child!.getMinIntrinsicWidth(double.infinity).ceilToDouble(),
+  );
+
+  Size _sizeFor(BoxConstraints constraints, ChildLayouter layout) {
+    final width = _layoutWidth(constraints.maxWidth);
+    final childSize = layout(child!, BoxConstraints.tightFor(width: width));
+    _scale = constraints.maxWidth / width;
+    return constraints.constrain(
+      Size(constraints.maxWidth, childSize.height * _scale),
+    );
+  }
+
+  @override
+  void performLayout() =>
+      size = _sizeFor(constraints, ChildLayoutHelper.layoutChild);
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final scale = _scale;
+    final result = _sizeFor(constraints, ChildLayoutHelper.dryLayoutChild);
+    _scale = scale;
+    return result;
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) {
+    final layoutWidth = _layoutWidth(width);
+    return child!.getMinIntrinsicHeight(layoutWidth) * width / layoutWidth;
+  }
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      computeMinIntrinsicHeight(width);
+
+  Matrix4 get _transform => Matrix4.diagonal3Values(_scale, _scale, 1);
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) =>
+      transform.multiply(_transform);
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    layer = context.pushTransform(
+      needsCompositing,
+      offset,
+      _transform,
+      super.paint,
+      oldLayer: layer as TransformLayer?,
+    );
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      result.addWithPaintTransform(
+        transform: _transform,
+        position: position,
+        hitTest: (result, position) =>
+            super.hitTestChildren(result, position: position),
+      );
 }

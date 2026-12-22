@@ -15,7 +15,11 @@ class VoteCountdown extends StatefulWidget {
     this.seconds = 90,
     this.tick = const Duration(seconds: 1),
     required this.onTimeout,
+    this.ring = false,
   });
+
+  /// Draws the clock as a large circle that empties as time runs out.
+  final bool ring;
 
   final int seconds;
   final Duration tick;
@@ -70,6 +74,41 @@ class _VoteCountdownState extends State<VoteCountdown> {
     final p = ImpostorScope.of(context).palette;
     final lastTen = _secondsLeft <= 10;
     final color = lastTen ? p.accent : p.foreground;
+    final digits = Text(
+      _label,
+      key: const ValueKey('countdown-label'),
+      style: TextStyle(
+        fontFamily: 'Archivo Black',
+        fontSize: 44,
+        height: 1,
+        fontWeight: FontWeight.w400,
+        color: color,
+      ),
+    );
+    if (widget.ring) {
+      return Semantics(
+        label: 'Quedan $_secondsLeft segundos',
+        child: SizedBox.square(
+          key: const ValueKey('vote-countdown'),
+          dimension: 196,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              CircularProgressIndicator(
+                value: _secondsLeft / widget.seconds,
+                strokeWidth: 12,
+                color: p.accent,
+                backgroundColor: p.foreground.withValues(alpha: 0.16),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(28),
+                child: FittedBox(fit: BoxFit.scaleDown, child: digits),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return Semantics(
       label: 'Quedan $_secondsLeft segundos',
       child: Container(
@@ -81,17 +120,7 @@ class _VoteCountdownState extends State<VoteCountdown> {
           border: Border.all(color: lastTen ? p.accent : p.edge, width: 2),
           boxShadow: [hardShadow(p)],
         ),
-        child: Text(
-          _label,
-          key: const ValueKey('countdown-label'),
-          style: TextStyle(
-            fontFamily: 'Archivo Black',
-            fontSize: 44,
-            height: 1,
-            fontWeight: FontWeight.w400,
-            color: color,
-          ),
-        ),
+        child: digits,
       ),
     );
   }

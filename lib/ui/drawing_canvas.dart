@@ -29,7 +29,13 @@ class DrawingCanvas extends StatefulWidget {
     this.pendingStroke,
     this.activeColor,
     this.onStrokeComplete,
+    this.aspectRatio = 1,
   });
+
+  /// Width over height. Points are relative to the width on both axes, so a
+  /// drawing made on a tall canvas keeps its shape on any copy that uses the
+  /// same ratio.
+  final double aspectRatio;
 
   final List<DrawingStroke> strokes;
   final DrawingStroke? pendingStroke;
@@ -49,7 +55,7 @@ class _DrawingCanvasState extends State<DrawingCanvas> {
 
   Offset _relative(Offset local) => Offset(
     (local.dx / _side).clamp(0.0, 1.0),
-    (local.dy / _side).clamp(0.0, 1.0),
+    (local.dy / _side).clamp(0.0, 1 / widget.aspectRatio),
   );
 
   bool get _canStart =>
@@ -96,7 +102,7 @@ class _DrawingCanvasState extends State<DrawingCanvas> {
 
     return Center(
       child: AspectRatio(
-        aspectRatio: 1,
+        aspectRatio: widget.aspectRatio,
         child: Semantics(
           label: 'Lienzo de dibujo',
           child: HoloFrame(
@@ -150,7 +156,7 @@ class _DrawingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = surface);
-    final side = size.shortestSide;
+    final side = size.width;
     Offset at(Offset relative) => relative * side;
     final dot = Paint()..color = grid.withValues(alpha: 0.08);
     for (double y = 18; y < size.height; y += 24) {
