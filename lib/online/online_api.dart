@@ -593,10 +593,18 @@ class ClueMessage extends ClientMessage {
 }
 
 class SkipMessage extends ClientMessage {
-  const SkipMessage();
+  const SkipMessage({this.phase, this.speakerId});
+
+  /// Step seen when skipping; the server ignores the skip if it is over (F14).
+  final OnlineRoomPhase? phase;
+  final String? speakerId;
 
   @override
-  Map<String, dynamic> toJson() => {'type': 'skip'};
+  Map<String, dynamic> toJson() => {
+    'type': 'skip',
+    if (phase != null) 'phase': phase!.wire,
+    if (speakerId != null) 'speakerId': speakerId,
+  };
 }
 
 class VoteMessage extends ClientMessage {
@@ -1620,13 +1628,8 @@ Future<Object?> _requestJson({
       'network',
       'No se pudo conectar con el servidor. Revisá tu conexión.',
     );
-  } on SocketException {
-    throw const OnlineApiException(
-      0,
-      'network',
-      'No se pudo conectar con el servidor. Revisá tu conexión.',
-    );
-  } on HttpException {
+  } on IOException {
+    // Sockets, HTTP and TLS handshakes cut by a bad network.
     throw const OnlineApiException(
       0,
       'network',
@@ -1984,6 +1987,8 @@ class OnlineClient implements OnlineClientBase {
         return;
       }
       // Console/network hiccup: keep trying with backoff.
+    } catch (_) {
+      // Whatever went wrong, giving up would leave the player stuck.
     }
     if (generation != _generation || _manualClose) return;
     _scheduleReconnect();

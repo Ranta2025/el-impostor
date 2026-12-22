@@ -812,11 +812,14 @@ export class Room extends RoomPhases implements DurableObject {
     ws: WebSocket,
     state: StoredRoomState,
     player: StoredPlayer,
+    raw: Record<string, unknown>,
     now: number,
   ): Promise<void> {
     const game = currentGame(state);
     const round = game?.current ?? null;
     const phase = state.phase;
+    // The step may have ended while the skip was on its way: never skip the next one.
+    if (raw.phase !== undefined && raw.phase !== phase) return;
     if (
       game === null ||
       round === null ||
@@ -842,6 +845,7 @@ export class Room extends RoomPhases implements DurableObject {
     }
     const order = currentOrder(state, game);
     const speakerId = order[state.speakerIndex];
+    if (raw.speakerId !== undefined && raw.speakerId !== speakerId) return;
     if (speakerId !== player.id && state.hostId !== player.id) {
       sendTo(
         ws,
@@ -1719,7 +1723,7 @@ export class Room extends RoomPhases implements DurableObject {
         await this.handleClue(ws, state, player, parsed, now);
         return;
       case 'skip':
-        await this.handleSkip(ws, state, player, now);
+        await this.handleSkip(ws, state, player, parsed, now);
         return;
       case 'vote':
         await this.handleVote(ws, state, player, parsed, now);

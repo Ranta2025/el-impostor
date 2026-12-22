@@ -305,9 +305,13 @@ export function roomReducer(
         state.code !== null &&
         (state.code !== action.code ||
           (state.playerId !== null && state.playerId !== action.playerId));
-      const base: RoomState = differentRoom
+      let base: RoomState = differentRoom
         ? { ...createInitialState(), connection: state.connection }
         : state;
+      // Back to a lobby: whatever game this client remembers is over (F24).
+      if (!action.started) {
+        base = { ...resetGameFields(base), players: base.players, settings: base.settings };
+      }
       return {
         ...base,
         code: action.code,
@@ -353,7 +357,13 @@ export function roomReducer(
 
     case 'phase': {
       const roundChanged = action.round !== state.round;
-      const base = roundChanged ? resetRoundFields(state) : state;
+      // A round never continues after its result: this is another game (F24).
+      const newGame = !roundChanged && (state.result !== null || state.final !== null);
+      const base = roundChanged
+        ? resetRoundFields(state)
+        : newGame
+          ? { ...resetRoundFields(state), card: state.card, final: null }
+          : state;
       const enteringVote = action.phase === 'vote' && state.phase !== 'vote';
       const enteringClue = action.phase === 'clue' && state.phase !== 'clue';
       const speaking =

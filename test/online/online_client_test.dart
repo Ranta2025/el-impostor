@@ -206,7 +206,47 @@ Future<void> _waitFor(
   }
 }
 
+/// A room lookup cut in the middle of the TLS handshake (F4).
+class _BrokenTlsApi extends OnlineApi {
+  _BrokenTlsApi() : super(baseUrl: 'http://127.0.0.1:1');
+
+  int lookups = 0;
+
+  @override
+  Future<RoomInfo> roomInfo(String code) async {
+    lookups++;
+    throw const HandshakeException('cut');
+  }
+}
+
 void main() {
+  test('a cut TLS handshake is reported as a network error (F4)', () async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((socket) => socket.destroy());
+    addTearDown(server.close);
+    await expectLater(
+      OnlineApi(baseUrl: 'https://127.0.0.1:${server.port}').roomInfo('ABC234'),
+      throwsA(
+        isA<OnlineApiException>().having((e) => e.code, 'code', 'network'),
+      ),
+    );
+  });
+
+  test('keeps reconnecting after an unexpected lookup error (F4)', () async {
+    final api = _BrokenTlsApi();
+    final client = OnlineClient(
+      api: api,
+      reconnectBaseDelay: const Duration(milliseconds: 5),
+      reconnectMaxDelay: const Duration(milliseconds: 10),
+    );
+    addTearDown(client.close);
+    client.connect('ABC234', 'Ana');
+    for (var i = 0; i < 100 && api.lookups < 3; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(api.lookups, greaterThanOrEqualTo(3));
+  });
+
   setUpAll(() {
     // The Flutter test binding blocks real HTTP by default; this integration
     // test intentionally talks to a loopback dart:io server.

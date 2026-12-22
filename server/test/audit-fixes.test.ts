@@ -384,6 +384,22 @@ describe('audit fixes', () => {
     expect(next.strokes).toEqual([]);
   });
 
+  it('F14 ignores a skip aimed at a step that already ended', async () => {
+    const { code, seats, host } = await seatRoom(4);
+    await startGame(code, seats, { mode: 'dibujo' });
+    const draw = await readyToDraw(seats);
+    const mark = host.client.mark();
+    host.client.send({ type: 'skip', phase: 'ready' });
+    host.client.send({ type: 'skip', phase: 'draw', speakerId: draw.order![1]! });
+    host.client.send({ type: 'skip', phase: 'draw', speakerId: draw.order![0]! });
+    const next = await host.client.waitForType('phase', () => true, { from: mark });
+    expect(next.speakerId).toBe(draw.order![1]);
+    await sleep(100);
+    const sent = host.client.messages.slice(mark);
+    expect(sent.filter((message) => message.type === 'phase')).toHaveLength(1);
+    expect(sent.some((message) => message.type === 'error')).toBe(false);
+  });
+
   it('F14 counts a skipped lastChance as a wrong guess', async () => {
     const { code, seats, host } = await seatRoom(3);
     const { cards } = await startGame(code, seats);

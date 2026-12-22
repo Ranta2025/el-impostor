@@ -370,6 +370,48 @@ void main() {
     }
   });
 
+  for (final backInGame in [false, true]) {
+    testWidgets(
+      'rejoining a new game drops the old one, started: $backInGame (F24)',
+      (tester) async {
+        final harness = await pumpOnlineApp(tester);
+        joinRoom(harness);
+        emitPhase(harness, phase: OnlineRoomPhase.clue, speakerId: 'p1');
+        harness.client.emitMessage(
+          const ClueBroadcastMessage(
+            round: 1,
+            playerId: 'p2',
+            name: 'Beto',
+            text: 'vieja',
+          ),
+        );
+        _emitElimination(harness);
+        harness.client.emitMessage(sampleResult(finalRound: true));
+        joinRoom(harness, started: backInGame);
+        harness.client.simulateLobby(started: true);
+        emitCard(harness);
+        emitPhase(harness, phase: OnlineRoomPhase.clue, speakerId: 'p1');
+        final controller = harness.controller;
+        expect(controller.clues, isEmpty);
+        expect(controller.elimination, isNull);
+        expect(controller.result, isNull);
+        expect(controller.card, isNotNull);
+      },
+    );
+  }
+
+  testWidgets('skip names the step it is skipping (F14)', (tester) async {
+    final harness = await pumpOnlineApp(tester);
+    joinRoom(harness);
+    emitPhase(harness, phase: OnlineRoomPhase.draw, speakerId: 'p2');
+    harness.controller.skipTurn();
+    expect(harness.client.sent.whereType<SkipMessage>().single.toJson(), {
+      'type': 'skip',
+      'phase': 'draw',
+      'speakerId': 'p2',
+    });
+  });
+
   testWidgets('a phase for a new round drops the previous one (F25)', (
     tester,
   ) async {

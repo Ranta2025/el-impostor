@@ -446,12 +446,12 @@ describe('roomState reducer and selectors (S11)', () => {
     expect(selectRoomView(state).chat.unread).toBe(1);
 
     // Rejoin of the same player: replaying the same chat must not duplicate or raise unread.
-    state = roomReducer(state, joined);
+    state = roomReducer(state, { ...joined, started: true });
     state = roomReducer(state, chat);
     expect(selectRoomView(state).chat.messages).toHaveLength(1);
     expect(selectRoomView(state).chat.unread).toBe(1);
     expect(selectRoomView(state).card?.word).toBe('Pizza');
-    state = roomReducer(state, lobby);
+    state = roomReducer(state, { ...lobby, started: true });
     const liveChat: ChatBroadcastMessage = { type: 'chat', playerId: 'p2', name: 'Beto', text: 'en vivo', at: 2000 };
     state = roomReducer(state, liveChat);
     expect(selectRoomView(state).chat.messages).toHaveLength(2);
@@ -631,5 +631,61 @@ describe('roomReducer audit fixes', () => {
     expect(run([finalMessage, lobby(true)]).phase).toBe('final');
     const mid = run([phase({ round: 2 }), lobby(false)]);
     expect([mid.phase, mid.round]).toEqual(['lobby', 2]);
+  });
+
+  it.each(['result', 'final'] as const)(
+    'F24: rejoining after a new game was set up drops the one that ended in %s',
+    (last) => {
+      const joined = (started: boolean): JoinedMessage => ({
+        type: 'joined',
+        code: 'ABC234',
+        playerId: 'p2',
+        token: 't',
+        you: { id: 'p2', name: 'Beto' },
+        hostId: 'p1',
+        started,
+      });
+      const firstGame = [
+        joined(false),
+        lobby(false),
+        lobby(true),
+        phase({}),
+        { type: 'clue', round: 1, playerId: 'p1', name: 'Ana', text: 'vieja' },
+        {
+          type: 'eliminated',
+          round: 1,
+          playerId: 'p3',
+          name: 'Caro',
+          role: 'impostor',
+          tieBreak: false,
+          tieBreakCandidates: [],
+        },
+        { type: 'result', round: 1 } as ResultMessage,
+        ...(last === 'final' ? [finalMessage] : []),
+      ] as Parameters<typeof roomReducer>[1][];
+      const card = { type: 'card', round: 1, word: 'Queso' } as CardMessage;
+      const backInLobby = [joined(false), lobby(false), lobby(true)];
+      const backInGame = [joined(true), lobby(true)];
+      for (const rejoin of [backInLobby, backInGame]) {
+        const state = run([...firstGame, ...rejoin, card, phase({ phase: 'ready' }), phase({})]);
+        expect(state.clues).toEqual([]);
+        expect([state.elimination, state.result, state.final]).toEqual([null, null, null]);
+        expect(state.card?.word).toBe('Queso');
+      }
+    },
+  );
+
+  it('F24: rejoining the same game keeps its pending elimination', () => {
+    const eliminated = {
+      type: 'eliminated',
+      round: 1,
+      playerId: 'p3',
+      name: 'Caro',
+      role: 'citizen',
+      tieBreak: false,
+      tieBreakCandidates: [],
+    } as Parameters<typeof roomReducer>[1];
+    const state = run([phase({}), eliminated, lobby(true), phase({ clues: [] })]);
+    expect(state.elimination).not.toBeNull();
   });
 });

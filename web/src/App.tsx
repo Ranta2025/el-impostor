@@ -298,6 +298,11 @@ export default function App() {
     setRoomState((previous) => roomReducer(previous, { type: 'clearError' }));
   };
 
+  const skipStep = (): void => {
+    const { phase, speakerId } = view.phase;
+    send({ type: 'skip', phase, ...(speakerId ? { speakerId } : {}) });
+  };
+
   const renderActiveScreen = (): ReactNode => {
     const phase = view.phase.phase;
     const eliminationKey =
@@ -343,7 +348,7 @@ export default function App() {
         <LastChanceScreen
           view={view}
           onGuess={(word) => send({ type: 'guess', word })}
-          onSkip={() => send({ type: 'skip' })}
+          onSkip={skipStep}
         />
       );
     }
@@ -360,7 +365,7 @@ export default function App() {
         <CardScreen
           view={view}
           onReady={() => send({ type: 'ready' })}
-          onSkip={() => send({ type: 'skip' })}
+          onSkip={skipStep}
         />
       );
     }
@@ -394,7 +399,7 @@ export default function App() {
         <DrawScreen
           view={view}
           onStroke={(points) => send({ type: 'drawStroke', points })}
-          onSkip={() => send({ type: 'skip' })}
+          onSkip={skipStep}
         />
       );
     }
@@ -412,7 +417,7 @@ export default function App() {
           view={view}
           voiceState={voiceState}
           onClue={(text) => send({ type: 'clue', text })}
-          onSkip={() => send({ type: 'skip' })}
+          onSkip={skipStep}
         />
       );
     }

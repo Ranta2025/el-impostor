@@ -165,6 +165,9 @@ export interface ClueMessage {
 /** Host moves on without the player holding up ready, clue, draw or lastChance (F14). */
 export interface SkipMessage {
   type: 'skip';
+  /** Step the player saw when skipping; the server ignores the skip if it is over. */
+  phase?: RoomPhase;
+  speakerId?: string;
 }
 
 export interface VoteMessage {

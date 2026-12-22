@@ -525,7 +525,7 @@ class OnlineController extends ChangeNotifier {
   }
 
   void skipTurn() {
-    _client.send(const SkipMessage());
+    _client.send(SkipMessage(phase: _phase, speakerId: _speakerId));
   }
 
   void sendVote(String targetId) {
@@ -682,10 +682,8 @@ class OnlineController extends ChangeNotifier {
         _ownName = joined.you.name;
         _hostId = joined.hostId;
         _started = joined.started;
-        if (!joined.started) {
-          if (_phase == OnlineRoomPhase.finalPhase) _resetGameState();
-          _phase = OnlineRoomPhase.lobby;
-        }
+        // Back to a lobby: whatever game this client remembers is over (F24).
+        if (!joined.started) _resetGameState();
         _replayingHistory = true;
         _error = null;
         _savedSession = StoredSession(
@@ -713,6 +711,11 @@ class OnlineController extends ChangeNotifier {
         _round = card.round;
       case final PhaseMessage phase:
         _enterRound(phase.round);
+        // A round never continues after its result: this is another game (F24).
+        if (_result != null || _final != null) {
+          _resetRoundState();
+          _final = null;
+        }
         if (phase.voteDeadline != null || phase.questionDeadline != null) {
           _syncClock(phase.serverNow);
         }
