@@ -130,6 +130,7 @@ class _RevealedCard extends StatelessWidget {
                 WordGrid(
                   key: const ValueKey('word-grid'),
                   words: grid,
+                  columns: 2,
                   cellHeight: 28,
                 ),
               ],
@@ -163,6 +164,7 @@ class _RevealedCard extends StatelessWidget {
                 WordGrid(
                   key: const ValueKey('word-grid'),
                   words: grid,
+                  columns: 2,
                   cellHeight: 28,
                 ),
                 const SizedBox(height: 10),
@@ -236,6 +238,7 @@ class _RevealedCard extends StatelessWidget {
                 key: const ValueKey('word-grid'),
                 words: grid,
                 highlighted: card.text,
+                columns: 2,
                 cellHeight: 28,
                 darkCells: true,
               ),

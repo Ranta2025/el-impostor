@@ -92,7 +92,7 @@ void main() {
       );
       await tester.tap(find.text('Listo'));
       await tester.pumpAndSettle();
-      expect(find.text('¿Quién está mintiendo?'), findsOneWidget);
+      expect(find.text('¿Quiénes juegan?'), findsOneWidget);
       expect(find.text('1 mezclada'), findsOneWidget);
 
       await tester.tap(find.text('1 mezclada'));

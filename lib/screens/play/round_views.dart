@@ -7,31 +7,40 @@ extension _RoundViews on _PlayScreenState {
     return Column(
       children: [
         Expanded(
-          child: _FillScroll(
+          child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-            children: [
-              _roundChip(p),
-              const Spacer(),
-              const SizedBox(height: 14),
-              Text(
-                'ESTAS SON LAS 16 PALABRAS',
-                textAlign: TextAlign.center,
-                style: kickerStyle(p, color: p.accent).copyWith(fontSize: 13),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                _round.category!.name,
-                textAlign: TextAlign.center,
-                style: titleStyle(p, size: 36),
-              ),
-              const SizedBox(height: 16),
-              WordGrid(
-                key: const ValueKey('word-grid'),
-                words: grid,
-                cellHeight: 46,
-              ),
-              const Spacer(flex: 2),
-            ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _roundChip(p),
+                const SizedBox(height: 10),
+                Text(
+                  'ESTAS SON LAS 16 PALABRAS',
+                  textAlign: TextAlign.center,
+                  style: kickerStyle(p, color: p.accent).copyWith(fontSize: 13),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _round.category!.name,
+                  textAlign: TextAlign.center,
+                  style: titleStyle(p, size: 30),
+                ),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, box) => SingleChildScrollView(
+                      child: WordGrid(
+                        key: const ValueKey('word-grid'),
+                        words: grid,
+                        columns: 2,
+                        // Eight rows and their gaps share the height.
+                        cellHeight: ((box.maxHeight - 35) / 8).clamp(36, 68),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         Padding(
@@ -39,6 +48,7 @@ extension _RoundViews on _PlayScreenState {
           child: PillButton(
             label: 'Repartir cartas',
             expand: true,
+            fitLabel: true,
             onPressed: _startHandoff,
           ),
         ),
@@ -90,6 +100,7 @@ extension _RoundViews on _PlayScreenState {
           child: PillButton(
             label: 'Repartir cartas',
             expand: true,
+            fitLabel: true,
             onPressed: _startHandoff,
           ),
         ),
@@ -99,6 +110,7 @@ extension _RoundViews on _PlayScreenState {
 
   Widget _buildInfiltradoQuestions(BuildContext context, ImpostorPalette p) {
     final category = _round.category!;
+    final maestro = _game.settings.players[_round.maestro!];
     return Column(
       children: [
         Expanded(
@@ -120,10 +132,32 @@ extension _RoundViews on _PlayScreenState {
                 style: titleStyle(p, size: 38),
               ),
               const SizedBox(height: 20),
-              VoteCountdown(
-                key: ValueKey('infiltrado-countdown-$_voteSerial'),
-                seconds: 240,
-                onTimeout: _timeOutInfiltrado,
+              Center(
+                child: VoteCountdown(
+                  key: ValueKey('infiltrado-countdown-$_voteSerial'),
+                  seconds: 240,
+                  ring: true,
+                  onTimeout: _timeOutInfiltrado,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SuspectAvatar(suspect: maestro.suspect, size: 56),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      '${maestro.name} es el Maestro.\nSolo dice sí, no o no sé.',
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 1.3,
+                        fontWeight: FontWeight.w800,
+                        color: p.foreground,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const Spacer(flex: 2),
             ],
@@ -134,6 +168,7 @@ extension _RoundViews on _PlayScreenState {
           child: PillButton(
             label: '¡La adivinaron!',
             expand: true,
+            fitLabel: true,
             onPressed: _infiltradoGuessed,
           ),
         ),
@@ -278,8 +313,8 @@ extension _RoundViews on _PlayScreenState {
           Semantics(
             label: liftLabel,
             child: Container(
-              height: 56,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
+              constraints: const BoxConstraints(minHeight: 56),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
                 color: _pressing ? p.card : p.glass,
                 borderRadius: BorderRadius.circular(18),
@@ -345,6 +380,7 @@ extension _RoundViews on _PlayScreenState {
                               : 'Empezar ronda de pistas')
                         : 'Listo, pasar a $nextName',
                     expand: true,
+                    fitLabel: true,
                     onPressed: isLast ? _enterClue : _advanceHandoff,
                   )
                 : null,
@@ -385,11 +421,14 @@ extension _RoundViews on _PlayScreenState {
                         children: [
                           Text('AHORA HABLA', style: kickerStyle(p)),
                           const SizedBox(height: 3),
-                          Text(
-                            speaker.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: titleStyle(p, size: 34),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              speaker.name,
+                              maxLines: 1,
+                              style: titleStyle(p, size: 34),
+                            ),
                           ),
                           const SizedBox(height: 4),
                           Text(
@@ -431,6 +470,7 @@ extension _RoundViews on _PlayScreenState {
                 ? 'Ir a votar'
                 : 'Siguiente: ${players[order[_speakerIndex + 1]].name}',
             expand: true,
+            fitLabel: true,
             onPressed: isLast ? _enterVote : _nextSpeaker,
           ),
         ),
@@ -469,11 +509,14 @@ extension _RoundViews on _PlayScreenState {
                         children: [
                           Text('AHORA RESPONDE', style: kickerStyle(p)),
                           const SizedBox(height: 3),
-                          Text(
-                            speaker.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: titleStyle(p, size: 34),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              speaker.name,
+                              maxLines: 1,
+                              style: titleStyle(p, size: 34),
+                            ),
                           ),
                           const SizedBox(height: 4),
                           Text(
@@ -512,6 +555,7 @@ extension _RoundViews on _PlayScreenState {
                 ? 'Revelar la pregunta'
                 : 'Siguiente: ${players[order[_speakerIndex + 1]].name}',
             expand: true,
+            fitLabel: true,
             onPressed: _nextAnswer,
           ),
         ),
@@ -561,6 +605,7 @@ extension _RoundViews on _PlayScreenState {
           child: PillButton(
             label: 'Ir a votar',
             expand: true,
+            fitLabel: true,
             onPressed: _enterVote,
           ),
         ),
@@ -600,15 +645,19 @@ extension _RoundViews on _PlayScreenState {
                     ),
                     const SizedBox(width: 10),
                     Expanded(child: _roundChip(p)),
+                    Opacity(
+                      opacity: hasStroke ? 1 : 0.4,
+                      child: GlassIconButton(
+                        icon: Icon(Icons.undo, size: 20, color: p.foreground),
+                        tooltip: 'Borrar trazo',
+                        onTap: hasStroke ? _clearStroke : null,
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                GlassPanel(
-                  borderRadius: 22,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Row(
                     children: [
                       SuspectAvatar(
@@ -626,11 +675,14 @@ extension _RoundViews on _PlayScreenState {
                               style: kickerStyle(p),
                             ),
                             const SizedBox(height: 2),
-                            Text(
-                              'Dibuja: ${player.name}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: titleStyle(p, size: 24),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'Dibuja: ${player.name}',
+                                maxLines: 1,
+                                style: titleStyle(p, size: 24),
+                              ),
                             ),
                           ],
                         ),
@@ -640,12 +692,16 @@ extension _RoundViews on _PlayScreenState {
                 ),
                 const SizedBox(height: 10),
                 Expanded(
-                  child: DrawingCanvas(
-                    key: const ValueKey('drawing-canvas'),
-                    strokes: _strokes,
-                    pendingStroke: _pendingStroke,
-                    activeColor: player.suspect.color,
-                    onStrokeComplete: _onStrokeComplete,
+                  child: LayoutBuilder(
+                    builder: (context, box) => DrawingCanvas(
+                      key: const ValueKey('drawing-canvas'),
+                      strokes: _strokes,
+                      pendingStroke: _pendingStroke,
+                      activeColor: player.suspect.color,
+                      onStrokeComplete: _onStrokeComplete,
+                      aspectRatio: _drawingAspect ??=
+                          (box.maxWidth / box.maxHeight).clamp(0.5, 1.4),
+                    ),
                   ),
                 ),
               ],
@@ -654,26 +710,12 @@ extension _RoundViews on _PlayScreenState {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
-          child: Row(
-            children: [
-              Expanded(
-                child: PillButton(
-                  label: 'Borrar trazo',
-                  ghost: true,
-                  height: 54,
-                  onPressed: hasStroke ? _clearStroke : null,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                flex: 2,
-                child: PillButton(
-                  label: confirmLabel,
-                  height: 54,
-                  onPressed: hasStroke ? _confirmStroke : null,
-                ),
-              ),
-            ],
+          child: PillButton(
+            label: confirmLabel,
+            expand: true,
+            height: 54,
+            fitLabel: true,
+            onPressed: hasStroke ? _confirmStroke : null,
           ),
         ),
       ],

@@ -76,7 +76,7 @@ void main() {
       expect(find.text('1:25'), findsOneWidget);
       await voteOut(tester, game, citizen);
       expect(find.text('1:25'), findsNothing);
-      expect(find.text('¡ERA INOCENTE!'), findsOneWidget);
+      expect(find.text('¡Era inocente!'), findsOneWidget);
 
       await tester.tap(find.text('Otra ronda de pistas'));
       await tester.pumpAndSettle();
@@ -91,10 +91,10 @@ void main() {
       expect(find.text('¿Salir de la partida?'), findsOneWidget);
       await tester.tap(find.text('Salir'));
       await tester.pumpAndSettle();
-      expect(find.text('¿Quién está mintiendo?'), findsOneWidget);
+      expect(find.text('¿Quiénes juegan?'), findsOneWidget);
 
       await _pumpSeconds(tester, 100);
-      expect(find.text('¿Quién está mintiendo?'), findsOneWidget);
+      expect(find.text('¿Quiénes juegan?'), findsOneWidget);
       expect(find.text('¡SE ACABÓ EL TIEMPO!'), findsNothing);
       expect(tester.takeException(), isNull);
     },

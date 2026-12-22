@@ -1,17 +1,153 @@
 part of '../play_screen.dart';
 
-class _Podium extends StatelessWidget {
-  const _Podium({
+/// Every player's points on the round result, leaders crowned (S11).
+class _ScoreList extends StatelessWidget {
+  const _ScoreList({
     required this.players,
     required this.scores,
-    required this.winners,
-    this.gains = const {},
+    required this.gains,
   });
 
   final List<Player> players;
   final Map<int, int> scores;
-  final Set<int> winners;
   final Map<int, int> gains;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ImpostorScope.of(context).palette;
+    final order = [for (var i = 0; i < players.length; i++) i]
+      ..sort((a, b) {
+        final byScore = scores[b]!.compareTo(scores[a]!);
+        return byScore != 0 ? byScore : a.compareTo(b);
+      });
+    final top = scores[order.first]!;
+
+    Widget column(Widget child) => ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 52),
+      child: Align(
+        alignment: Alignment.centerRight,
+        widthFactor: 1,
+        child: child,
+      ),
+    );
+    final heading = kickerStyle(p).copyWith(fontSize: 9.5, letterSpacing: 1);
+
+    return GlassPanel(
+      borderRadius: 18,
+      padding: const EdgeInsets.fromLTRB(12, 8, 14, 8),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text('PUNTOS', style: heading)),
+              column(Text('RONDA', style: heading)),
+              column(Text('TOTAL', style: heading)),
+            ],
+          ),
+          for (final i in order)
+            Padding(
+              key: ValueKey('score-row-$i'),
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                children: [
+                  SuspectAvatar(
+                    suspect: players[i].suspect,
+                    expression: (gains[i] ?? 0) > 0
+                        ? Expression.happy
+                        : Expression.normal,
+                    size: 28,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      players[i].name,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: p.foreground,
+                      ),
+                    ),
+                  ),
+                  if (top > 0 && scores[i] == top)
+                    const Text('👑', style: TextStyle(fontSize: 14)),
+                  column(
+                    Text(
+                      (gains[i] ?? 0) > 0 ? '+${gains[i]}' : '0',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        color: (gains[i] ?? 0) > 0 ? p.accent : p.dim,
+                      ),
+                    ),
+                  ),
+                  column(
+                    Text(
+                      '${scores[i]}',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: p.foreground,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Every winner side by side, for ties too wide for a podium.
+class _WinnersWall extends StatelessWidget {
+  const _WinnersWall({required this.winners});
+
+  final List<Player> winners;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ImpostorScope.of(context).palette;
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 10,
+      runSpacing: 10,
+      children: [
+        for (final winner in winners)
+          SizedBox(
+            width: 76,
+            child: Column(
+              children: [
+                SuspectAvatar(
+                  suspect: winner.suspect,
+                  expression: Expression.happy,
+                  size: 54,
+                ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    winner.name,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w900,
+                      color: p.foreground,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The top three of the match; the winner stands taller and in the accent.
+class _Podium extends StatelessWidget {
+  const _Podium({required this.players, required this.scores});
+
+  final List<Player> players;
+  final Map<int, int> scores;
 
   @override
   Widget build(BuildContext context) {
@@ -30,25 +166,15 @@ class _Podium extends StatelessWidget {
     int rankOf(int score) => 1 + entries.where((e) => e.score > score).length;
     const displayOrder = [1, 0, 2];
 
-    final shown = [
-      for (final slot in displayOrder)
-        if (slot < top.length) top[slot],
-    ];
-    Widget tileFor(int slot) {
-      final index = top[slot].index;
-      final gain = gains[index] ?? (winners.contains(index) ? 1 : 0);
-      return _PodiumTile(
-        rank: rankOf(top[slot].score),
-        player: players[index],
-        score: top[slot].score,
-        gain: gain,
-        palette: p,
-      );
-    }
+    Widget tileFor(int slot) => _PodiumTile(
+      rank: rankOf(top[slot].score),
+      player: players[top[slot].index],
+      score: top[slot].score,
+      palette: p,
+    );
 
-    if (shown.length == 1) {
-      final only = displayOrder.firstWhere((slot) => slot < top.length);
-      return Center(child: SizedBox(width: 150, child: tileFor(only)));
+    if (top.length == 1) {
+      return Center(child: SizedBox(width: 160, child: tileFor(0)));
     }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
@@ -65,21 +191,19 @@ class _PodiumTile extends StatelessWidget {
     required this.rank,
     required this.player,
     required this.score,
-    required this.gain,
     required this.palette,
   });
 
   final int rank;
   final Player player;
   final int score;
-  final int gain;
   final ImpostorPalette palette;
 
   @override
   Widget build(BuildContext context) {
     final p = palette;
     final stepHeight = rank == 1 ? 92.0 : (rank == 2 ? 70.0 : 54.0);
-    final avatarSize = rank == 1 ? 68.0 : 54.0;
+    final avatarSize = rank == 1 ? 86.0 : 54.0;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 3),
       child: Column(
@@ -95,39 +219,29 @@ class _PodiumTile extends StatelessWidget {
             size: avatarSize,
           ),
           const SizedBox(height: 2),
-          Text(
-            player.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w900,
-              color: p.foreground,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              player.name,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w900,
+                color: p.foreground,
+              ),
             ),
           ),
-          SizedBox(
-            height: 18,
-            child: gain > 0
-                ? Text(
-                    '+$gain',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w900,
-                      color: p.accent,
-                    ),
-                  )
-                : null,
-          ),
+          const SizedBox(height: 4),
           Container(
             height: stepHeight,
             width: double.infinity,
             decoration: BoxDecoration(
-              color: rank == 1 ? p.card : p.glass,
+              color: rank == 1 ? p.accent : p.card,
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(14),
                 bottom: Radius.circular(6),
               ),
-              border: Border.all(color: rank == 1 ? p.card : p.edge),
+              border: Border.all(color: p.cardInk, width: 2),
             ),
             child: Center(
               child: Text(
@@ -135,7 +249,7 @@ class _PodiumTile extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.w900,
-                  color: rank == 1 ? p.cardInk : p.foreground,
+                  color: rank == 1 ? p.onAccent : p.cardInk,
                 ),
               ),
             ),

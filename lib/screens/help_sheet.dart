@@ -1,5 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../characters/suspects.dart';
+import '../content/help_steps.dart';
+import '../game/game.dart';
+import '../theme/palettes.dart';
 import '../ui/scope.dart';
 import '../ui/widgets.dart';
 
@@ -75,12 +79,23 @@ Future<void> showHelpSheet(BuildContext context) {
   );
 }
 
-class HelpSheet extends StatelessWidget {
+/// Three illustrated steps for the chosen mode, with every mode and option
+/// one tap away.
+class HelpSheet extends StatefulWidget {
   const HelpSheet({super.key});
 
   @override
+  State<HelpSheet> createState() => _HelpSheetState();
+}
+
+class _HelpSheetState extends State<HelpSheet> {
+  bool _all = false;
+
+  @override
   Widget build(BuildContext context) {
-    final p = ImpostorScope.of(context).palette;
+    final scope = ImpostorScope.of(context);
+    final p = scope.palette;
+    final mode = scope.prefs.mode;
     return Container(
       key: const ValueKey('help-sheet'),
       decoration: BoxDecoration(
@@ -121,37 +136,20 @@ class HelpSheet extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (final entry in helpEntries)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: GlassPanel(
-                            borderRadius: 18,
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  entry.title,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w900,
-                                    color: p.foreground,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  entry.text,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    height: 1.35,
-                                    fontWeight: FontWeight.w600,
-                                    color: p.soft,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                      if (_all)
+                        for (final entry in helpEntries) _entry(p, entry)
+                      else
+                        ..._steps(p, mode),
+                      PillButton(
+                        label: _all
+                            ? 'Ver los tres pasos'
+                            : 'Ver los otros modos',
+                        ghost: true,
+                        expand: true,
+                        fitLabel: true,
+                        height: 48,
+                        onPressed: () => setState(() => _all = !_all),
+                      ),
                     ],
                   ),
                 ),
@@ -160,6 +158,7 @@ class HelpSheet extends StatelessWidget {
               PillButton(
                 label: 'Entendido',
                 expand: true,
+                fitLabel: true,
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ],
@@ -168,4 +167,69 @@ class HelpSheet extends StatelessWidget {
       ),
     );
   }
+
+  List<Widget> _steps(ImpostorPalette p, GameMode mode) => [
+    Text(mode.label, style: titleStyle(p, size: 30, color: p.accent)),
+    const SizedBox(height: 12),
+    for (final step in helpStepsFor(mode))
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: GlassPanel(
+          borderRadius: 18,
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              SuspectAvatar(
+                suspect: step.suspect,
+                expression: step.expression,
+                size: 62,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  step.text,
+                  style: TextStyle(
+                    fontSize: 15,
+                    height: 1.3,
+                    fontWeight: FontWeight.w800,
+                    color: p.foreground,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+  ];
+
+  Widget _entry(ImpostorPalette p, HelpEntry entry) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: GlassPanel(
+      borderRadius: 18,
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            entry.title,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w900,
+              color: p.foreground,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            entry.text,
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.35,
+              fontWeight: FontWeight.w600,
+              color: p.soft,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

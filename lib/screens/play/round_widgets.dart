@@ -128,10 +128,9 @@ class _QueueItem extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: Text(
+          child: WholeWords(
             player.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.left,
             style: TextStyle(
               fontSize: 13.5,
               fontWeight: FontWeight.w800,

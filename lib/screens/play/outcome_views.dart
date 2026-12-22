@@ -52,16 +52,18 @@ extension _OutcomeViews on _PlayScreenState {
                   WordGrid(
                     key: const ValueKey('word-grid'),
                     words: _round.camaleonGrid!,
-                    cellHeight: 40,
+                    columns: 2,
+                    cellHeight: 36,
                   ),
                 ],
                 if (_game.settings.mode == GameMode.drawing) ...[
                   const SizedBox(height: 14),
                   SizedBox(
-                    height: 160,
+                    height: 220,
                     child: DrawingCanvas(
                       key: const ValueKey('drawing-canvas'),
                       strokes: _strokes,
+                      aspectRatio: _drawingAspect ?? 1,
                     ),
                   ),
                 ],
@@ -104,14 +106,16 @@ extension _OutcomeViews on _PlayScreenState {
                                         size: avatarSize,
                                       ),
                                       const SizedBox(height: 4),
-                                      Text(
-                                        players[index].name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w900,
-                                          color: p.cardInk,
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          players[index].name,
+                                          maxLines: 1,
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w900,
+                                            color: p.cardInk,
+                                          ),
                                         ),
                                       ),
                                       if (isSelected) ...[
@@ -160,6 +164,7 @@ extension _OutcomeViews on _PlayScreenState {
                 ? 'Revelar a…'
                 : 'Revelar a ${players[selected].name}',
             expand: true,
+            fitLabel: true,
             onPressed: selected == null ? null : _revealAccused,
           ),
         ),
@@ -167,114 +172,64 @@ extension _OutcomeViews on _PlayScreenState {
     );
   }
 
-  Widget _buildEliminated(BuildContext context, ImpostorPalette p) {
+  /// The voted player's role (S2), and the way on from it.
+  Widget _buildReveal(BuildContext context) {
     final players = _game.settings.players;
-    final out = players[_accused!];
-    final wasImpostor = _round.impostors.contains(_accused);
-    final wasMrWhite = _round.mrWhite == _accused;
-    final wasBufon = _round.bufon == _accused;
-    final special = wasImpostor || wasMrWhite || wasBufon;
+    final accused = _accused!;
+    final out = players[accused];
+    final mode = _game.settings.mode;
+    final continues = _phase == _Phase.eliminated;
+    final infiltrado =
+        mode == GameMode.infiltrado && _round.infiltrado == accused;
+    final wasImpostor = _round.impostors.contains(accused);
+    final wasBufon = _round.bufon == accused;
+    final wasMrWhite = _round.mrWhite == accused;
+    final innocent = !infiltrado && !wasImpostor && !wasBufon && !wasMrWhite;
+    final headline = infiltrado
+        ? '¡Era el infiltrado!'
+        : wasImpostor
+        ? (_round.impostors.length == 1
+              ? '¡Era el impostor!'
+              : '¡Era impostor!')
+        : wasBufon
+        ? '¡ERA EL BUFÓN!'
+        : wasMrWhite
+        ? '¡ERA MR. WHITE!'
+        : '¡Era inocente!';
     final left = _round.impostorsLeft;
     final leftText = left == 1
         ? 'Todavía queda 1 impostor.'
         : 'Todavía quedan $left impostores.';
 
-    return Column(
-      children: [
-        Expanded(
-          child: _FillScroll(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-            children: [
-              _roundChip(p),
-              const Spacer(),
-              const SizedBox(height: 16),
-              Center(
-                child: Container(
-                  width: 150,
-                  height: 150,
-                  decoration: BoxDecoration(
-                    color: p.card,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: (special ? p.accent : p.foreground).withValues(
-                          alpha: 0.35,
-                        ),
-                        spreadRadius: 5,
-                      ),
-                    ],
-                  ),
-                  child: Center(
-                    child: SuspectAvatar(
-                      suspect: out.suspect,
-                      expression: wasBufon
-                          ? Expression.happy
-                          : special
-                          ? Expression.impostor
-                          : Expression.closed,
-                      size: 116,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              Text(
-                wasImpostor
-                    ? '¡ERA IMPOSTOR!'
-                    : wasBufon
-                    ? '¡ERA EL BUFÓN!'
-                    : wasMrWhite
-                    ? '¡ERA MR. WHITE!'
-                    : '¡ERA INOCENTE!',
-                textAlign: TextAlign.center,
-                style: titleStyle(
-                  p,
-                  size: 40,
-                  color: special ? p.accent : p.foreground,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                '${out.name} queda afuera. $leftText',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 17,
-                  height: 1.3,
-                  fontWeight: FontWeight.w800,
-                  color: p.soft,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                _game.settings.mode == GameMode.drawing
-                    ? 'Misma palabra: den otra vuelta de dibujo.'
-                    : _game.settings.mode == GameMode.questions
-                    ? 'Nueva pregunta para los que quedan.'
-                    : 'Misma palabra: den otra vuelta de pistas.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: p.dim,
-                ),
-              ),
-              const Spacer(flex: 2),
+    return RoleReveal(
+      key: ValueKey('reveal-${_round.number}-$_voteSerial'),
+      suspect: out.suspect,
+      name: out.name,
+      headline: headline,
+      tone: innocent ? RevealTone.accent : RevealTone.danger,
+      expression: wasBufon ? Expression.happy : null,
+      suspense: _revealSuspense,
+      details: continues
+          ? [
+              '${out.name} queda afuera. $leftText',
+              mode == GameMode.drawing
+                  ? 'Misma palabra: den otra vuelta de dibujo.'
+                  : mode == GameMode.questions
+                  ? 'Nueva pregunta para los que quedan.'
+                  : 'Misma palabra: den otra vuelta de pistas.',
+            ]
+          : [
+              if (_round.result == null && _round.awaitingEscapeGuess)
+                'Le queda una última chance',
             ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
-          child: PillButton(
-            label: _game.settings.mode == GameMode.drawing
-                ? 'Otra vuelta de dibujo'
-                : _game.settings.mode == GameMode.questions
-                ? 'Otra ronda de preguntas'
-                : 'Otra ronda de pistas',
-            expand: true,
-            onPressed: _enterClue,
-          ),
-        ),
-      ],
+      actionLabel: !continues
+          ? 'Continuar'
+          : mode == GameMode.drawing
+          ? 'Otra vuelta de dibujo'
+          : mode == GameMode.questions
+          ? 'Otra ronda de preguntas'
+          : 'Otra ronda de pistas',
+      onAction: continues ? _enterClue : _closeReveal,
     );
   }
 
@@ -323,8 +278,7 @@ extension _OutcomeViews on _PlayScreenState {
         : bufonWon
         ? Expression.happy
         : Expression.impostor;
-    final winners = result.gains.keys.toSet();
-    final badgeSize = badgePlayers.length > 1 ? 96.0 : 132.0;
+    final badgeSize = badgePlayers.length > 1 ? 76.0 : 96.0;
 
     final content = Column(
       children: [
@@ -349,11 +303,11 @@ extension _OutcomeViews on _PlayScreenState {
                     ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
               Text(
                 headline,
                 textAlign: TextAlign.center,
-                style: titleStyle(p, size: 40, color: p.accent),
+                style: titleStyle(p, size: 32, color: p.accent),
               ),
               const SizedBox(height: 6),
               if (isInfiltrado)
@@ -417,15 +371,11 @@ extension _OutcomeViews on _PlayScreenState {
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 18,
-                  vertical: 14,
+                  vertical: 10,
                 ),
                 decoration: BoxDecoration(
                   color: p.foreground.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(
-                    (_game.settings.mode == GameMode.questions || isDosPalabras)
-                        ? 24
-                        : 99,
-                  ),
+                  borderRadius: BorderRadius.circular(24),
                   border: Border.all(color: p.edge),
                 ),
                 child: _game.settings.mode == GameMode.questions
@@ -471,27 +421,23 @@ extension _OutcomeViews on _PlayScreenState {
                           ),
                         ],
                       )
-                    : Row(
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(
-                            child: Text(
-                              'LA PALABRA ERA',
-                              style: kickerStyle(p),
-                            ),
+                          Text(
+                            'LA PALABRA ERA',
+                            textAlign: TextAlign.center,
+                            style: kickerStyle(p),
                           ),
-                          const SizedBox(width: 10),
-                          Flexible(
-                            flex: 2,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerRight,
-                              child: Text(
-                                _round.word!.word,
-                                style: TextStyle(
-                                  fontSize: 26,
-                                  fontWeight: FontWeight.w900,
-                                  color: p.accent,
-                                ),
+                          const SizedBox(height: 2),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              _round.word!.word,
+                              style: TextStyle(
+                                fontSize: 26,
+                                fontWeight: FontWeight.w900,
+                                color: p.accent,
                               ),
                             ),
                           ),
@@ -504,25 +450,26 @@ extension _OutcomeViews on _PlayScreenState {
                   key: const ValueKey('word-grid'),
                   words: _round.camaleonGrid!,
                   highlighted: _round.word!.word,
-                  cellHeight: 38,
+                  columns: 2,
+                  cellHeight: 34,
                 ),
               ],
               if (_game.settings.mode == GameMode.drawing) ...[
                 const SizedBox(height: 14),
                 SizedBox(
-                  height: 170,
+                  height: 200,
                   child: DrawingCanvas(
                     key: const ValueKey('drawing-canvas'),
                     strokes: _strokes,
+                    aspectRatio: _drawingAspect ?? 1,
                   ),
                 ),
               ],
               const Spacer(),
-              const SizedBox(height: 14),
-              _Podium(
+              const SizedBox(height: 12),
+              _ScoreList(
                 players: players,
                 scores: _game.scores,
-                winners: winners,
                 gains: result.gains,
               ),
             ],
@@ -530,26 +477,12 @@ extension _OutcomeViews on _PlayScreenState {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
-          child: Row(
-            children: [
-              Expanded(
-                child: PillButton(
-                  label: 'Marcador',
-                  ghost: true,
-                  height: 54,
-                  onPressed: _showScoreSheet,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                flex: 2,
-                child: PillButton(
-                  label: _game.isOver ? 'Ver ganadores' : 'Otra ronda',
-                  height: 54,
-                  onPressed: _game.isOver ? _showFinalPodium : _nextRound,
-                ),
-              ),
-            ],
+          child: PillButton(
+            label: _game.isOver ? 'Ver el podio' : 'Otra ronda',
+            expand: true,
+            fitLabel: true,
+            height: 54,
+            onPressed: _game.isOver ? _showFinalPodium : _nextRound,
           ),
         ),
       ],
@@ -585,7 +518,13 @@ extension _OutcomeViews on _PlayScreenState {
         _roundChip(p),
         const Spacer(),
         const SizedBox(height: 16),
-        Center(child: _ImpostorBadge(player: accused, size: 150)),
+        Center(
+          child: _ImpostorBadge(
+            player: accused,
+            // The grid needs the room in Camaleón.
+            size: _game.settings.mode == GameMode.camaleon ? 96 : 150,
+          ),
+        ),
         const SizedBox(height: 14),
         if (isMrWhite) ...[
           Text(
@@ -645,7 +584,8 @@ extension _OutcomeViews on _PlayScreenState {
                 WordGrid(
                   key: const ValueKey('word-grid'),
                   words: _round.camaleonGrid!,
-                  cellHeight: 44,
+                  columns: 2,
+                  cellHeight: 36,
                   onWordTap: (word) => _finishEscape(
                     normalizeWord(word) == normalizeWord(_round.word!.word),
                   ),
@@ -677,26 +617,84 @@ extension _OutcomeViews on _PlayScreenState {
     );
   }
 
+  List<({int index, int score})> _standings() =>
+      [
+        for (var i = 0; i < _game.settings.players.length; i++)
+          (index: i, score: _game.scores[i]!),
+      ]..sort((a, b) {
+        final byScore = b.score.compareTo(a.score);
+        return byScore != 0 ? byScore : a.index.compareTo(b.index);
+      });
+
+  String _winnerHeadline(List<Player> winners) =>
+      winners.length == 1 ? '¡Ganó ${winners.first.name}!' : '¡Empate!';
+
+  /// What the shared image says about the match and its last round (S5).
+  ResultImageData _resultImageData() {
+    final players = _game.settings.players;
+    final entries = _standings();
+    final winners = [
+      for (final e in entries)
+        if (e.score == entries.first.score) players[e.index],
+    ];
+    final mode = _game.settings.mode;
+    final (wordLabel, word) = switch (mode) {
+      GameMode.questions => ('La pregunta era', _round.questionPair!.citizens),
+      GameMode.dosPalabras => (
+        'Las palabras eran',
+        _round.dosPalabras!.join(' y '),
+      ),
+      _ => ('La palabra era', _round.word!.word),
+    };
+    final liars = mode == GameMode.infiltrado
+        ? [players[_round.infiltrado!].name]
+        : [
+            for (final i in {..._round.impostors, ?_round.mrWhite})
+              players[i].name,
+          ];
+    return ResultImageData(
+      headline: _winnerHeadline(winners),
+      winners: [
+        for (final player in winners)
+          (name: player.name, suspect: player.suspect),
+      ],
+      wordLabel: wordLabel,
+      word: word,
+      liars: liars.isEmpty
+          ? ''
+          : '${liars.length == 1 ? 'Mintió' : 'Mintieron'}: ${liars.join(', ')}',
+    );
+  }
+
+  Future<void> _shareResult() async {
+    if (_sharing) return;
+    _sharing = true;
+    final messenger = ScaffoldMessenger.of(context);
+    final shared = await shareResult(
+      _resultImageData(),
+      ImpostorScope.of(context).palette,
+    );
+    _sharing = false;
+    if (!shared && mounted) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('No se pudo compartir el resultado.')),
+      );
+    }
+  }
+
   Widget _buildFinalPodium(BuildContext context, ImpostorPalette p) {
     final players = _game.settings.players;
-    final entries =
-        [
-          for (var i = 0; i < players.length; i++)
-            (index: i, score: _game.scores[i]!),
-        ]..sort((a, b) {
-          final byScore = b.score.compareTo(a.score);
-          return byScore != 0 ? byScore : a.index.compareTo(b.index);
-        });
+    final entries = _standings();
     final topScore = entries.first.score;
-    final winnerNames = [
+    final winners = [
       for (final e in entries)
-        if (e.score == topScore) players[e.index].name,
+        if (e.score == topScore) players[e.index],
     ];
-    final winnerSentence = winnerNames.length == 1
-        ? '${winnerNames.first} ganó con $topScore puntos'
-        : '${winnerNames.join(' y ')} empataron con $topScore puntos';
+    final winnerSentence = winners.length == 1
+        ? '${winners.first.name} ganó con $topScore puntos'
+        : '${winners.map((w) => w.name).join(' y ')} empataron con $topScore puntos';
 
-    return Column(
+    final content = Column(
       children: [
         Expanded(
           child: SingleChildScrollView(
@@ -706,24 +704,24 @@ extension _OutcomeViews on _PlayScreenState {
               children: [
                 Row(
                   children: [
-                    GlassIconButton(
-                      icon: Icon(
-                        Icons.arrow_back,
-                        size: 18,
-                        color: p.foreground,
+                    Expanded(
+                      child: Text(
+                        'Podio final',
+                        style: titleStyle(p, size: 22),
                       ),
-                      tooltip: 'Volver',
+                    ),
+                    GlassIconButton(
+                      icon: Icon(Icons.close, size: 18, color: p.foreground),
+                      tooltip: 'Volver al inicio',
                       onTap: () => Navigator.of(context).pop(),
                     ),
-                    const SizedBox(width: 10),
-                    Text('Podio final', style: titleStyle(p, size: 26)),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 Text(
-                  '¡Ganadores!',
+                  _winnerHeadline(winners),
                   textAlign: TextAlign.center,
-                  style: titleStyle(p, size: 34),
+                  style: titleStyle(p, size: 38, color: p.accent),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -735,20 +733,20 @@ extension _OutcomeViews on _PlayScreenState {
                     color: p.soft,
                   ),
                 ),
-                const SizedBox(height: 18),
-                _Podium(
-                  players: players,
-                  scores: _game.scores,
-                  winners: const {},
-                ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
+                // A podium only has room for a few leaders.
+                if (topScore == 0 || winners.length > 3)
+                  _WinnersWall(winners: winners)
+                else
+                  _Podium(players: players, scores: _game.scores),
+                const SizedBox(height: 14),
                 for (var rank = 0; rank < entries.length; rank++)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Row(
                       children: [
-                        SizedBox(
-                          width: 24,
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minWidth: 24),
                           child: Text(
                             '${1 + entries.where((e) => e.score > entries[rank].score).length}',
                             style: TextStyle(
@@ -767,8 +765,6 @@ extension _OutcomeViews on _PlayScreenState {
                         Expanded(
                           child: Text(
                             players[entries[rank].index].name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w800,
@@ -797,21 +793,33 @@ extension _OutcomeViews on _PlayScreenState {
             mainAxisSize: MainAxisSize.min,
             children: [
               PillButton(
-                label: 'Jugar de nuevo',
+                label: 'Compartir resultado',
+                ghost: true,
                 expand: true,
-                onPressed: _playAgain,
+                fitLabel: true,
+                height: 52,
+                onPressed: _shareResult,
               ),
               const SizedBox(height: 10),
               PillButton(
-                label: 'Volver al inicio',
-                ghost: true,
+                label: 'Jugar de nuevo',
                 expand: true,
-                height: 52,
-                onPressed: () => Navigator.of(context).pop(),
+                fitLabel: true,
+                onPressed: _playAgain,
               ),
             ],
           ),
         ),
+      ],
+    );
+
+    if (!ImpostorScope.of(context).animations) return content;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(child: _ConfettiOverlay(palette: p)),
+        ),
+        content,
       ],
     );
   }

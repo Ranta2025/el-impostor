@@ -1,11 +1,18 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:impostor_app/characters/suspects.dart';
+import 'package:impostor_app/content/help_steps.dart';
 import 'package:impostor_app/game/game.dart';
 import 'package:impostor_app/game/prefs.dart';
 import 'package:impostor_app/screens/help_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'test_helpers.dart';
+
+Finder _inSheet(String text) => find.descendant(
+  of: find.byKey(const ValueKey('setup-sheet')),
+  matching: find.text(text),
+);
 
 void main() {
   testWidgets(
@@ -14,16 +21,17 @@ void main() {
       final prefs = await testPrefs();
       await pumpImpostorApp(tester, prefs);
 
-      expect(find.text('¿Quién está mintiendo?'), findsOneWidget);
+      expect(find.text('¿Quiénes juegan?'), findsOneWidget);
       expect(find.text('JUGADORES · 0'), findsOneWidget);
       expect(find.text('Sumá al menos 3 jugadores'), findsWidgets);
-      expect(find.text('PARTIDA'), findsOneWidget);
-      expect(find.text('MODO'), findsOneWidget);
+      expect(find.text('Modo'), findsOneWidget);
       expect(find.text('Clásico'), findsOneWidget);
-      expect(find.text('CATEGORÍAS'), findsOneWidget);
+      expect(find.text('Categorías'), findsOneWidget);
       expect(find.text('3 mezcladas'), findsOneWidget);
-      expect(find.text('IMPOSTORES'), findsOneWidget);
-      expect(find.text('PISTA AL IMPOSTOR'), findsOneWidget);
+      expect(find.text('Impostores'), findsOneWidget);
+      expect(find.text('1, con pista'), findsOneWidget);
+      expect(find.text('Roles extra'), findsOneWidget);
+      expect(find.text('Ninguno'), findsOneWidget);
       expect(
         find.text('Sin internet · Sin cuentas · Sin pagos'),
         findsOneWidget,
@@ -50,48 +58,122 @@ void main() {
   );
 
   testWidgets(
-    'MODO cicla Clásico, Incógnito, Caos, Dibujo, Preguntas, Camaleón, Dos palabras e Infiltrado',
+    'la fila Modo ofrece los 8 modos y el resumen muestra lo que no aplica',
     (tester) async {
+      await pumpImpostorApp(tester, await testPrefs());
+      await openSetupRow(tester, 'Modo');
+      final sheet = find.byKey(const ValueKey('setup-sheet'));
+      for (final mode in GameMode.values) {
+        expect(
+          find.descendant(of: sheet, matching: find.text(mode.label)),
+          findsOneWidget,
+          reason: mode.label,
+        );
+      }
+      await closeSheet(tester);
+
+      for (final (mode, categories, impostors, roles, hint) in [
+        (GameMode.incognito, '3 mezcladas', '1', 'Ninguno', 'No aplica'),
+        (GameMode.chaos, '3 mezcladas', 'Al azar, con pista', 'Ninguno', null),
+        (GameMode.drawing, '3 mezcladas', '1, con pista', 'Ninguno', null),
+        (
+          GameMode.questions,
+          'No aplica en Preguntas',
+          '1, con pista',
+          'Ninguno',
+          null,
+        ),
+        (
+          GameMode.camaleon,
+          '3 mezcladas',
+          '1',
+          'Ninguno',
+          'No aplica en Camaleón',
+        ),
+        (
+          GameMode.dosPalabras,
+          '3 mezcladas',
+          '1',
+          'Ninguno',
+          'No aplica en Dos palabras',
+        ),
+        (
+          GameMode.infiltrado,
+          '3 mezcladas',
+          'No aplica en Infiltrado',
+          'No aplica en Infiltrado',
+          'No aplica en Infiltrado',
+        ),
+        (GameMode.classic, '3 mezcladas', '1, con pista', 'Ninguno', null),
+      ]) {
+        await chooseMode(tester, mode);
+        expect(find.text(mode.label), findsOneWidget);
+        expect(find.text(categories), findsOneWidget, reason: mode.label);
+        expect(find.text(impostors), findsWidgets, reason: mode.label);
+        expect(find.text(roles), findsWidgets, reason: mode.label);
+        if (hint != null) {
+          await openSetupRow(tester, 'Impostores');
+          expect(
+            find.descendant(of: sheet, matching: find.text(hint)),
+            findsWidgets,
+            reason: mode.label,
+          );
+          await closeSheet(tester);
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'abre en la partida con los jugadores guardados y arranca con un toque',
+    (tester) async {
+      final first = await testPrefs();
+      await pumpImpostorApp(tester, first);
+      for (final name in ['Sofía', 'Nacho', 'Vale']) {
+        await addPlayer(tester, name);
+      }
+      await tester.pumpWidget(const SizedBox());
+      await pumpImpostorApp(tester, await AppPrefs.load());
+
+      await tester.tap(find.text('Repartir cartas'));
+      await tester.pumpAndSettle();
+      expect(find.text('ESTA CARTA ES PARA'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a 360x640 con texto al 130% nada se corta, con nombres largos y 20 jugadores',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final prefs = await testPrefs();
+      await prefs.setPlayers([
+        for (var i = 0; i < 20; i++)
+          Player(
+            name: 'Maximiliano $i'.padRight(16, 'a'),
+            suspect: Suspect.values[i % Suspect.values.length],
+          ),
+      ]);
       await pumpImpostorApp(tester, prefs);
 
-      await tester.tap(find.text('Clásico'));
-      await tester.pumpAndSettle();
-      expect(find.text('Incógnito'), findsOneWidget);
-      expect(find.text('No aplica'), findsOneWidget);
-
-      await tester.tap(find.text('Incógnito'));
-      await tester.pumpAndSettle();
-      expect(find.text('Caos'), findsOneWidget);
-      expect(find.text('Al azar'), findsOneWidget);
-
-      await tester.tap(find.text('Caos'));
-      await tester.pumpAndSettle();
-      expect(find.text('Dibujo'), findsOneWidget);
-
-      await tester.tap(find.text('Dibujo'));
-      await tester.pumpAndSettle();
-      expect(find.text('Preguntas'), findsOneWidget);
-      expect(find.text('No aplica en Preguntas'), findsOneWidget);
-
-      await tester.tap(find.text('Preguntas'));
-      await tester.pumpAndSettle();
-      expect(find.text('Camaleón'), findsOneWidget);
-      expect(find.text('No aplica en Camaleón'), findsOneWidget);
-
-      await tester.tap(find.text('Camaleón'));
-      await tester.pumpAndSettle();
-      expect(find.text('Dos palabras'), findsOneWidget);
-      expect(find.text('No aplica en Dos palabras'), findsOneWidget);
-
-      await tester.tap(find.text('Dos palabras'));
-      await tester.pumpAndSettle();
-      expect(find.text('Infiltrado'), findsOneWidget);
-      expect(find.text('No aplica en Infiltrado'), findsNWidgets(5));
-
-      await tester.tap(find.text('Infiltrado'));
-      await tester.pumpAndSettle();
-      expect(find.text('Clásico'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      for (final paragraph in tester.renderObjectList<RenderParagraph>(
+        find.byType(RichText),
+      )) {
+        expect(
+          paragraph.didExceedMaxLines,
+          isFalse,
+          reason: paragraph.text.toPlainText(),
+        );
+      }
+      expect(find.text('Repartir cartas'), findsOneWidget);
+      expect(
+        tester.getBottomLeft(find.text('Repartir cartas')).dy,
+        lessThan(640),
+      );
     },
   );
 
@@ -103,10 +185,7 @@ void main() {
       for (final name in ['Sofía', 'Nacho', 'Vale']) {
         await addPlayer(tester, name);
       }
-      for (final current in ['Clásico', 'Incógnito', 'Caos']) {
-        await tester.tap(find.text(current));
-        await tester.pumpAndSettle();
-      }
+      await chooseMode(tester, GameMode.drawing);
       expect(find.text('Dibujo'), findsOneWidget);
       expect(find.text('Dibujo necesita al menos 4 jugadores'), findsOneWidget);
       expect(find.text('Sumá al menos 3 jugadores'), findsNothing);
@@ -162,10 +241,9 @@ void main() {
       for (final name in ['Sofía', 'Nacho', 'Vale', 'Fede', 'Lu']) {
         await addPlayer(tester, name);
       }
+      await openSetupRow(tester, 'Impostores');
       expect(find.text('1'), findsOneWidget);
       final more = find.bySemanticsLabel('Más impostores');
-      await tester.ensureVisible(more);
-      await tester.pumpAndSettle();
       await tester.tap(more);
       await tester.pumpAndSettle();
       expect(find.text('2'), findsOneWidget);
@@ -174,6 +252,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(maxImpostorsFor(5), 2);
       expect(find.text('2'), findsOneWidget);
+      await closeSheet(tester);
+      expect(find.text('2, con pista'), findsOneWidget);
     },
   );
 
@@ -205,8 +285,7 @@ void main() {
     (tester) async {
       await pumpImpostorApp(tester, await testPrefs());
       await addPlayer(tester, 'Sofía');
-      await tester.tap(find.text('+'));
-      await tester.pumpAndSettle();
+      await openNewPlayer(tester);
       await tester.enterText(find.byType(TextField), ' sofía ');
       await tester.pump();
       expect(find.text('Ya hay alguien con ese nombre'), findsOneWidget);
@@ -214,8 +293,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('JUGADORES · 1'), findsOneWidget);
 
-      await tester.tap(find.text('+'), warnIfMissed: false);
-      await tester.pumpAndSettle();
+      if (find.byType(TextField).evaluate().isEmpty) {
+        await openNewPlayer(tester);
+      }
       await tester.enterText(find.byType(TextField), 'Maximiliano Alejandro');
       await tester.pump();
       final field = tester.widget<TextField>(find.byType(TextField));
@@ -224,10 +304,11 @@ void main() {
   );
 
   testWidgets(
-    'PARTIDA muestra Mr. White y Bufón apagados por defecto y los persiste (S25)',
+    'Roles extra muestra Mr. White y Bufón apagados por defecto y los persiste (S25)',
     (tester) async {
       final prefs = await testPrefs();
       await pumpImpostorApp(tester, prefs);
+      await openSetupRow(tester, 'Roles extra');
 
       expect(find.text('Mr. White'), findsOneWidget);
       expect(find.text('Sin palabra: gana solo si adivina'), findsOneWidget);
@@ -254,6 +335,7 @@ void main() {
 
       await tester.pumpWidget(const SizedBox());
       await pumpImpostorApp(tester, reloaded);
+      expect(find.text('Mr. White, Bufón'), findsOneWidget);
       expect(
         find.text('Mr. White necesita al menos 5 jugadores'),
         findsOneWidget,
@@ -285,10 +367,10 @@ void main() {
         find.text('Mr. White necesita al menos 5 jugadores'),
         findsNothing,
       );
-      await tester.ensureVisible(find.text('Bufón'));
-      await tester.pumpAndSettle();
+      await openSetupRow(tester, 'Roles extra');
       await tester.tap(find.text('Bufón'));
       await tester.pumpAndSettle();
+      await closeSheet(tester);
       expect(find.text('Bufón necesita al menos 5 jugadores'), findsNothing);
       await tester.ensureVisible(find.text('Repartir cartas'));
       await tester.pumpAndSettle();
@@ -316,10 +398,7 @@ void main() {
     (tester) async {
       final prefs = await testPrefs();
       await pumpImpostorApp(tester, prefs);
-      for (final current in ['Clásico', 'Incógnito', 'Caos', 'Dibujo']) {
-        await tester.tap(find.text(current));
-        await tester.pumpAndSettle();
-      }
+      await chooseMode(tester, GameMode.questions);
       expect(find.text('Preguntas'), findsOneWidget);
       expect(find.text('No aplica en Preguntas'), findsOneWidget);
       expect(prefs.mode, GameMode.questions);
@@ -351,6 +430,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await pumpImpostorApp(tester, await testPrefs());
+      await openSetupRow(tester, 'Roles extra');
 
       for (final subtitle in [
         'Sin palabra: gana solo si adivina',
@@ -381,15 +461,11 @@ void main() {
     (tester) async {
       final prefs = await testPrefs();
       await pumpImpostorApp(tester, prefs);
-      for (final current in ['Clásico', 'Incógnito', 'Caos', 'Dibujo']) {
-        await tester.tap(find.text(current));
-        await tester.pumpAndSettle();
-      }
-      expect(find.text('Preguntas'), findsOneWidget);
-      await tester.tap(find.text('Preguntas'));
-      await tester.pumpAndSettle();
+      await chooseMode(tester, GameMode.camaleon);
       expect(find.text('Camaleón'), findsOneWidget);
+      await openSetupRow(tester, 'Impostores');
       expect(find.text('No aplica en Camaleón'), findsOneWidget);
+      await closeSheet(tester);
       expect(find.text('No aplica en Preguntas'), findsNothing);
       expect(find.text('3 mezcladas'), findsOneWidget);
       expect(prefs.mode, GameMode.camaleon);
@@ -409,19 +485,11 @@ void main() {
     (tester) async {
       final prefs = await testPrefs();
       await pumpImpostorApp(tester, prefs);
-      for (final current in [
-        'Clásico',
-        'Incógnito',
-        'Caos',
-        'Dibujo',
-        'Preguntas',
-        'Camaleón',
-      ]) {
-        await tester.tap(find.text(current));
-        await tester.pumpAndSettle();
-      }
+      await chooseMode(tester, GameMode.dosPalabras);
       expect(find.text('Dos palabras'), findsOneWidget);
+      await openSetupRow(tester, 'Impostores');
       expect(find.text('No aplica en Dos palabras'), findsOneWidget);
+      await closeSheet(tester);
       expect(find.text('3 mezcladas'), findsOneWidget);
       expect(prefs.mode, GameMode.dosPalabras);
       expect((await AppPrefs.load()).mode, GameMode.dosPalabras);
@@ -443,20 +511,10 @@ void main() {
       await prefs.setBufon(true);
       await prefs.setContrarreloj(true);
       await pumpImpostorApp(tester, prefs);
-      for (final current in [
-        'Clásico',
-        'Incógnito',
-        'Caos',
-        'Dibujo',
-        'Preguntas',
-        'Camaleón',
-        'Dos palabras',
-      ]) {
-        await tester.tap(find.text(current));
-        await tester.pumpAndSettle();
-      }
+      await chooseMode(tester, GameMode.infiltrado);
       expect(find.text('Infiltrado'), findsOneWidget);
-      expect(find.text('No aplica en Infiltrado'), findsNWidgets(5));
+      // Both summary rows say so, and so does every control behind them.
+      expect(find.text('No aplica en Infiltrado'), findsNWidgets(2));
       expect(
         find.text('Infiltrado necesita al menos 4 jugadores'),
         findsOneWidget,
@@ -474,17 +532,23 @@ void main() {
       expect(stored.bufon, isTrue);
       expect(stored.contrarreloj, isTrue);
 
+      final sheet = find.byKey(const ValueKey('setup-sheet'));
+      Finder inSheet(String text) =>
+          find.descendant(of: sheet, matching: find.text(text));
+      await openSetupRow(tester, 'Impostores');
+      expect(inSheet('No aplica en Infiltrado'), findsNWidgets(2));
+      await closeSheet(tester);
+
       // Tapping a dimmed control does not change the saved values.
-      await tester.ensureVisible(find.text('Mr. White'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Mr. White'));
+      await openSetupRow(tester, 'Roles extra');
+      expect(inSheet('No aplica en Infiltrado'), findsNWidgets(3));
+      await tester.tap(inSheet('Mr. White'));
       await tester.pumpAndSettle();
       expect(prefs.mrWhite, isTrue);
       expect(prefs.bufon, isTrue);
       expect(prefs.contrarreloj, isTrue);
+      await closeSheet(tester);
 
-      await tester.ensureVisible(find.text('JUGADORES · 0'));
-      await tester.pumpAndSettle();
       for (final name in ['Sofía', 'Nacho', 'Vale', 'Lu']) {
         await addPlayer(tester, name);
       }
@@ -503,20 +567,22 @@ void main() {
     (tester) async {
       final prefs = await testPrefs();
       await pumpImpostorApp(tester, prefs);
-      expect(find.text('Contrarreloj'), findsOneWidget);
+      await openSetupRow(tester, 'Roles extra');
+      expect(_inSheet('Contrarreloj'), findsOneWidget);
       expect(find.text('90 s para debatir y votar'), findsOneWidget);
       expect(prefs.contrarreloj, isFalse);
 
-      await tester.ensureVisible(find.text('Contrarreloj'));
+      await tester.ensureVisible(_inSheet('Contrarreloj'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Contrarreloj'));
+      await tester.tap(_inSheet('Contrarreloj'));
       await tester.pumpAndSettle();
       expect(prefs.contrarreloj, isTrue);
       expect((await AppPrefs.load()).contrarreloj, isTrue);
 
       await tester.pumpWidget(const SizedBox());
       await pumpImpostorApp(tester, await AppPrefs.load());
-      expect(find.text('Contrarreloj'), findsOneWidget);
+      await openSetupRow(tester, 'Roles extra');
+      expect(_inSheet('Contrarreloj'), findsOneWidget);
       expect(find.text('90 s para debatir y votar'), findsOneWidget);
     },
   );
@@ -540,6 +606,26 @@ void main() {
       expect(prefs.mode, GameMode.classic);
     },
   );
+
+  testWidgets('la ayuda muestra tres pasos para cada modo elegido', (
+    tester,
+  ) async {
+    await pumpImpostorApp(tester, await testPrefs());
+    for (final mode in GameMode.values) {
+      if (mode != GameMode.classic) await chooseMode(tester, mode);
+      await tester.ensureVisible(find.byTooltip('Cómo se juega'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Cómo se juega'));
+      await tester.pumpAndSettle();
+      final steps = helpStepsFor(mode);
+      expect(steps, hasLength(3), reason: mode.label);
+      for (final step in steps) {
+        expect(find.text(step.text), findsOneWidget, reason: mode.label);
+      }
+      await tester.tap(find.text('Entendido'));
+      await tester.pumpAndSettle();
+    }
+  });
 
   testWidgets(
     'el botón ? abre la hoja "Cómo se juega" con las 13 entradas y la cierra (S30, S31, S32, S33, S34)',
@@ -613,6 +699,14 @@ void main() {
         find.descendant(of: sheet, matching: find.text('Cómo se juega')),
         findsOneWidget,
       );
+      // The chosen mode shows three steps; the rest is one tap away.
+      final steps = helpStepsFor(GameMode.classic);
+      expect(steps, hasLength(3));
+      for (final step in steps) {
+        expect(find.text(step.text), findsOneWidget);
+      }
+      await tester.tap(find.text('Ver los otros modos'));
+      await tester.pumpAndSettle();
       for (final entry in expected) {
         final title = find.descendant(of: sheet, matching: find.text(entry.$1));
         await tester.ensureVisible(title);

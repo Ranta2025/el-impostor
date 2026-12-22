@@ -36,9 +36,44 @@ Future<void> pumpImpostorApp(
   await tester.pumpAndSettle();
 }
 
-Future<void> addPlayer(WidgetTester tester, String name) async {
-  await tester.tap(find.text('+'));
+/// Opens the new player sheet from the home screen.
+Future<void> openNewPlayer(WidgetTester tester) async {
+  final button = find.text('Sumar jugador');
+  await tester.ensureVisible(button);
   await tester.pumpAndSettle();
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+}
+
+/// Opens the control behind one row of the home summary.
+Future<void> openSetupRow(WidgetTester tester, String row) async {
+  final label = find.text(row);
+  await tester.ensureVisible(label);
+  await tester.pumpAndSettle();
+  await tester.tap(label);
+  await tester.pumpAndSettle();
+}
+
+Future<void> closeSheet(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Cerrar'));
+  await tester.pumpAndSettle();
+}
+
+/// Picks a game mode in the "Modo" sheet.
+Future<void> chooseMode(WidgetTester tester, GameMode mode) async {
+  await openSetupRow(tester, 'Modo');
+  final option = find.descendant(
+    of: find.byKey(const ValueKey('setup-sheet')),
+    matching: find.text(mode.label),
+  );
+  await tester.ensureVisible(option);
+  await tester.pumpAndSettle();
+  await tester.tap(option);
+  await tester.pumpAndSettle();
+}
+
+Future<void> addPlayer(WidgetTester tester, String name) async {
+  await openNewPlayer(tester);
   await tester.enterText(find.byType(TextField), name);
   await tester.pump();
   await tester.tap(find.text('Agregar'));
@@ -78,16 +113,14 @@ Future<StartedGame> startGame(
   for (final name in names) {
     await addPlayer(tester, name);
   }
-  for (var i = 0; i < mode.index; i++) {
-    await tester.tap(find.text(GameMode.values[i].label));
-    await tester.pumpAndSettle();
-  }
-  for (var i = 1; i < impostors; i++) {
-    final more = find.bySemanticsLabel('Más impostores');
-    await tester.ensureVisible(more);
-    await tester.pumpAndSettle();
-    await tester.tap(more);
-    await tester.pumpAndSettle();
+  if (mode != GameMode.classic) await chooseMode(tester, mode);
+  if (impostors > 1) {
+    await openSetupRow(tester, 'Impostores');
+    for (var i = 1; i < impostors; i++) {
+      await tester.tap(find.bySemanticsLabel('Más impostores'));
+      await tester.pumpAndSettle();
+    }
+    await closeSheet(tester);
   }
   await tester.tap(find.text('Repartir cartas'));
   await tester.pumpAndSettle();
@@ -164,8 +197,14 @@ Future<void> talkAll(WidgetTester tester, Game game) async {
   await tester.pumpAndSettle();
 }
 
-/// Votes [player] out through the vote screen.
-Future<void> voteOut(WidgetTester tester, Game game, int player) async {
+/// Votes [player] out through the vote screen. A vote that ends the clue
+/// rounds shows the reveal first; [proceed] moves past it.
+Future<void> voteOut(
+  WidgetTester tester,
+  Game game,
+  int player, {
+  bool proceed = true,
+}) async {
   final name = game.settings.players[player].name;
   final target = find.bySemanticsLabel(
     RegExp('^Votar a ${RegExp.escape(name)}'),
@@ -176,6 +215,11 @@ Future<void> voteOut(WidgetTester tester, Game game, int player) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('Revelar a $name'));
   await tester.pumpAndSettle();
+  final next = find.text('Continuar');
+  if (proceed && next.evaluate().isNotEmpty) {
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+  }
 }
 
 /// Stand-in for the GitHub updater so widget tests never touch the network.

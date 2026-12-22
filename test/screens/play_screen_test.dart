@@ -148,6 +148,12 @@ void main() {
 
       await tester.tap(find.text('Revelar a $impostorName'));
       await tester.pump();
+      // The reveal comes first (S2); "Última chance" follows it.
+      expect(find.text('¡Era el impostor!'), findsOneWidget);
+      expect(find.text('Le queda una última chance'), findsOneWidget);
+      expect(find.text('ÚLTIMA CHANCE'), findsNothing);
+      await tester.tap(find.text('Continuar'));
+      await tester.pump();
       expect(find.text('ÚLTIMA CHANCE'), findsOneWidget);
       expect(
         find.text(
@@ -164,20 +170,37 @@ void main() {
       expect(find.text('¡LO ATRAPARON!'), findsOneWidget);
       expect(find.text('LA PALABRA ERA'), findsOneWidget);
       expect(find.text(round.word!.word), findsOneWidget);
-      expect(find.text('Marcador'), findsOneWidget);
+      expect(find.text('Marcador'), findsNothing);
       expect(find.text('Otra ronda'), findsOneWidget);
 
       for (var i = 0; i < players.length; i++) {
         expect(game.scores[i], i == impostor ? 0 : 1, reason: players[i].name);
       }
-      // Podium: the two citizens tie at 1 point and share the crown; the
-      // impostor with 0 points stays off the podium.
+      // Everyone's points are on this screen (S11): the two citizens tie at
+      // 1 point and share the crown, the impostor stays at 0 without it.
       expect(find.text('👑'), findsNWidgets(2));
       for (var i = 0; i < players.length; i++) {
+        Finder inRow(String text) => find.descendant(
+          of: find.byKey(ValueKey('score-row-$i')),
+          matching: find.text(text),
+        );
+        final reason = players[i].name;
+        expect(inRow(players[i].name), findsOneWidget, reason: reason);
         expect(
-          find.text(players[i].name),
+          inRow('+1'),
           i == impostor ? findsNothing : findsOneWidget,
-          reason: players[i].name,
+          reason: reason,
+        );
+        // Round points and total.
+        expect(
+          inRow(i == impostor ? '0' : '1'),
+          i == impostor ? findsNWidgets(2) : findsOneWidget,
+          reason: reason,
+        );
+        expect(
+          inRow('👑'),
+          i == impostor ? findsNothing : findsOneWidget,
+          reason: reason,
         );
       }
       final reloaded = await AppPrefs.load();
@@ -202,7 +225,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Salir'));
     await tester.pumpAndSettle();
-    expect(find.text('¿Quién está mintiendo?'), findsOneWidget);
+    expect(find.text('¿Quiénes juegan?'), findsOneWidget);
   });
 
   testWidgets(
@@ -228,7 +251,7 @@ void main() {
       await talkAll(tester, game);
       await voteOut(tester, game, citizen);
 
-      expect(find.text('¡ERA INOCENTE!'), findsOneWidget);
+      expect(find.text('¡Era inocente!'), findsOneWidget);
       expect(
         find.text(
           '${players[citizen].name} queda afuera. Todavía queda 1 impostor.',
@@ -288,7 +311,7 @@ void main() {
 
       await tester.tap(find.text('No acertó'));
       await tester.pumpAndSettle();
-      expect(find.text('¡ERA IMPOSTOR!'), findsOneWidget);
+      expect(find.text('¡Era impostor!'), findsOneWidget);
       expect(
         find.text(
           '${players[first].name} queda afuera. Todavía queda 1 impostor.',
@@ -339,6 +362,8 @@ void main() {
       for (final name in ['Sofía', 'Nacho', 'Vale']) {
         await addPlayer(tester, name);
       }
+      await tester.ensureVisible(find.byTooltip('Ajustes y tema'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Ajustes y tema'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.bySemanticsLabel('Animaciones'));
@@ -427,7 +452,7 @@ void main() {
       expect(_canvas(tester).pendingStroke!.points.length, firstPoints);
       expect(_canvas(tester).strokes, isEmpty);
 
-      await tester.tap(find.text('Borrar trazo'));
+      await tester.tap(find.byTooltip('Borrar trazo'));
       await tester.pump();
       expect(_strokeCount(tester), 0);
       expect(_canvas(tester).pendingStroke, isNull);
@@ -485,7 +510,7 @@ void main() {
         (i) => i,
       ).firstWhere((i) => !round.impostors.contains(i));
       await voteOut(tester, game, citizen);
-      expect(find.text('¡ERA INOCENTE!'), findsOneWidget);
+      expect(find.text('¡Era inocente!'), findsOneWidget);
       expect(find.text('Otra vuelta de dibujo'), findsOneWidget);
       expect(find.text('Otra ronda de pistas'), findsNothing);
       await tester.tap(find.text('Otra vuelta de dibujo'));
@@ -690,7 +715,7 @@ void main() {
         (i) => i,
       ).firstWhere((i) => !round.impostors.contains(i));
       await voteOut(tester, game, citizen);
-      expect(find.text('¡ERA INOCENTE!'), findsOneWidget);
+      expect(find.text('¡Era inocente!'), findsOneWidget);
       expect(find.text('Otra ronda de preguntas'), findsOneWidget);
       await tester.tap(find.text('Otra ronda de preguntas'));
       await tester.pumpAndSettle();
@@ -955,11 +980,15 @@ void main() {
       expect(find.text('No acertó'), findsNothing);
       final escapeGrid = find.byType(WordGrid);
       final wrong = grid.firstWhere((word) => word != secret);
-      await tester.tap(
-        find.descendant(of: escapeGrid, matching: find.text(wrong)),
+      final wrongCell = find.descendant(
+        of: escapeGrid,
+        matching: find.text(wrong),
       );
+      await tester.ensureVisible(wrongCell);
       await tester.pumpAndSettle();
-      expect(find.text('¡ERA IMPOSTOR!'), findsOneWidget);
+      await tester.tap(wrongCell);
+      await tester.pumpAndSettle();
+      expect(find.text('¡Era impostor!'), findsOneWidget);
       expect(find.text('Otra ronda de pistas'), findsOneWidget);
       expect(round.result, isNull);
       expect(game.scores.values.every((s) => s == 0), isTrue);
@@ -971,9 +1000,13 @@ void main() {
       await voteOut(tester, game, imps[1]);
       expect(find.text('ÚLTIMA CHANCE'), findsOneWidget);
       final lastGrid = find.byType(WordGrid);
-      await tester.tap(
-        find.descendant(of: lastGrid, matching: find.text(secret)),
+      final secretCell = find.descendant(
+        of: lastGrid,
+        matching: find.text(secret),
       );
+      await tester.ensureVisible(secretCell);
+      await tester.pumpAndSettle();
+      await tester.tap(secretCell);
       await tester.pumpAndSettle();
       expect(find.text('¡ADIVINÓ LA PALABRA!'), findsOneWidget);
       expect(find.text('LA PALABRA ERA'), findsOneWidget);
@@ -1090,7 +1123,7 @@ void main() {
         (i) => i,
       ).firstWhere((i) => !round.impostors.contains(i));
       await voteOut(tester, game, citizen);
-      expect(find.text('¡ERA INOCENTE!'), findsOneWidget);
+      expect(find.text('¡Era inocente!'), findsOneWidget);
       expect(find.text('Otra ronda de pistas'), findsOneWidget);
       await tester.tap(find.text('Otra ronda de pistas'));
       await tester.pumpAndSettle();
@@ -1286,7 +1319,7 @@ void main() {
       ).firstWhere((i) => i != maestro && i != infiltrado);
       await voteOut(tester, game, other);
       expect(find.text('¡GANÓ EL INFILTRADO!'), findsOneWidget);
-      expect(find.text('¡ERA INOCENTE!'), findsNothing);
+      expect(find.text('¡Era inocente!'), findsNothing);
       expect(find.text('LA PALABRA ERA'), findsOneWidget);
       expect(find.text(round.word!.word), findsOneWidget);
       expect(

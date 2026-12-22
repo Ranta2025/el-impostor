@@ -8,10 +8,13 @@ import '../characters/suspects.dart';
 import '../content/catalog.dart';
 import '../game/game.dart';
 import '../game/prefs.dart';
+import '../share/result_image.dart';
+import '../share/share_channel.dart';
 import '../theme/palettes.dart';
 import '../ui/aurora_background.dart';
 import '../ui/countdown.dart';
 import '../ui/drawing_canvas.dart';
+import '../ui/role_reveal.dart';
 import '../ui/scope.dart';
 import '../ui/widgets.dart';
 import '../ui/word_grid.dart';
@@ -32,6 +35,11 @@ enum _Phase {
   revealQuestion,
   infiltradoQuestions,
   vote,
+
+  /// The voted player's role, before whatever the vote leads to (S2).
+  reveal,
+
+  /// The same reveal when the round goes on without them.
   eliminated,
   result,
   finalPodium,
@@ -90,6 +98,15 @@ class _PlayScreenState extends State<PlayScreen>
   DrawingStroke? _pendingStroke;
   int _voteSerial = 0;
 
+  /// Width over height of this round's Dibujo canvas, taken from the free
+  /// space on the first turn so later copies keep the drawing's shape.
+  double? _drawingAspect;
+
+  /// False when the eliminated player's role has already been revealed.
+  bool _revealSuspense = true;
+
+  bool _sharing = false;
+
   @override
   void initState() {
     super.initState();
@@ -139,6 +156,7 @@ class _PlayScreenState extends State<PlayScreen>
     _drawTurn = 0;
     _strokes = [];
     _pendingStroke = null;
+    _drawingAspect = null;
   }
 
   void _startTimer() {
@@ -356,6 +374,7 @@ class _PlayScreenState extends State<PlayScreen>
         _lap = 0;
         _lapTotal = 2;
         _strokes = [];
+        _drawingAspect = null;
       }
       _pendingStroke = null;
       _drawTurn = 0;
@@ -487,10 +506,16 @@ class _PlayScreenState extends State<PlayScreen>
     }
     setState(() {
       _accused = accused;
+      _revealSuspense = true;
       _phase = outcome == VoteOutcome.continues
           ? _Phase.eliminated
-          : _Phase.result;
+          : _Phase.reveal;
     });
+  }
+
+  void _closeReveal() {
+    if (_phase != _Phase.reveal || !_takeLock()) return;
+    setState(() => _phase = _Phase.result);
   }
 
   void _finishEscape(bool guessed) {
@@ -501,7 +526,10 @@ class _PlayScreenState extends State<PlayScreen>
     }
     final result = _game.finishEscape(guessed: guessed);
     if (result != null) _rememberWord();
-    setState(() => _phase = result == null ? _Phase.eliminated : _Phase.result);
+    setState(() {
+      _revealSuspense = false;
+      _phase = result == null ? _Phase.eliminated : _Phase.result;
+    });
   }
 
   void _rememberWord() {
@@ -601,110 +629,6 @@ class _PlayScreenState extends State<PlayScreen>
     return result ?? false;
   }
 
-  void _showScoreSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        final p = ImpostorScope.of(sheetContext).palette;
-        final players = _game.settings.players;
-        final entries =
-            [
-              for (var i = 0; i < players.length; i++)
-                (index: i, score: _game.scores[i]!),
-            ]..sort((a, b) {
-              final byScore = b.score.compareTo(a.score);
-              return byScore != 0 ? byScore : a.index.compareTo(b.index);
-            });
-        return Container(
-          decoration: BoxDecoration(
-            color: p.background,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            border: Border.all(color: p.edge),
-          ),
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Text('Marcador', style: titleStyle(p, size: 22)),
-                    const Spacer(),
-                    GlassIconButton(
-                      icon: Icon(Icons.close, size: 18, color: p.foreground),
-                      tooltip: 'Cerrar',
-                      onTap: () => Navigator.of(sheetContext).pop(),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.6,
-                  ),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      children: [
-                        for (var rank = 0; rank < entries.length; rank++)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: 24,
-                                  child: Text(
-                                    '${1 + entries.where((e) => e.score > entries[rank].score).length}',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w900,
-                                      color: p.soft,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ),
-                                SuspectAvatar(
-                                  suspect: players[entries[rank].index].suspect,
-                                  size: 32,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    players[entries[rank].index].name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w800,
-                                      color: p.foreground,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  '${entries[rank].score}',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w900,
-                                    color: p.accent,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
@@ -722,32 +646,39 @@ class _PlayScreenState extends State<PlayScreen>
       },
       child: Scaffold(
         backgroundColor: p.background,
-        body: AuroraBackground(
-          child: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 480),
-                child: switch (_phase) {
-                  _Phase.grid => _buildGrid(context, p),
-                  _Phase.maestro => _buildMaestro(context, p),
-                  _Phase.handoff => _buildHandoff(context, p),
-                  _Phase.clue => _buildClue(context, p),
-                  _Phase.drawing => _buildDrawing(context, p),
-                  _Phase.answering => _buildAnswer(context, p),
-                  _Phase.revealQuestion => _buildRevealQuestion(context, p),
-                  _Phase.infiltradoQuestions => _buildInfiltradoQuestions(
-                    context,
-                    p,
+        body: _phase == _Phase.reveal || _phase == _Phase.eliminated
+            // The reveal colours the whole screen, edge to edge.
+            ? _buildReveal(context)
+            : AuroraBackground(
+                child: SafeArea(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 480),
+                      child: switch (_phase) {
+                        _Phase.grid => _buildGrid(context, p),
+                        _Phase.maestro => _buildMaestro(context, p),
+                        _Phase.handoff => _buildHandoff(context, p),
+                        _Phase.clue => _buildClue(context, p),
+                        _Phase.drawing => _buildDrawing(context, p),
+                        _Phase.answering => _buildAnswer(context, p),
+                        _Phase.revealQuestion => _buildRevealQuestion(
+                          context,
+                          p,
+                        ),
+                        _Phase.infiltradoQuestions => _buildInfiltradoQuestions(
+                          context,
+                          p,
+                        ),
+                        _Phase.vote => _buildVote(context, p),
+                        _Phase.reveal ||
+                        _Phase.eliminated => const SizedBox.shrink(),
+                        _Phase.result => _buildResult(context, p),
+                        _Phase.finalPodium => _buildFinalPodium(context, p),
+                      },
+                    ),
                   ),
-                  _Phase.vote => _buildVote(context, p),
-                  _Phase.eliminated => _buildEliminated(context, p),
-                  _Phase.result => _buildResult(context, p),
-                  _Phase.finalPodium => _buildFinalPodium(context, p),
-                },
+                ),
               ),
-            ),
-          ),
-        ),
       ),
     );
   }
