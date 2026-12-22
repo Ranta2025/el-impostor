@@ -12,7 +12,7 @@ import {
   MrWhiteIcon,
 } from '../components/icons';
 import { WordGrid } from '../components/WordGrid';
-import { isTyping } from '../media';
+import { isDialogOpen, isTyping } from '../media';
 import type { RoomView } from '../state/roomState';
 
 interface CardScreenProps {
@@ -47,8 +47,9 @@ export function CardScreen({ view, onReady, onSkip }: CardScreenProps) {
   useEffect(() => {
     const down = (event: globalThis.KeyboardEvent): void => {
       if (event.key !== ' ' || event.defaultPrevented || isTyping(event.target)) return;
+      if (isDialogOpen()) return;
       const target = event.target as Element | null;
-      if (target?.closest?.('button, summary, a, [role="dialog"]')) return;
+      if (target?.closest?.('button, summary, a')) return;
       event.preventDefault();
       if (event.repeat) return;
       setPressed(true);

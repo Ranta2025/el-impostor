@@ -33,7 +33,10 @@ export function resultImageData(view: RoomView): ResultImageData {
         ? result.infiltradoId
           ? [result.infiltradoId]
           : []
-        : result.impostorIds;
+        : [
+            ...result.impostorIds,
+            ...Object.keys(result.roles ?? {}).filter((id) => result.roles?.[id] === 'mrWhite'),
+          ];
   const liarNames = liarIds.map(
     (id) => view.players.find((player) => player.id === id)?.name ?? id,
   );

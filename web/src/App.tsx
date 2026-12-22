@@ -139,7 +139,6 @@ export default function App() {
           token: event.token,
           name: event.you.name,
         });
-        setDismissedRevealKey(null);
       }
       if (event.type === 'roomClosed') {
         resetVoice();
@@ -234,7 +233,7 @@ export default function App() {
 
   // A new game in the same room repeats round numbers, so forget old reveals.
   useEffect(() => {
-    if (roomState.phase === 'lobby') setDismissedRevealKey(null);
+    if (roomState.phase === 'lobby' || roomState.phase === 'final') setDismissedRevealKey(null);
   }, [roomState.phase]);
 
   useEffect(() => {
@@ -338,15 +337,15 @@ export default function App() {
     if (phase === 'result' && view.result !== null) {
       return <ResultScreen view={view} voiceState={voiceState} onNextRound={() => send({ type: 'nextRound' })} />;
     }
+    if (showReveal) {
+      return (
+        <EliminationScreen
+          view={view}
+          onContinue={() => setDismissedRevealKey(eliminationKey)}
+        />
+      );
+    }
     if (phase === 'lastChance') {
-      if (showReveal) {
-        return (
-          <EliminationScreen
-            view={view}
-            onContinue={() => setDismissedRevealKey(eliminationKey)}
-          />
-        );
-      }
       return (
         <LastChanceScreen
           view={view}
@@ -407,14 +406,6 @@ export default function App() {
       );
     }
     if (phase === 'clue') {
-      if (showReveal) {
-        return (
-          <EliminationScreen
-            view={view}
-            onContinue={() => setDismissedRevealKey(eliminationKey)}
-          />
-        );
-      }
       return (
         <CluesScreen
           view={view}

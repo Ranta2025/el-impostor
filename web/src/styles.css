@@ -4789,6 +4789,7 @@ button.word-cell:focus-visible {
 }
 
 .table .players-panel,
+.table .other-clues,
 .table .vote-status-panel {
   display: none;
 }
@@ -4855,7 +4856,7 @@ button.word-cell:focus-visible {
   }
 
   .lobby-screen .player-list {
-    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
     gap: 4px;
   }
 

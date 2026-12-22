@@ -1,5 +1,6 @@
 import type { VoiceState } from '../net/voice';
 import type { RoomView } from '../state/roomState';
+import { useStickToEnd } from '../useStickToEnd';
 import { CrownIcon } from './icons';
 import { PlayerAvatar } from './PlayerAvatar';
 import { VoiceChip } from './VoiceChip';
@@ -46,9 +47,15 @@ export function PlayersRail({ view, voiceState }: { view: RoomView; voiceState?:
 /** This round's clues, above the always-open chat. */
 export function CluesRail({ view }: { view: RoomView }) {
   const clues = view.clues.filter((clue) => clue.round === view.phase.round);
+  const list = useStickToEnd<HTMLUListElement>(clues.length);
   if (view.phase.phase === 'lobby' || clues.length === 0) return null;
   return (
-    <ul className="clue-list rail-clues" aria-label="Pistas">
+    <ul
+      className="clue-list rail-clues"
+      aria-label="Pistas"
+      ref={list.ref}
+      onScroll={list.onScroll}
+    >
       {clues.map((clue) => (
         <li key={clue.id} className={`clue-item${clue.isMine ? ' mine' : ''}`}>
           <span className="clue-name">{clue.isMine ? 'Vos' : clue.name}</span>

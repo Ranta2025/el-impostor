@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { MAX_CHAT_LENGTH } from '../../../shared/protocol';
+import { useStickToEnd } from '../useStickToEnd';
 import { ChatIcon, SendIcon, XIcon } from './icons';
 import type { ChatView } from '../state/roomState';
 
@@ -16,6 +17,7 @@ interface ChatDrawerProps {
 export function ChatDrawer({ chat, open, onOpenChange, onSend, docked = false }: ChatDrawerProps) {
   const [draft, setDraft] = useState('');
   const trimmed = draft.trim();
+  const list = useStickToEnd<HTMLDivElement>(chat.messages.length, open || docked);
   const buttonLabel = chat.unread > 0 ? `Chat (${chat.unread} sin leer)` : 'Chat';
 
   const submit = (event: FormEvent<HTMLFormElement>): void => {
@@ -35,7 +37,7 @@ export function ChatDrawer({ chat, open, onOpenChange, onSend, docked = false }:
   }, [docked]);
 
   const messages: ReactNode = (
-    <div className="chat-messages" aria-live="polite">
+    <div className="chat-messages" aria-live="polite" ref={list.ref} onScroll={list.onScroll}>
       {chat.messages.length === 0 ? (
         <p className="muted">Todavía no hay mensajes.</p>
       ) : (

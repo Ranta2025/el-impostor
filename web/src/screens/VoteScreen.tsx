@@ -10,7 +10,7 @@ import {
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { VoiceChip } from '../components/VoiceChip';
 import { WordGrid } from '../components/WordGrid';
-import { isTyping } from '../media';
+import { isDialogOpen, isTyping } from '../media';
 import type { VoiceState } from '../net/voice';
 import type { PlayerView, RoomView } from '../state/roomState';
 
@@ -60,11 +60,13 @@ export function VoteScreen({ view, voiceState, onVote, onCloseVote }: VoteScreen
     const onKey = (event: globalThis.KeyboardEvent): void => {
       if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
       const target = event.target as Element | null;
-      if (target?.closest?.('[role="dialog"]') || expired) return;
+      if (isDialogOpen() || expired) return;
       const picked = /^[1-9]$/.test(event.key) ? targets[Number(event.key) - 1] : undefined;
       if (picked !== undefined) {
         event.preventDefault();
         setSelected(picked.id);
+        // Focus follows the pick, so Enter never lands on a card clicked before.
+        document.querySelector<HTMLElement>(`.vote-card[data-target="${picked.id}"]`)?.focus();
         return;
       }
       if (event.key !== 'Enter' || event.repeat || selected === null) return;

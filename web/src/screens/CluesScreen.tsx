@@ -34,6 +34,8 @@ export function CluesScreen({ view, voiceState, onClue, onSkip }: CluesScreenPro
   const canSkip = view.phase.isMyTurn || view.isHost;
   const trimmed = draft.trim();
   const roundClues = view.clues.filter((clue) => clue.round === view.phase.round);
+  // Players who left or were voted out keep the clues they gave this round.
+  const otherClues = roundClues.filter((clue) => !orderIds.includes(clue.playerId));
 
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -110,6 +112,19 @@ export function CluesScreen({ view, voiceState, onClue, onSkip }: CluesScreenPro
           );
         })}
       </ol>
+
+      {otherClues.length > 0 ? (
+        <ul className="order-list other-clues" aria-label="Pistas de quienes ya no juegan">
+          {otherClues.map((clue) => (
+            <li key={clue.id} className="order-item done">
+              <span className="order-name">{clue.isMine ? 'Vos' : clue.name}</span>
+              <span className="order-clues">
+                <span>{clue.text}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       {view.phase.isMyTurn || canSkip ? (
         <div className="footer-actions">

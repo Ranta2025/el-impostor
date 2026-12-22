@@ -17,6 +17,11 @@ export function useMediaQuery(query: string): boolean {
   return matches;
 }
 
+/** True while a dialog is open: shortcuts must not act on the screen behind it. */
+export function isDialogOpen(): boolean {
+  return document.querySelector('[role="dialog"]') !== null;
+}
+
 /** True when a key press belongs to a text field, so shortcuts must stay out. */
 export function isTyping(target: EventTarget | null): boolean {
   return (
