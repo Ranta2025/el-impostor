@@ -153,6 +153,20 @@ export default function App() {
         );
         return;
       }
+      if (event.type === 'replaced') {
+        voice.leave();
+      }
+      if (event.type === 'roomNotFound') {
+        resetVoice();
+        clearSessionOnServerError({ code: 'not_found' });
+        setHomeError(errorMessageEs('not_found'));
+        client.close();
+        if (clientRef.current === client) clientRef.current = null;
+        setRoomState(createInitialState());
+        setActive(false);
+        setLeaveOpen(false);
+        return;
+      }
       if (event.type === 'error') {
         const sessionInvalid = clearSessionOnServerError(event);
         if (sessionInvalid || client.playerId === null) {
@@ -215,6 +229,11 @@ export default function App() {
     };
   }, []);
 
+  // A new game in the same room repeats round numbers, so forget old reveals.
+  useEffect(() => {
+    if (roomState.phase === 'lobby') setDismissedRevealKey(null);
+  }, [roomState.phase]);
+
   useEffect(() => {
     if (!active) return;
     const voice = voiceRef.current;
@@ -253,7 +272,8 @@ export default function App() {
   const handleLeaveConfirmed = (): void => {
     send({ type: 'leave' });
     resetVoice();
-    clearSession();
+    // A replaced tab leaves only itself: the session belongs to the other one.
+    if (!roomState.replaced) clearSession();
     clientRef.current?.close();
     clientRef.current = null;
     setRoomState(createInitialState());
@@ -299,7 +319,13 @@ export default function App() {
       revealPhase;
 
     if (phase === 'final' && view.final !== null) {
-      return <FinalScreen view={view} voiceState={voiceState} />;
+      return (
+        <FinalScreen
+          view={view}
+          voiceState={voiceState}
+          onPlayAgain={() => send({ type: 'playAgain' })}
+        />
+      );
     }
     if (phase === 'result' && view.result !== null) {
       return <ResultScreen view={view} voiceState={voiceState} onNextRound={() => send({ type: 'nextRound' })} />;
@@ -313,7 +339,13 @@ export default function App() {
           />
         );
       }
-      return <LastChanceScreen view={view} onGuess={(word) => send({ type: 'guess', word })} />;
+      return (
+        <LastChanceScreen
+          view={view}
+          onGuess={(word) => send({ type: 'guess', word })}
+          onSkip={() => send({ type: 'skip' })}
+        />
+      );
     }
     if (phase === 'maestro') {
       return (
@@ -324,7 +356,13 @@ export default function App() {
       );
     }
     if (phase === 'ready') {
-      return <CardScreen view={view} onReady={() => send({ type: 'ready' })} />;
+      return (
+        <CardScreen
+          view={view}
+          onReady={() => send({ type: 'ready' })}
+          onSkip={() => send({ type: 'skip' })}
+        />
+      );
     }
     if (phase === 'answer') {
       return (
@@ -356,6 +394,7 @@ export default function App() {
         <DrawScreen
           view={view}
           onStroke={(points) => send({ type: 'drawStroke', points })}
+          onSkip={() => send({ type: 'skip' })}
         />
       );
     }
@@ -466,7 +505,20 @@ export default function App() {
               onToggleMute={() => voiceRef.current?.setMuted(!voiceState.muted)}
             />
 
-            {renderActiveScreen()}
+            {roomState.replaced ? (
+              <div className="panel waiting-panel" role="status">
+                <p>Abriste la sala en otro lugar</p>
+                <button
+                  type="button"
+                  className="pill-btn"
+                  onClick={() => clientRef.current?.resume()}
+                >
+                  Usar acá
+                </button>
+              </div>
+            ) : (
+              renderActiveScreen()
+            )}
 
             <ChatDrawer
               chat={view.chat}

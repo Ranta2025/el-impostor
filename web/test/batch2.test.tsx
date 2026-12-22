@@ -15,6 +15,9 @@ import { FakeSocket } from './fakeSocket';
 import { AnswerScreen } from '../src/screens/AnswerScreen';
 import { CardScreen } from '../src/screens/CardScreen';
 import { DrawScreen } from '../src/screens/DrawScreen';
+import { DrawingCanvas } from '../src/components/DrawingCanvas';
+import { FinalScreen } from '../src/screens/FinalScreen';
+import { LastChanceScreen } from '../src/screens/LastChanceScreen';
 import { EliminationScreen } from '../src/screens/EliminationScreen';
 import { LobbyScreen } from '../src/screens/LobbyScreen';
 import { MaestroScreen } from '../src/screens/MaestroScreen';
@@ -29,7 +32,13 @@ import {
   selectRoomView,
   type RoomView,
 } from '../src/state/roomState';
-import { makeEliminationView, makeLobbyView } from './viewFixtures';
+import {
+  makeCardView,
+  makeEliminationView,
+  makeFinalView,
+  makeLastChanceView,
+  makeLobbyView,
+} from './viewFixtures';
 
 const PLAYERS = [
   { id: 'p1', name: 'Ana', connected: true },
@@ -1373,5 +1382,75 @@ describe('App routing for batch 2 phases (S50-S52)', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: '¿Quién es el impostor?' })).toBeTruthy());
     expect(screen.getByRole('img', { name: 'Lienzo de dibujo' })).toBeTruthy();
     expect(document.querySelectorAll('.draw-stroke').length).toBe(1);
+  });
+});
+
+describe('Audit fixes: screens', () => {
+  it('F1: keeps at most MAX_STROKE_POINTS sampled over the whole stroke', () => {
+    const onStrokeComplete = vi.fn();
+    render(<DrawingCanvas canDraw onStrokeComplete={onStrokeComplete} />);
+    const canvas = screen.getByRole('img', { name: 'Lienzo de dibujo' });
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, width: 1000, height: 1000,
+    } as DOMRect);
+    fireEvent.pointerDown(canvas, { pointerId: 1, clientX: 0, clientY: 0 });
+    for (let x = 1; x <= 700; x += 1) {
+      fireEvent.pointerMove(canvas, { pointerId: 1, clientX: x, clientY: x });
+    }
+    fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 700, clientY: 700 });
+    const points = onStrokeComplete.mock.calls[0]![0] as Array<[number, number]>;
+    expect(points).toHaveLength(500);
+    expect(points[0]).toEqual([0, 0]);
+    expect(points[499]).toEqual([0.7, 0.7]);
+    expect(points[250]![0]).toBeCloseTo(0.35, 2);
+  }, 30_000);
+
+  it('F14: offers Saltar to the host only in ready and draw', () => {
+    const onSkip = vi.fn();
+    render(<CardScreen view={makeCardView()} onReady={vi.fn()} onSkip={onSkip} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Saltar' }));
+    cleanup();
+    render(<DrawScreen view={drawView({ speakerId: 'p2' })} onStroke={vi.fn()} onSkip={onSkip} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Saltar' }));
+    expect(onSkip).toHaveBeenCalledTimes(2);
+    cleanup();
+    render(<CardScreen view={makeCardView({ meId: 'p2', meName: 'Beto' })} onReady={vi.fn()} onSkip={onSkip} />);
+    expect(screen.queryByRole('button', { name: 'Saltar' })).toBeNull();
+    cleanup();
+    render(<DrawScreen view={drawView({ meId: 'p2' })} onStroke={vi.fn()} onSkip={onSkip} />);
+    expect(screen.queryByRole('button', { name: 'Saltar' })).toBeNull();
+  });
+
+  it('F14: confirms before skipping the last chance', () => {
+    const onSkip = vi.fn();
+    render(
+      <LastChanceScreen view={makeLastChanceView()} onGuess={vi.fn()} onSkip={onSkip} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Saltar' }));
+    expect(onSkip).not.toHaveBeenCalled();
+    let dialog = screen.getByRole('dialog', { name: '¿Saltar la última chance?' });
+    expect(within(dialog).getByText('Cuenta como si no hubiera acertado.')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Saltar' }));
+    dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Saltar' }));
+    expect(onSkip).toHaveBeenCalledTimes(1);
+    cleanup();
+    render(
+      <LastChanceScreen view={makeLastChanceView({ isMyGuess: false })} onGuess={vi.fn()} onSkip={onSkip} />,
+    );
+    expect(screen.queryByRole('button', { name: 'Saltar' })).toBeNull();
+  });
+
+  it('F24: the host can play again and the others wait', () => {
+    const onPlayAgain = vi.fn();
+    render(<FinalScreen view={makeFinalView({ meId: 'p1' })} onPlayAgain={onPlayAgain} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Jugar de nuevo' }));
+    expect(onPlayAgain).toHaveBeenCalledTimes(1);
+    cleanup();
+    render(<FinalScreen view={makeFinalView({ meId: 'p2' })} onPlayAgain={onPlayAgain} />);
+    expect(screen.queryByRole('button', { name: 'Jugar de nuevo' })).toBeNull();
+    expect(screen.getByText('Esperando al anfitrión…')).toBeTruthy();
   });
 });

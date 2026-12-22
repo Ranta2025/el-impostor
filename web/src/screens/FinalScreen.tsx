@@ -11,9 +11,10 @@ import type { RoomView } from '../state/roomState';
 interface FinalScreenProps {
   view: RoomView;
   voiceState?: VoiceState;
+  onPlayAgain?: () => void;
 }
 
-export function FinalScreen({ view, voiceState }: FinalScreenProps) {
+export function FinalScreen({ view, voiceState, onPlayAgain }: FinalScreenProps) {
   const final = view.final;
   if (final === null) {
     return (
@@ -83,6 +84,17 @@ export function FinalScreen({ view, voiceState }: FinalScreenProps) {
               })}
             </div>
           </div>
+
+          {view.isHost ? (
+            <div className="footer-actions">
+              <button type="button" className="pill-btn expand" onClick={onPlayAgain}>
+                <SparkleIcon />
+                Jugar de nuevo
+              </button>
+            </div>
+          ) : (
+            <p className="muted center waiting-line">Esperando al anfitrión…</p>
+          )}
         </div>
 
         <aside className="zone-rail">

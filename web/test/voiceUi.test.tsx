@@ -212,9 +212,13 @@ describe('Voice UI and room wiring (S45)', () => {
     expect(socket.sentJson()).toContainEqual({ type: 'voiceMute', muted: false });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Silenciar' })).toBeTruthy());
 
-    act(() => {
+    // F15: the failure is shown only once the recovery window is over.
+    vi.useFakeTimers();
+    await act(async () => {
       peers[0]?.markIceFailed();
+      await vi.advanceTimersByTimeAsync(60_000);
     });
+    vi.useRealTimers();
     await waitFor(() =>
       expect(screen.getByText('No se pudo conectar el audio con Beto')).toBeTruthy(),
     );

@@ -10,6 +10,14 @@ export const VOICE_MIC_DENIED_MESSAGE =
 export const VOICE_FAILURE_TIMEOUT_MS = 20 * 1000;
 export const VOICE_ICE_GATHER_TIMEOUT_MS = 3 * 1000;
 export const VOICE_STATS_INTERVAL_MS = 3 * 1000;
+/** A `disconnected` connection gets this long to recover by itself (F15). */
+export const VOICE_DISCONNECT_GRACE_MS = 5 * 1000;
+/** Backoff before each ICE restart; its length is the number of attempts (F15). */
+export const VOICE_RESTART_BACKOFF_MS: readonly number[] = [1000, 2000, 4000];
+/** How long one ICE restart may take to connect. */
+export const VOICE_RESTART_TIMEOUT_MS = 10 * 1000;
+/** How long the answering side waits for a restart that succeeds. */
+export const VOICE_RESTART_WAIT_MS = 45 * 1000;
 
 /** Public STUN only (S45): no TURN, no secrets. */
 export const VOICE_ICE_SERVERS: ReadonlyArray<{ urls: string }> = [
@@ -84,7 +92,7 @@ export interface PeerConnectionLike {
   connectionState?: string;
   addEventListener(type: string, listener: (event: unknown) => void): void;
   addTrack(track: MediaStreamTrackLike, stream: MediaStreamLike): void;
-  createOffer(): Promise<SessionDescriptionLike>;
+  createOffer(options?: { iceRestart?: boolean }): Promise<SessionDescriptionLike>;
   createAnswer(): Promise<SessionDescriptionLike>;
   setLocalDescription(description: SessionDescriptionLike): Promise<void>;
   setRemoteDescription(description: SessionDescriptionLike): Promise<void>;
@@ -118,6 +126,13 @@ interface PeerRecord {
   audio: AudioElementLike | null;
   status: VoicePeerStatus;
   failTimer: TimerHandle | null;
+  /** True when this side sent the offer, so only it restarts ICE (F15). */
+  offerer: boolean;
+  disconnectTimer: TimerHandle | null;
+  /** Pending backoff, restart attempt or wait for the other side's restart. */
+  recoveryTimer: TimerHandle | null;
+  restarting: boolean;
+  restarts: number;
   gatherCancels: Set<() => void>;
   offering: boolean;
   answering: boolean;
@@ -395,7 +410,10 @@ export class VoiceController {
       }
       const peer = this.createPeer(entry.member, playerId);
       changed = true;
-      if (myIndex > entry.index) toOffer.push(peer);
+      if (myIndex > entry.index) {
+        peer.offerer = true;
+        toOffer.push(peer);
+      }
     }
     if (changed) this.emit();
     for (const peer of toOffer) void this.startOffer(peer);
@@ -412,6 +430,11 @@ export class VoiceController {
       audio: null,
       status: 'connecting',
       failTimer: null,
+      offerer: false,
+      disconnectTimer: null,
+      recoveryTimer: null,
+      restarting: false,
+      restarts: 0,
       gatherCancels: new Set(),
       offering: false,
       answering: false,
@@ -434,18 +457,81 @@ export class VoiceController {
 
   private refreshConnectionState(peer: PeerRecord): void {
     if (this.peers.get(peer.playerId) !== peer) return;
-    const pc = peer.pc;
-    if (
-      pc.connectionState === 'connected' ||
-      pc.iceConnectionState === 'connected' ||
-      pc.iceConnectionState === 'completed'
-    ) {
-      this.updatePeerStatus(peer, 'connected');
+    const { connectionState, iceConnectionState } = peer.pc;
+    if (connectionState === 'failed' || iceConnectionState === 'failed') {
+      this.clearDisconnectTimer(peer);
+      this.recoverPeer(peer);
       return;
     }
-    if (pc.connectionState === 'failed' || pc.iceConnectionState === 'failed') {
-      this.updatePeerStatus(peer, 'failed');
+    if (connectionState === 'disconnected' || iceConnectionState === 'disconnected') {
+      if (peer.disconnectTimer !== null || peer.recoveryTimer !== null) return;
+      peer.disconnectTimer = this.setTimeoutFn(() => {
+        peer.disconnectTimer = null;
+        if (this.peers.get(peer.playerId) === peer) this.recoverPeer(peer);
+      }, VOICE_DISCONNECT_GRACE_MS);
+      return;
     }
+    if (
+      connectionState === 'connected' ||
+      iceConnectionState === 'connected' ||
+      iceConnectionState === 'completed'
+    ) {
+      this.clearRecovery(peer);
+      peer.restarts = 0;
+      this.updatePeerStatus(peer, 'connected');
+    }
+  }
+
+  /** Handles one failure: restart ICE as offerer, otherwise wait for the offer (F15). */
+  private recoverPeer(peer: PeerRecord): void {
+    if (peer.recoveryTimer !== null) {
+      // Browsers report one failure twice; only a running attempt can fail again.
+      if (!peer.restarting) return;
+      this.clearRecovery(peer);
+    }
+    if (peer.status === 'failed') return;
+    const delay = peer.offerer ? VOICE_RESTART_BACKOFF_MS[peer.restarts] : VOICE_RESTART_WAIT_MS;
+    if (delay === undefined) {
+      this.updatePeerStatus(peer, 'failed');
+      return;
+    }
+    this.updatePeerStatus(peer, 'connecting');
+    if (peer.failTimer !== null) {
+      this.clearTimeoutFn(peer.failTimer);
+      peer.failTimer = null;
+    }
+    peer.recoveryTimer = this.setTimeoutFn(() => {
+      peer.recoveryTimer = null;
+      if (this.peers.get(peer.playerId) !== peer) return;
+      if (!peer.offerer) {
+        this.updatePeerStatus(peer, 'failed');
+        return;
+      }
+      peer.restarts += 1;
+      peer.restarting = true;
+      peer.recoveryTimer = this.setTimeoutFn(() => {
+        peer.recoveryTimer = null;
+        peer.restarting = false;
+        if (this.peers.get(peer.playerId) === peer) this.recoverPeer(peer);
+      }, VOICE_RESTART_TIMEOUT_MS);
+      void this.startOffer(peer, true);
+    }, delay);
+  }
+
+  private clearDisconnectTimer(peer: PeerRecord): void {
+    if (peer.disconnectTimer !== null) {
+      this.clearTimeoutFn(peer.disconnectTimer);
+      peer.disconnectTimer = null;
+    }
+  }
+
+  private clearRecovery(peer: PeerRecord): void {
+    this.clearDisconnectTimer(peer);
+    if (peer.recoveryTimer !== null) {
+      this.clearTimeoutFn(peer.recoveryTimer);
+      peer.recoveryTimer = null;
+    }
+    peer.restarting = false;
   }
 
   private updatePeerStatus(peer: PeerRecord, status: VoicePeerStatus): void {
@@ -481,11 +567,11 @@ export class VoiceController {
     }
   }
 
-  private async startOffer(peer: PeerRecord): Promise<void> {
+  private async startOffer(peer: PeerRecord, iceRestart = false): Promise<void> {
     if (peer.offering || !this.isPeerCurrent(peer)) return;
     peer.offering = true;
     try {
-      const offer = await peer.pc.createOffer();
+      const offer = await peer.pc.createOffer(iceRestart ? { iceRestart: true } : undefined);
       if (!this.isPeerCurrent(peer)) return;
       await peer.pc.setLocalDescription(offer);
       await this.waitForIceGathering(peer);
@@ -538,7 +624,11 @@ export class VoiceController {
 
   private waitForIceGathering(peer: PeerRecord): Promise<void> {
     const pc = peer.pc;
-    if (pc.iceGatheringState === 'complete') return Promise.resolve();
+    // Right after an ICE restart the state can still read `complete` from the
+    // previous round, while the new description has no candidates yet.
+    const sdp = pc.localDescription?.sdp ?? '';
+    const stale = sdp.includes('m=') && !sdp.includes('a=candidate');
+    if (pc.iceGatheringState === 'complete' && !stale) return Promise.resolve();
     return new Promise((resolve) => {
       let settled = false;
       let timer: TimerHandle = null;
@@ -572,6 +662,7 @@ export class VoiceController {
     this.peers.delete(playerId);
     for (const cancel of [...peer.gatherCancels]) cancel();
     peer.gatherCancels.clear();
+    this.clearRecovery(peer);
     if (peer.failTimer !== null) {
       this.clearTimeoutFn(peer.failTimer);
       peer.failTimer = null;

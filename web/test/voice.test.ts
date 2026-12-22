@@ -3,6 +3,8 @@ import type { ClientMessage, PublicPlayer, VoiceMember } from '../../shared/prot
 import {
   VOICE_ICE_SERVERS,
   VOICE_MIC_DENIED_MESSAGE,
+  VOICE_DISCONNECT_GRACE_MS,
+  VOICE_RESTART_WAIT_MS,
   VoiceController,
   formatVoiceDataUsage,
   voiceFailureMessage,
@@ -250,6 +252,9 @@ describe('VoiceController (S45)', () => {
     await flushPromises();
     expect(ice.pcs).toHaveLength(2);
     ice.pcs[1]?.markIceFailed();
+    // F15: as the answerer we wait for a restart offer before giving up.
+    expect(ice.controller.state.peers.find((peer) => peer.playerId === 'p3')?.status).toBe('connecting');
+    ice.clock.advance(VOICE_RESTART_WAIT_MS);
     expect(ice.controller.state.peers.find((peer) => peer.playerId === 'p3')?.status).toBe('failed');
   });
 
@@ -316,5 +321,90 @@ describe('VoiceController (S45)', () => {
     expect(harness.tracks.every((track) => track.stopped)).toBe(true);
     expect(harness.sent).toHaveLength(sentCount);
     expect(harness.controller.state.active).toBe(false);
+  });
+});
+
+describe('VoiceController ICE restart (F15)', () => {
+  async function connectedPair(me: 'p1' | 'p2') {
+    const harness = makeHarness();
+    await harness.controller.join();
+    harness.controller.syncMembers(members('p1', 'p2'), me, PLAYERS);
+    await flushPromises();
+    harness.pcs[0]!.markConnected();
+    return harness;
+  }
+  const status = (harness: ReturnType<typeof makeHarness>) =>
+    harness.controller.state.peers[0]?.status;
+  const offers = (harness: ReturnType<typeof makeHarness>) =>
+    harness.sent.filter((m) => m.type === 'voiceSignal' && m.data.kind === 'offer').length;
+
+  it('gives a transient disconnection 5 s and forgets it when it recovers', async () => {
+    const harness = await connectedPair('p2');
+    const pc = harness.pcs[0]!;
+    pc.markDisconnected();
+    harness.clock.advance(VOICE_DISCONNECT_GRACE_MS - 1);
+    expect(status(harness)).toBe('connected');
+    pc.markConnected();
+    harness.clock.advance(60_000);
+    await flushPromises();
+    expect(offers(harness)).toBe(1);
+    expect(status(harness)).toBe('connected');
+  });
+
+  it('restarts ICE on the same connection at most 3 times, then drops the peer', async () => {
+    const harness = await connectedPair('p2');
+    const pc = harness.pcs[0]!;
+    pc.markDisconnected();
+    harness.clock.advance(VOICE_DISCONNECT_GRACE_MS);
+    expect(status(harness)).toBe('connecting');
+    for (let i = 0; i < 100; i += 1) {
+      harness.clock.advance(1000);
+      await flushPromises();
+    }
+    expect(offers(harness)).toBe(4);
+    expect(pc.restartOffers).toBe(3);
+    expect(harness.pcs).toHaveLength(1);
+    expect(status(harness)).toBe('failed');
+  });
+
+  it('stops retrying once a restart reconnects and counts attempts anew', async () => {
+    const harness = await connectedPair('p2');
+    const pc = harness.pcs[0]!;
+    pc.markIceFailed();
+    harness.clock.advance(1000);
+    await flushPromises();
+    expect(pc.restartOffers).toBe(1);
+    pc.markConnected();
+    harness.clock.advance(120_000);
+    await flushPromises();
+    expect(pc.restartOffers).toBe(1);
+    expect(status(harness)).toBe('connected');
+  });
+
+  it('answers a restart offer on the existing connection and never offers itself', async () => {
+    const harness = await connectedPair('p1');
+    const pc = harness.pcs[0]!;
+    pc.markIceFailed();
+    harness.clock.advance(5000);
+    await flushPromises();
+    harness.controller.handleSignal('p2', { kind: 'offer', sdp: 'restart-offer' });
+    await flushPromises();
+    expect(harness.pcs).toHaveLength(1);
+    expect(pc.offers).toBe(0);
+    expect(pc.remoteDescription).toEqual({ type: 'offer', sdp: 'restart-offer' });
+    expect(pc.answers).toBe(1);
+  });
+
+  it('cancels every retry timer when leaving or when the peer leaves', async () => {
+    for (const exit of ['leave', 'peer'] as const) {
+      const harness = await connectedPair('p2');
+      const pc = harness.pcs[0]!;
+      pc.markIceFailed();
+      if (exit === 'leave') harness.controller.leave();
+      else harness.controller.syncMembers(members('p2'), 'p2', PLAYERS);
+      harness.clock.advance(120_000);
+      await flushPromises();
+      expect(pc.restartOffers).toBe(0);
+    }
   });
 });

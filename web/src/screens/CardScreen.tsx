@@ -2,6 +2,7 @@ import { useEffect, useState, type KeyboardEvent } from 'react';
 import {
   BufonIcon,
   CheckIcon,
+  ChevronRightIcon,
   ClockIcon,
   EyeIcon,
   EyeOffIcon,
@@ -15,13 +16,14 @@ import type { RoomView } from '../state/roomState';
 interface CardScreenProps {
   view: RoomView;
   onReady: () => void;
+  onSkip?: () => void;
 }
 
 function isHoldKey(key: string): boolean {
   return key === ' ' || key === 'Enter' || key === 'Spacebar';
 }
 
-export function CardScreen({ view, onReady }: CardScreenProps) {
+export function CardScreen({ view, onReady, onSkip }: CardScreenProps) {
   const [pressed, setPressed] = useState(false);
   const [revealedOnce, setRevealedOnce] = useState(false);
   const card = view.card;
@@ -426,6 +428,12 @@ export function CardScreen({ view, onReady }: CardScreenProps) {
           <CheckIcon />
           Listo
         </button>
+        {view.isHost && onSkip !== undefined ? (
+          <button type="button" className="btn ghost skip-btn" onClick={onSkip}>
+            <ChevronRightIcon />
+            Saltar
+          </button>
+        ) : null}
       </div>
     </div>
   );

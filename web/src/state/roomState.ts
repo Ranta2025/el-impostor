@@ -123,6 +123,8 @@ export interface RoomState {
   replayingHistory: boolean;
   roomClosed: RoomClosedMessage | null;
   error: RoomError | null;
+  /** This tab stopped because the room was opened elsewhere (F4). */
+  replaced: boolean;
 }
 
 export function createInitialState(): RoomState {
@@ -169,6 +171,7 @@ export function createInitialState(): RoomState {
     replayingHistory: false,
     roomClosed: null,
     error: null,
+    replaced: false,
   };
 }
 
@@ -182,6 +185,33 @@ function copyStrokes(strokes: readonly DrawStroke[] | undefined): DrawStroke[] {
     playerId: stroke.playerId,
     points: stroke.points.map((point) => [point[0], point[1]] as [number, number]),
   }));
+}
+
+/** Back to the lobby after the final podium: only the room itself survives (F24). */
+function resetGameFields(state: RoomState): RoomState {
+  return {
+    ...createInitialState(),
+    connection: state.connection,
+    code: state.code,
+    playerId: state.playerId,
+    ownName: state.ownName,
+    hostId: state.hostId,
+    voice: state.voice,
+    chat: state.chat,
+    unreadChat: state.unreadChat,
+    chatOpen: state.chatOpen,
+    error: state.error,
+  };
+}
+
+/** Appends a `strokeDelta` stroke unless the list already has it (F18). */
+function appendStroke(
+  strokes: DrawStroke[],
+  stroke: DrawStroke | undefined,
+  count: number | undefined,
+): DrawStroke[] {
+  if (stroke === undefined || count !== strokes.length + 1) return strokes;
+  return [...strokes, ...copyStrokes([stroke])];
 }
 
 function resetRoundFields(state: RoomState): RoomState {
@@ -244,8 +274,15 @@ export function roomReducer(
         connection: action.status,
         reconnectAttempt: 0,
         reconnectDelayMs: null,
+        replaced: action.status === 'connecting' ? false : state.replaced,
       };
     }
+    case 'replaced':
+      return { ...state, replaced: true };
+    case 'roomNotFound':
+      return { ...state, error: { code: 'not_found', message: errorMessageEs('not_found') } };
+    case 'pong':
+      return state;
     case 'protocolError':
       return {
         ...state,
@@ -284,9 +321,10 @@ export function roomReducer(
       };
     }
 
-    case 'lobby':
+    case 'lobby': {
+      const restarted = state.phase === 'final' && !action.started;
       return {
-        ...state,
+        ...(restarted ? resetGameFields(state) : state),
         code: action.code,
         hostId: action.hostId,
         started: action.started,
@@ -296,6 +334,7 @@ export function roomReducer(
         phase: action.started ? state.phase : 'lobby',
         replayingHistory: false,
       };
+    }
 
     case 'card': {
       const roundChanged = state.round !== action.round;
@@ -331,6 +370,10 @@ export function roomReducer(
         round: action.round,
         totalRounds: action.totalRounds,
         order: action.order ?? (roundChanged ? [] : base.order),
+        clues:
+          action.clues !== undefined
+            ? action.clues.map((clue) => ({ type: 'clue' as const, round: action.round, ...clue }))
+            : base.clues,
         speakerId: speaking ? action.speakerId ?? null : null,
         readyIds: action.readyIds ?? (roundChanged ? [] : base.readyIds),
         votedIds:
@@ -358,7 +401,7 @@ export function roomReducer(
           action.strokes !== undefined
             ? copyStrokes(action.strokes)
             : keepStrokes
-              ? base.strokes
+              ? appendStroke(base.strokes, action.newStroke, action.strokeCount)
               : [],
         targetId:
           action.phase === 'lastChance'

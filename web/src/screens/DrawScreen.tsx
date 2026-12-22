@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { DEFAULT_DRAW_LAPS } from '../../../shared/protocol';
-import { CheckIcon, ClockIcon, PencilIcon } from '../components/icons';
+import { CheckIcon, ChevronRightIcon, ClockIcon, PencilIcon } from '../components/icons';
 import {
   DrawingCanvas,
   type PendingStroke,
@@ -10,9 +10,10 @@ import type { RoomView } from '../state/roomState';
 interface DrawScreenProps {
   view: RoomView;
   onStroke: (points: Array<[number, number]>) => void;
+  onSkip?: () => void;
 }
 
-export function DrawScreen({ view, onStroke }: DrawScreenProps) {
+export function DrawScreen({ view, onStroke, onSkip }: DrawScreenProps) {
   const [pending, setPending] = useState<Array<[number, number]> | null>(null);
   const [sending, setSending] = useState(false);
   const speakerId = view.phase.speakerId;
@@ -140,6 +141,13 @@ export function DrawScreen({ view, onStroke }: DrawScreenProps) {
             : 'Esperando el siguiente trazo…'}
         </p>
       )}
+
+      {view.isHost && onSkip !== undefined ? (
+        <button type="button" className="btn ghost skip-btn" onClick={onSkip}>
+          <ChevronRightIcon />
+          Saltar
+        </button>
+      ) : null}
     </div>
   );
 }

@@ -1,15 +1,17 @@
 import { useState, type FormEvent } from 'react';
-import { CheckIcon, ClockIcon } from '../components/icons';
+import { CheckIcon, ChevronRightIcon, ClockIcon } from '../components/icons';
 import { WordGrid } from '../components/WordGrid';
 import type { RoomView } from '../state/roomState';
 
 interface LastChanceScreenProps {
   view: RoomView;
   onGuess: (word: string) => void;
+  onSkip?: () => void;
 }
 
-export function LastChanceScreen({ view, onGuess }: LastChanceScreenProps) {
+export function LastChanceScreen({ view, onGuess, onSkip }: LastChanceScreenProps) {
   const [draft, setDraft] = useState('');
+  const [confirmingSkip, setConfirmingSkip] = useState(false);
   const lastChance = view.lastChance;
   if (lastChance === null) {
     return (
@@ -121,6 +123,47 @@ export function LastChanceScreen({ view, onGuess }: LastChanceScreenProps) {
           </p>
         </div>
       )}
+
+      {view.isHost && onSkip !== undefined && lastChance.guessResult === null ? (
+        <button
+          type="button"
+          className="btn ghost skip-btn"
+          onClick={() => setConfirmingSkip(true)}
+        >
+          <ChevronRightIcon />
+          Saltar
+        </button>
+      ) : null}
+
+      {confirmingSkip ? (
+        <div className="modal-backdrop" role="presentation">
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="skip-title"
+          >
+            <h2 id="skip-title">¿Saltar la última chance?</h2>
+            <p className="muted">Cuenta como si no hubiera acertado.</p>
+            <div className="modal-actions">
+              <button type="button" className="btn ghost" onClick={() => setConfirmingSkip(false)}>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="pill-btn"
+                onClick={() => {
+                  setConfirmingSkip(false);
+                  onSkip?.();
+                }}
+              >
+                <ChevronRightIcon />
+                Saltar
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

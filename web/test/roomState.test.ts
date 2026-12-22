@@ -559,3 +559,77 @@ describe('roomState reducer and selectors (S11)', () => {
     expect(afterAll.error?.message.length).toBeGreaterThan(0);
   });
 });
+
+describe('roomReducer audit fixes', () => {
+  const run = (actions: Parameters<typeof roomReducer>[1][]) =>
+    actions.reduce(roomReducer, createInitialState());
+  const phase = (extra: Record<string, unknown>) =>
+    ({ type: 'phase', phase: 'clue', round: 1, totalRounds: 5, ...extra }) as PhaseMessage;
+  const stroke = (x: number) => ({ playerId: 'p1', points: [[x, x]] as Array<[number, number]> });
+
+  it('F5: replaces the clue list when a phase carries clues and keeps it otherwise', () => {
+    const state = run([
+      phase({}),
+      { type: 'clue', round: 1, playerId: 'p1', name: 'Ana', text: 'vieja' },
+      phase({ clues: [{ playerId: 'p2', name: 'Beto', text: 'queso' }] }),
+    ]);
+    expect(state.clues).toEqual([
+      { type: 'clue', round: 1, playerId: 'p2', name: 'Beto', text: 'queso' },
+    ]);
+    expect(roomReducer(state, phase({})).clues).toEqual(state.clues);
+  });
+
+  it('F18: appends newStroke by strokeCount and ignores a repeated one', () => {
+    let state = run([phase({ phase: 'draw', strokes: [stroke(0.1)] })]);
+    const delta = phase({ phase: 'draw', newStroke: stroke(0.2), strokeCount: 2 });
+    state = roomReducer(state, delta);
+    expect(state.strokes).toEqual([stroke(0.1), stroke(0.2)]);
+    state = roomReducer(state, delta);
+    expect(state.strokes).toHaveLength(2);
+    state = roomReducer(state, { type: 'vote', round: 1, voterId: 'p1', votedIds: ['p1'], total: 3 });
+    expect(state.strokes).toHaveLength(2);
+    expect(
+      roomReducer(state, phase({ phase: 'draw', strokes: [stroke(0.9)] })).strokes,
+    ).toEqual([stroke(0.9)]);
+  });
+
+  it('F18: a vote without grid keeps the one in state', () => {
+    const state = run([
+      phase({ phase: 'vote', grid: ['a', 'b'] }),
+      { type: 'vote', round: 1, voterId: 'p1', votedIds: ['p1'], total: 3 },
+    ]);
+    expect(state.publicGrid).toEqual(['a', 'b']);
+  });
+
+  const lobby = (started: boolean): LobbyMessage => ({
+    type: 'lobby',
+    code: 'ABC234',
+    hostId: 'p1',
+    started,
+    players: [{ id: 'p1', name: 'Ana', connected: true }],
+    settings: { mode: 'classic', categories: ['comida'], impostors: 1, hint: true, rounds: 5 },
+    voice: [{ playerId: 'p1', muted: false }],
+  });
+  const finalMessage: FinalMessage = { type: 'final', podium: [], standings: [] };
+
+  it('F24: a not-started lobby after final clears the game but keeps chat and voice', () => {
+    const state = run([
+      { type: 'system', text: 'hola', at: 1 },
+      phase({ round: 3 }),
+      { type: 'clue', round: 3, playerId: 'p1', name: 'Ana', text: 'x' },
+      finalMessage,
+      lobby(false),
+    ]);
+    expect(state.phase).toBe('lobby');
+    expect([state.round, state.totalRounds, state.clues.length, state.final]).toEqual([0, 0, 0, null]);
+    expect(state.chat).toHaveLength(1);
+    expect(state.voice).toEqual([{ playerId: 'p1', muted: false }]);
+    expect(state.code).toBe('ABC234');
+  });
+
+  it('F24: keeps the previous lobby behaviour outside a restart', () => {
+    expect(run([finalMessage, lobby(true)]).phase).toBe('final');
+    const mid = run([phase({ round: 2 }), lobby(false)]);
+    expect([mid.phase, mid.round]).toEqual(['lobby', 2]);
+  });
+});

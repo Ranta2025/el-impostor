@@ -253,7 +253,7 @@ describe('App screens and session flows (S12)', () => {
     expect(socket.url).toMatch(/\/api\/rooms\/XYZ789\/ws$/);
 
     act(() => socket.open());
-    expect(socket.sentJson()).toEqual([{ type: 'join', name: 'Dani', token: 'tok9' }]);
+    expect(socket.sentJson()).toEqual([{ type: 'join', name: 'Dani', token: 'tok9', caps: ['strokeDelta'] }]);
     expect(window.localStorage.getItem(SESSION_STORAGE_KEY)).not.toBeNull();
   });
 
@@ -347,5 +347,70 @@ describe('android download', () => {
       'https://github.com/Ranta2025/el-impostor/releases/latest/download/el-impostor.apk',
     );
     expect(screen.getByText(/Descargá la última versión/i)).toBeTruthy();
+  });
+});
+
+describe('App audit fixes', () => {
+  beforeEach(() => {
+    sockets = [];
+    window.localStorage.clear();
+    window.history.replaceState({}, '', '/');
+    vi.stubGlobal(
+      'WebSocket',
+      class extends FakeSocket {
+        constructor(url: string) {
+          super(url);
+          sockets.push(this);
+        }
+      },
+    );
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    window.localStorage.clear();
+  });
+
+  async function mount(fetchMock: ReturnType<typeof vi.fn>): Promise<FakeSocket> {
+    vi.stubGlobal('fetch', fetchMock);
+    saveSession({ code: 'XYZ789', playerId: 'p1', token: 'tok123', name: 'Ana' });
+    render(<App />);
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    return sockets[0]!;
+  }
+
+  it('F4: shows the replaced notice, keeps the session and reconnects with Usar acá', async () => {
+    const socket = await mount(roomFetch());
+    act(() => {
+      socket.open();
+      joinedAndLobby(socket);
+      socket.serverClose(4001);
+    });
+    expect(screen.getByText('Abriste la sala en otro lugar')).toBeTruthy();
+    expect(loadSession()).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Usar acá' }));
+    expect(sockets).toHaveLength(2);
+    act(() => {
+      sockets[1]!.open();
+      joinedAndLobby(sockets[1]!);
+    });
+    expect(screen.queryByText('Abriste la sala en otro lugar')).toBeNull();
+  });
+
+  it('F4: returns home with the message when the room is gone', async () => {
+    let gone = false;
+    const socket = await mount(
+      vi.fn(async () =>
+        gone
+          ? jsonResponse({ error: { code: 'not_found', message: 'No existe esa sala' } }, 404)
+          : jsonResponse({ exists: true, players: 1, started: false }),
+      ),
+    );
+    gone = true;
+    act(() => socket.serverClose());
+    await waitFor(() => expect(screen.getByText('No existe esa sala')).toBeTruthy());
+    expect(screen.getByLabelText('Tu nombre')).toBeTruthy();
+    expect(loadSession()).toBeNull();
   });
 });

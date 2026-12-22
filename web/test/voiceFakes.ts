@@ -111,8 +111,11 @@ export class FakePeerConnection implements PeerConnectionLike {
     this.addedTracks.push({ track, stream });
   }
 
-  createOffer(): Promise<SessionDescriptionLike> {
+  restartOffers = 0;
+
+  createOffer(options?: { iceRestart?: boolean }): Promise<SessionDescriptionLike> {
     this.offers += 1;
+    if (options?.iceRestart === true) this.restartOffers += 1;
     return Promise.resolve({ type: 'offer', sdp: `fake-offer-${this.offers}` });
   }
 
@@ -159,6 +162,13 @@ export class FakePeerConnection implements PeerConnectionLike {
     this.iceConnectionState = 'connected';
     this.emit('connectionstatechange', {});
     this.emit('iceconnectionstatechange', {});
+  }
+
+  markDisconnected(): void {
+    this.connectionState = 'disconnected';
+    this.iceConnectionState = 'disconnected';
+    this.emit('iceconnectionstatechange', {});
+    this.emit('connectionstatechange', {});
   }
 
   markIceFailed(): void {

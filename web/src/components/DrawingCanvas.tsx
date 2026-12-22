@@ -5,7 +5,11 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { MAX_STROKE_POINTS, type DrawStroke } from '../../../shared/protocol';
+import {
+  MAX_STROKE_POINTS,
+  STROKE_DECIMALS,
+  type DrawStroke,
+} from '../../../shared/protocol';
 
 export interface PendingStroke {
   playerId: string;
@@ -43,8 +47,20 @@ export function strokeColorFor(
   return STROKE_COLORS[index % STROKE_COLORS.length]!;
 }
 
-function round4(value: number): number {
-  return Math.round(value * 10_000) / 10_000;
+const STROKE_SCALE = 10 ** STROKE_DECIMALS;
+
+function roundCoordinate(value: number): number {
+  return Math.round(value * STROKE_SCALE) / STROKE_SCALE;
+}
+
+/** Samples a long stroke evenly, keeping its first and last points (F1). */
+function downsample(points: Array<[number, number]>): Array<[number, number]> {
+  if (points.length <= MAX_STROKE_POINTS) return points;
+  const step = (points.length - 1) / (MAX_STROKE_POINTS - 1);
+  return Array.from(
+    { length: MAX_STROKE_POINTS },
+    (_, index) => points[Math.round(index * step)]!,
+  );
 }
 
 function clamp01(value: number): number {
@@ -136,7 +152,7 @@ export function DrawingCanvas({
     const height = rect.height || event.currentTarget.clientHeight || 1;
     const x = clamp01((event.clientX - rect.left) / width);
     const y = clamp01((event.clientY - rect.top) / height);
-    return [round4(x), round4(y)];
+    return [roundCoordinate(x), roundCoordinate(y)];
   };
 
   const pointerIdOf = (event: ReactPointerEvent<SVGSVGElement>): number =>
@@ -156,7 +172,6 @@ export function DrawingCanvas({
   const extendStroke = (event: CanvasEvent): void => {
     if (!canDraw || activePointerRef.current === null) return;
     event.preventDefault();
-    if (liveRef.current.length >= MAX_STROKE_POINTS) return;
     const next = [...liveRef.current, pointFromEvent(event)];
     liveRef.current = next;
     setLivePoints(next);
@@ -170,7 +185,7 @@ export function DrawingCanvas({
     setLivePoints([]);
     setDragging(false);
     if (canDraw && points.length > 0) {
-      onStrokeComplete?.(points);
+      onStrokeComplete?.(downsample(points));
     }
   };
 

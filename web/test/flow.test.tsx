@@ -158,10 +158,10 @@ describe('full 4-player online flow (S12)', () => {
 
     const transcript = hub.log.map((entry) => ({ player: entry.player, ...entry.message }));
     expect(transcript).toEqual([
-      { player: 'Ana', type: 'join', name: 'Ana' },
-      { player: 'Beto', type: 'join', name: 'Beto' },
-      { player: 'Carla', type: 'join', name: 'Carla' },
-      { player: 'Dani', type: 'join', name: 'Dani' },
+      { player: 'Ana', type: 'join', name: 'Ana', caps: ['strokeDelta'] },
+      { player: 'Beto', type: 'join', name: 'Beto', caps: ['strokeDelta'] },
+      { player: 'Carla', type: 'join', name: 'Carla', caps: ['strokeDelta'] },
+      { player: 'Dani', type: 'join', name: 'Dani', caps: ['strokeDelta'] },
       { player: 'Ana', type: 'start' },
       { player: 'Beto', type: 'ready' },
       { player: 'Carla', type: 'ready' },
