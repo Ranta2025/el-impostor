@@ -30,6 +30,8 @@ export interface Env {
   GITHUB_TOKEN?: string;
   REPO?: string;
   FEEDBACK_KV?: KVNamespace;
+  /** Shared with the Vercel front door; set with `npx wrangler secret put FRONTDOOR_SECRET`. */
+  FRONTDOOR_SECRET?: string;
 }
 
 function cleanText(value: unknown, max: number): string {
@@ -86,6 +88,11 @@ export function normalizeReport(raw: unknown): NormalizeResult {
   };
 }
 
+/** Keeps report text from notifying GitHub users or teams: `@name` stays readable but is no longer a mention. */
+function withoutMentions(text: string): string {
+  return text.replace(/@(?=[A-Za-z0-9])/g, '@\u200b');
+}
+
 function summaryOf(message: string): string {
   const firstLine = message
     .split('\n')
@@ -96,20 +103,22 @@ function summaryOf(message: string): string {
 }
 
 export function buildIssue(report: FeedbackReport): IssueText {
+  const message = withoutMentions(report.message);
+  const extra = withoutMentions(report.extra);
   const bug = report.kind === 'bug';
-  const title = `${bug ? '[Error]' : '[Mejora]'} ${summaryOf(report.message)}`;
+  const title = `${bug ? '[Error]' : '[Mejora]'} ${withoutMentions(summaryOf(report.message))}`;
   const dataLines = [
-    `- App: ${report.appVersion} (${report.appCode})`,
-    `- Equipo: ${report.platform === '' ? 'sin datos' : report.platform}`,
+    `- App: ${withoutMentions(report.appVersion)} (${report.appCode})`,
+    `- Equipo: ${report.platform === '' ? 'sin datos' : withoutMentions(report.platform)}`,
     '- Enviado desde El Impostor → Ajustes → Ayuda',
   ].join('\n');
   const body = bug
     ? [
         '### Qué pasó',
-        report.message,
+        message,
         '',
         '### Qué esperabas que pasara',
-        report.extra === '' ? '(sin especificar)' : report.extra,
+        extra === '' ? '(sin especificar)' : extra,
         '',
         '### Datos',
         dataLines,
@@ -117,10 +126,10 @@ export function buildIssue(report: FeedbackReport): IssueText {
       ].join('\n')
     : [
         '### Qué te gustaría mejorar',
-        report.message,
+        message,
         '',
         '### Por qué',
-        report.extra === '' ? '(sin especificar)' : report.extra,
+        extra === '' ? '(sin especificar)' : extra,
         '',
         '### Datos',
         dataLines,
@@ -137,6 +146,29 @@ function json(data: unknown, status: number): Response {
       'cache-control': 'no-store',
     },
   });
+}
+
+async function sameSecret(a: string, b: string): Promise<boolean> {
+  const encoder = new TextEncoder();
+  const [left, right] = await Promise.all([
+    crypto.subtle.digest('SHA-256', encoder.encode(a)),
+    crypto.subtle.digest('SHA-256', encoder.encode(b)),
+  ]);
+  const x = new Uint8Array(left);
+  const y = new Uint8Array(right);
+  let difference = 0;
+  for (let i = 0; i < x.length; i++) difference |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return difference === 0;
+}
+
+/** Reports sent through Vercel all come from its addresses, so trust its header only with the secret. */
+async function visitorIp(request: Request, env: Env): Promise<string> {
+  const forwarded = request.headers.get('x-impostor-client-ip');
+  const secret = request.headers.get('x-impostor-proxy-secret');
+  if (forwarded && secret && env.FRONTDOOR_SECRET && (await sameSecret(secret, env.FRONTDOOR_SECRET))) {
+    return forwarded;
+  }
+  return request.headers.get('cf-connecting-ip') || 'unknown';
 }
 
 async function hitLimit(
@@ -188,7 +220,7 @@ export default {
     if (!env.FEEDBACK_KV) {
       return json({ error: 'not_configured' }, 500);
     }
-    const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+    const ip = await visitorIp(request, env);
     const nowSeconds = Math.floor(Date.now() / 1000);
     try {
       const allowedByIp = await hitLimit(

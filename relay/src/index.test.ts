@@ -178,6 +178,17 @@ describe('buildIssue', () => {
     );
   });
 
+  test('keeps report text from mentioning GitHub users (F25)', () => {
+    const issue = buildIssue({
+      ...report,
+      message: 'cc @someone y @org/team, mail a@b.com',
+      extra: '@other',
+      platform: '@phone',
+    });
+    assert.doesNotMatch(`${issue.title}\n${issue.body}`, /@[A-Za-z0-9]/);
+    assert.match(issue.title, /@\u200bsomeone/);
+  });
+
   test('truncates long first lines with an ellipsis', () => {
     const issue = buildIssue({
       ...report,
@@ -395,5 +406,26 @@ describe('worker.fetch', () => {
     const response = await worker.fetch(post(report), testEnv);
     assert.equal(response.status, 503);
     assert.equal(await errorOf(response), 'rate_limit_unavailable');
+  });
+
+  test('limits by the visitor behind the front door only when the secret matches (F8)', async () => {
+    mockGitHub();
+    const testEnv = env();
+    testEnv.FRONTDOOR_SECRET = 'shh';
+    const send = async (ip: string, secret: string) =>
+      (
+        await worker.fetch(
+          post(report, { 'x-impostor-client-ip': ip, 'x-impostor-proxy-secret': secret }),
+          testEnv,
+        )
+      ).status;
+    // Six different visitors through the front door: nobody is limited.
+    for (let i = 1; i <= 6; i++) assert.equal(await send(`198.51.100.${i}`, 'shh'), 201);
+    // The same visitor is still limited after five reports.
+    for (let i = 0; i < 4; i++) assert.equal(await send('198.51.100.1', 'shh'), 201);
+    assert.equal(await send('198.51.100.1', 'shh'), 429);
+    // A forged header cannot dodge the limit of the real address.
+    for (let i = 1; i <= 5; i++) assert.equal(await send(`192.0.2.${i}`, 'wrong'), 201);
+    assert.equal(await send('192.0.2.99', 'wrong'), 429);
   });
 });
