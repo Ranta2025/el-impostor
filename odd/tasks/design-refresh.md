@@ -11,15 +11,24 @@ Tests: web `npm run typecheck && npm test` in web/; app `flutter analyze && flut
 - S6 Laptop, from 1000 px: three zones filling the viewport height: players left (character, voted or ready state, voice), game in the centre with the main action, clues and chat always open on the right. Number keys pick a vote, Enter confirms, the space bar holds the card. Shortcuts never fire while typing. The reveal covers the window.
 - S7 Copy. Last round button "Ver el podio" instead of "Siguiente ronda"; online cards say "Tu carta", not "Esta carta es para"; online vote drops "Decidan en voz alta…"; mode names never break inside a word.
 - S8 Keep. All eight themes readable, existing roles and secrecy (no screen may hint a hidden role before the reveal), all modes, keyboard and screen-reader access, no new runtime dependencies, bundle growth under 15 KB gzip.
-- S9 App, online and offline: pending the user's approval of the mobile page.
+- S9 App mock-ups: https://claude.ai/artifact/VpbjpYeJMuzpDz2MhGJjZq (approved, home changed by L5). S1-S5, S7 and S8 apply to the app too; no new dependencies and no image assets.
+- S10 App home. Opens straight on the in-person setup with the saved players, so another game is one tap on "Repartir cartas". A full-width violet "Jugar online" button sits under the header. Players first, then a summary (Modo, Categorías, Impostores, Roles extra) whose rows open their controls; every current setting, limit and disabled reason is kept.
+- S11 App in person. Help shows three illustrated steps for the chosen mode, the other modes one tap away. Reveal as S2, then "Última chance" and the rest of the round as today. Round result shows every player's points on the same screen, with no "Marcador" detour. Podium stands out the winner, handles ties, and shares as S5. Dibujo canvas uses the free height with undo as a header icon. Camaleón shows its 16 words at a readable size. Infiltrado centres the clock with the Maestro. No label is cut at 360x640, nor with large system text.
+- S12 App online. Same characters by player id as S1; the violet card lifted with the finger, as in person; voice and chat as header icons with voice controls and the data notice inside; main action pinned at the bottom; lobby in one screen with settings on demand; "Invitar" opens the system share sheet.
+- S13 Screens kept as they are: new player, categories, themes, settings, handoff, peek, clues, vote, questions and Maestro in person.
+- S14 Icon: the masked suspect behind a card (lib/ui/app_mark.dart), also used in the app header.
 
 ## Tasks
-- [ ] T1 Web: S1-S8. Route: delegated (user asked for a subagent).
-- [ ] T2 App page with before and after of every online and offline screen. Route: inline.
-- [ ] T3 App: S9. Blocked on T2 approval.
+- [ ] T1 Web: S1-S8. Route: delegated (user asked for a subagent; independent of the app).
+- [x] T2 App page with before and after of every online and offline screen. Route: inline.
+- [x] T5 Icon: S14, launcher layers, themed layer, splash and web icons. Route: inline.
+- [ ] T3 App in person: S10, S11, S13, header of S14, plus the shared reveal and share pieces. Route: delegated (parallel with T1, disjoint surfaces).
+- [ ] T4 App online: S12, reusing T3's pieces. After T3.
 
 ## Log
 - L1 (user, 2026-12-22): "cuando termines todo vamos a pasar a tema diseno que crees que se puede mejorar ya que es un juego para jovenes tanto el diseno mobile como el de la web"
 - L2 (user, 2026-12-22): "si lo que me sugieres para la web me parece mucho mejor pero si la web la abren en una laptop como seria el diseno? y para mobile que me sugieres"
 - L3 (user, 2026-12-22): "dame el mobile solo con la comparativa de antes y despues y que sea de todo lo que sugieres todas las interfaces"
 - L4 (user, 2026-12-22): "el web lo veo bien puedes mandar un sub agente haciendolo mientras o como estimes, recuerda en la app tienes que ensenarme el diseno de lo online y lo offline tambien recuerda que tiene para las dos cosas"
+- L5 (user, 2026-12-22), on the app page: "me gusta pero en la principal no crees que es mejor que entre directo al presencial y que tenga un boton para oasar al omline". Verified: players and mode are already saved between games, so the direct home makes a repeat game one tap. Adopted; the two doors and "Repetir partida" are dropped.
+- L6 (user, 2026-12-22): "hazta el icono de la app mejoralo". The old one drew the character at about a fifth of the width on near-black.
