@@ -123,14 +123,16 @@ class _OnlineHomeScreenState extends State<OnlineHomeScreen> {
                           onTap: () => Navigator.of(context).maybePop(),
                         ),
                         const SizedBox(width: 10),
-                        Text(
-                          'El Impostor',
-                          style: TextStyle(
-                            fontFamily: 'Archivo Black',
-                            fontSize: 17,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -0.2,
-                            color: p.foreground,
+                        Flexible(
+                          child: Text(
+                            'El Impostor',
+                            style: TextStyle(
+                              fontFamily: 'Archivo Black',
+                              fontSize: 17,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -0.2,
+                              color: p.foreground,
+                            ),
                           ),
                         ),
                       ],

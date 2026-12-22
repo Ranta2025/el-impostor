@@ -367,14 +367,17 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
             ),
             if (player.id == controller.playerId ||
                 player.id == controller.hostId)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (player.id == controller.playerId)
-                    const OnlineTag('vos', highlight: true),
-                  if (player.id == controller.hostId) const OnlineHostCrown(),
-                ],
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (player.id == controller.playerId)
+                      const OnlineTag('vos', highlight: true),
+                    if (player.id == controller.hostId) const OnlineHostCrown(),
+                  ],
+                ),
               ),
             if (voiceStatus != null)
               Text(
@@ -578,12 +581,18 @@ class _SummaryRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 7),
           child: Row(
             children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                  color: p.foreground,
+              // Large system text wraps the label instead of pushing the value out.
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width * 0.4,
+                ),
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: p.foreground,
+                  ),
                 ),
               ),
               const SizedBox(width: 10),

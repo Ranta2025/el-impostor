@@ -242,12 +242,17 @@ class _OnlineVoteScreenState extends State<OnlineVoteScreen> {
       actions: [
         Row(
           children: [
-            Text(
-              'Votaron ${votes.votedCount} de ${votes.total}',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w900,
-                color: p.foreground,
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * 0.45,
+              ),
+              child: Text(
+                'Votaron ${votes.votedCount} de ${votes.total}',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w900,
+                  color: p.foreground,
+                ),
               ),
             ),
             const SizedBox(width: 8),
