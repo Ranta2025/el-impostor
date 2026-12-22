@@ -439,5 +439,165 @@ void main() {
       expect(secondEngine.localStream!.disposed, isTrue);
       expect(h2.controller.voice.active, isFalse);
     });
+
+    // F15: recovery after the connection drops.
+    Future<_VoiceHarness> connectedPair(
+      WidgetTester tester, {
+      required String myId,
+    }) async {
+      final h = _harness();
+      await h.controller.connectToRoom('ABC234', 'Yo');
+      h.client.simulateConnected(playerId: myId, token: 'tok-$myId');
+      h.client.simulateJoined(playerId: myId, token: 'tok-$myId', hostId: 'p1');
+      h.client.simulateLobby(hostId: 'p1', players: const [ana, beto]);
+      await tester.pump();
+      await h.controller.enableVoice();
+      await tester.pump();
+      h.lobby(
+        players: const [ana, beto],
+        voice: const [
+          VoiceMember(playerId: 'p1', muted: false),
+          VoiceMember(playerId: 'p2', muted: false),
+        ],
+      );
+      await tester.pump();
+      return h;
+    }
+
+    List<VoiceSignalMessage> signals(_VoiceHarness h) =>
+        h.client.sent.whereType<VoiceSignalMessage>().toList();
+
+    Future<void> remote(
+      WidgetTester tester,
+      _VoiceHarness h,
+      VoiceSignalKind kind,
+      String from,
+      String sdp,
+    ) async {
+      h.client.emitMessage(
+        VoiceSignalBroadcastMessage(
+          from: from,
+          data: VoiceSignalData(kind: kind, sdp: sdp),
+        ),
+      );
+      await tester.pump();
+    }
+
+    Future<void> finish(WidgetTester tester, _VoiceHarness h) async {
+      await h.controller.disableVoice();
+      await tester.pump();
+    }
+
+    testWidgets('disconnected gets 5 s before the offerer restarts ICE', (
+      tester,
+    ) async {
+      final h = await connectedPair(tester, myId: 'p2');
+      final peer = h.engine.peers.single;
+      await remote(tester, h, VoiceSignalKind.answer, 'p1', 'a1');
+      peer.emitState(VoicePeerState.connected);
+
+      peer.emitState(VoicePeerState.disconnected);
+      await tester.pump(const Duration(seconds: 4));
+      peer.emitState(VoicePeerState.connected);
+      await tester.pump(const Duration(seconds: 10));
+      expect(peer.restartCalls, 0);
+      expect(signals(h), hasLength(1));
+      expect(peer.closed, isFalse);
+
+      peer.emitState(VoicePeerState.disconnected);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(peer.restartCalls, 1);
+      expect(signals(h), hasLength(2));
+      expect(signals(h).last.data.kind, VoiceSignalKind.offer);
+      expect(h.engine.peers, hasLength(1));
+      await remote(tester, h, VoiceSignalKind.answer, 'p1', 'a2');
+      expect(peer.remoteDescriptions.last, (VoiceSignalKind.answer, 'a2'));
+      peer.emitState(VoicePeerState.connected);
+      await tester.pump(const Duration(seconds: 60));
+      expect(h.controller.voiceStatusFor('p1'), 'con voz');
+      expect(peer.closed, isFalse);
+      await finish(tester, h);
+    });
+
+    testWidgets('the peer is dropped after three restarts', (tester) async {
+      final h = await connectedPair(tester, myId: 'p2');
+      final peer = h.engine.peers.single;
+      peer.emitState(VoicePeerState.connected);
+      peer.emitState(VoicePeerState.failed);
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(peer.restartCalls, 3);
+      expect(signals(h), hasLength(4));
+      expect(peer.closed, isTrue);
+      expect(h.controller.voiceStatusFor('p1'), 'sin audio');
+      await finish(tester, h);
+    });
+
+    testWidgets('the answerer takes a new offer on the same connection', (
+      tester,
+    ) async {
+      final h = await connectedPair(tester, myId: 'p1');
+      final peer = h.engine.peers.single;
+      await remote(tester, h, VoiceSignalKind.offer, 'p2', 'o1');
+      peer.emitState(VoicePeerState.connected);
+      peer.emitState(VoicePeerState.failed);
+      await tester.pump(const Duration(seconds: 3));
+      expect(peer.closed, isFalse);
+      expect(peer.restartCalls, 0);
+
+      await remote(tester, h, VoiceSignalKind.offer, 'p2', 'o2');
+      await tester.pump();
+      expect(h.engine.peers, hasLength(1));
+      expect(peer.remoteDescriptions.last, (VoiceSignalKind.offer, 'o2'));
+      expect(peer.answerCalls, 2);
+      expect(signals(h).last.data.kind, VoiceSignalKind.answer);
+      peer.emitState(VoicePeerState.connected);
+      await tester.pump(const Duration(seconds: 60));
+      expect(peer.closed, isFalse);
+      await finish(tester, h);
+    });
+
+    testWidgets('the answerer drops a peer that never restarts', (
+      tester,
+    ) async {
+      final h = await connectedPair(tester, myId: 'p1');
+      final peer = h.engine.peers.single;
+      await remote(tester, h, VoiceSignalKind.offer, 'p2', 'o1');
+      peer.emitState(VoicePeerState.connected);
+      peer.emitState(VoicePeerState.disconnected);
+      await tester.pump(const Duration(seconds: 5));
+      expect(peer.closed, isFalse);
+      await tester.pump(const Duration(seconds: 45));
+      expect(peer.closed, isTrue);
+      expect(h.controller.voiceStatusFor('p2'), 'sin audio');
+      await finish(tester, h);
+    });
+
+    testWidgets('a leaving peer or leaving voice cancels every timer', (
+      tester,
+    ) async {
+      final h = await connectedPair(tester, myId: 'p2');
+      h.engine.peers.single.emitState(VoicePeerState.failed);
+      h.lobby(
+        players: const [ana, beto],
+        voice: const [VoiceMember(playerId: 'p2', muted: false)],
+      );
+      await tester.pump(const Duration(seconds: 60));
+      expect(signals(h), hasLength(1));
+      h.lobby(
+        players: const [ana, beto],
+        voice: const [
+          VoiceMember(playerId: 'p1', muted: false),
+          VoiceMember(playerId: 'p2', muted: false),
+        ],
+      );
+      await tester.pump();
+      h.engine.peers.last.emitState(VoicePeerState.disconnected);
+      await finish(tester, h);
+      // The test binding fails on any pending timer.
+    });
   });
 }

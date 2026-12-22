@@ -23,10 +23,9 @@ class _OnlineQuestioningScreenState extends State<OnlineQuestioningScreen> {
     final p = ImpostorScope.of(context).palette;
     final controller = widget.controller;
     final deadline = controller.questionDeadline;
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final nowMs = controller.serverNowMs();
     final timeExpired =
-        deadline != null &&
-        (_expiredDeadline == deadline || deadline <= nowMs);
+        deadline != null && (_expiredDeadline == deadline || deadline <= nowMs);
     final category = controller.category ?? '';
     final roundLabel = controller.totalRounds > 0
         ? 'RONDA ${controller.round} DE ${controller.totalRounds}'
@@ -72,6 +71,7 @@ class _OnlineQuestioningScreenState extends State<OnlineQuestioningScreen> {
                 containerKey: const ValueKey('online-question-countdown'),
                 labelKey: const ValueKey('online-question-countdown-label'),
                 deadlineMs: deadline,
+                nowMs: controller.serverNowMs,
                 onExpired: () {
                   if (!mounted) return;
                   setState(() => _expiredDeadline = deadline);

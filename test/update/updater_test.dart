@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impostor_app/update/updater.dart';
 
@@ -488,6 +489,49 @@ void main() {
         throwsUpdateMessage('No se pudo buscar. Revisá tu conexión.'),
       );
       expect(pauses, [const Duration(seconds: 2), const Duration(seconds: 4)]);
+    });
+  });
+
+  group('PlatformUpdater.downloadAndInstall (F25)', () {
+    test('removes older downloaded APKs and nothing else', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      HttpOverrides.global = null;
+      final cache = await Directory.systemTemp.createTemp('impostor_cache');
+      addTearDown(() => cache.delete(recursive: true));
+      final updates = Directory('${cache.path}/updates')..createSync();
+      final body = utf8.encode('new apk');
+      File('${updates.path}/el-impostor-1.apk').writeAsStringSync('old');
+      File('${updates.path}/el-impostor-2.apk').writeAsStringSync('old');
+      File('${updates.path}/el-impostor-3.apk').writeAsBytesSync(body);
+      File('${updates.path}/otra.apk').writeAsStringSync('keep');
+      File('${updates.path}/el-impostor-3.apk.part').writeAsStringSync('x');
+      File('${cache.path}/el-impostor-1.apk').writeAsStringSync('keep');
+
+      const channel = MethodChannel('impostor/updater');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'cacheDir' ? cache.path : 'started',
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final started = await PlatformUpdater().downloadAndInstall(
+        UpdateInfo(
+          versionName: '0.4.0',
+          versionCode: 3,
+          apkUrl: Uri.parse(_apk),
+          sha256: sha256.convert(body).toString(),
+          notes: '',
+        ),
+      );
+
+      expect(started, isTrue);
+      expect(
+        updates.listSync().map((f) => f.uri.pathSegments.last).toList()..sort(),
+        ['el-impostor-3.apk', 'otra.apk'],
+      );
+      expect(File('${cache.path}/el-impostor-1.apk').existsSync(), isTrue);
     });
   });
 }

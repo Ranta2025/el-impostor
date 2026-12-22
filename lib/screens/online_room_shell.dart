@@ -8,6 +8,7 @@ import '../ui/aurora_background.dart';
 import '../ui/scope.dart';
 import '../ui/widgets.dart';
 import 'online_card_screen.dart';
+import 'online_common.dart';
 import 'online_chat_sheet.dart';
 import 'online_clues_screen.dart';
 import 'online_answer_screen.dart';
@@ -37,7 +38,36 @@ class _OnlineRoomShellState extends State<OnlineRoomShell> {
 
   OnlineController get _controller => widget.controller;
 
+  Widget _buildReplaced() {
+    final p = ImpostorScope.of(context).palette;
+    return Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Abriste la sala en otro lugar',
+            textAlign: TextAlign.center,
+            style: titleStyle(p, size: 24),
+          ),
+          const SizedBox(height: 16),
+          PillButton(
+            label: 'Usar acá',
+            expand: true,
+            onPressed: _controller.useHere,
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _confirmLeave() async {
+    // Another device holds the seat: leaving here affects nobody.
+    if (_controller.connection == OnlineConnectionStatus.replaced) {
+      await _controller.leave();
+      return;
+    }
     final inGame = _controller.phase != OnlineRoomPhase.lobby;
     final isHost = _controller.isHost;
     final leaveMessage = isHost
@@ -45,70 +75,13 @@ class _OnlineRoomShellState extends State<OnlineRoomShell> {
         : inGame
         ? 'Se pierde la ronda actual.'
         : 'Podés volver a entrar con el código de la sala.';
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: Builder(
-            builder: (context) {
-              final p = ImpostorScope.of(context).palette;
-              return GlassPanel(
-                borderRadius: 24,
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      inGame ? '¿Salir de la partida?' : '¿Salir de la sala?',
-                      style: titleStyle(p, size: 24),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      leaveMessage,
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.3,
-                        fontWeight: FontWeight.w700,
-                        color: p.soft,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: PillButton(
-                            label: 'Cancelar',
-                            ghost: true,
-                            height: 46,
-                            expand: true,
-                            onPressed: () =>
-                                Navigator.of(dialogContext).pop(false),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: PillButton(
-                            label: 'Salir',
-                            height: 46,
-                            expand: true,
-                            onPressed: () =>
-                                Navigator.of(dialogContext).pop(true),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
-      ),
+    final confirmed = await showOnlineConfirm(
+      context,
+      title: inGame ? '¿Salir de la partida?' : '¿Salir de la sala?',
+      message: leaveMessage,
+      confirmLabel: 'Salir',
     );
-    if (confirmed == true && mounted) {
+    if (confirmed && mounted) {
       await _controller.leave();
     }
   }
@@ -133,6 +106,8 @@ class _OnlineRoomShellState extends State<OnlineRoomShell> {
   Widget _buildBody() {
     final controller = _controller;
     final phase = controller.phase;
+    // A new game in the same room repeats round numbers (F24).
+    if (phase == OnlineRoomPhase.lobby) _dismissedRevealKey = null;
     final rejectionKey = _eliminationKey();
     final showReveal =
         rejectionKey != null &&
@@ -199,6 +174,7 @@ class _OnlineRoomShellState extends State<OnlineRoomShell> {
     final controller = _controller;
     final inGame = controller.phase != OnlineRoomPhase.lobby;
     final chatUnread = controller.unreadChat;
+    final replaced = controller.connection == OnlineConnectionStatus.replaced;
     final chatLabel = chatUnread > 0 ? 'Chat ($chatUnread sin leer)' : 'Chat';
 
     return PopScope(
@@ -317,15 +293,16 @@ class _OnlineRoomShellState extends State<OnlineRoomShell> {
                       ],
                     ),
                   ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 2),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 480),
-                      child: OnlineVoicePanel(controller: controller),
+                if (!replaced)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 4, 14, 2),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 480),
+                        child: OnlineVoicePanel(controller: controller),
+                      ),
                     ),
                   ),
-                ),
                 if (controller.error != null)
                   Container(
                     margin: const EdgeInsets.fromLTRB(14, 4, 14, 2),
@@ -366,7 +343,7 @@ class _OnlineRoomShellState extends State<OnlineRoomShell> {
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 480),
-                      child: _buildBody(),
+                      child: replaced ? _buildReplaced() : _buildBody(),
                     ),
                   ),
                 ),

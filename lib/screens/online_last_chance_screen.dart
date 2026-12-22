@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -24,6 +26,25 @@ class _OnlineLastChanceScreenState extends State<OnlineLastChanceScreen> {
   void dispose() {
     _guessController.dispose();
     super.dispose();
+  }
+
+  /// Skipping counts as a wrong guess, so it asks first (F14).
+  Future<void> _confirmSkip() async {
+    final controller = widget.controller;
+    final round = controller.round;
+    final confirmed = await showOnlineConfirm(
+      context,
+      title: '¿Saltar la última chance?',
+      message: 'Cuenta como si no hubiera adivinado la palabra.',
+      confirmLabel: 'Saltar',
+    );
+    // The guess may have arrived while the dialog was open.
+    if (!confirmed ||
+        controller.phase != OnlineRoomPhase.lastChance ||
+        controller.round != round) {
+      return;
+    }
+    controller.skipTurn();
   }
 
   @override
@@ -281,6 +302,16 @@ class _OnlineLastChanceScreenState extends State<OnlineLastChanceScreen> {
                 ],
               ),
             ),
+          if (controller.isHost) ...[
+            const SizedBox(height: 8),
+            PillButton(
+              label: 'Saltar',
+              ghost: true,
+              height: 44,
+              expand: true,
+              onPressed: () => unawaited(_confirmSkip()),
+            ),
+          ],
         ],
       ),
     );

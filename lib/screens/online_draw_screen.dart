@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../online/online_api.dart';
@@ -17,10 +19,7 @@ List<DrawingStroke> onlineDrawingStrokes(
     DrawingStroke(
       player: roster.indexWhere((player) => player.id == stroke.playerId),
       color: onlinePlayerColor(p, roster, stroke.playerId),
-      points: [
-        for (final point in stroke.points)
-          Offset(point[0], point[1]),
-      ],
+      points: [for (final point in stroke.points) Offset(point[0], point[1])],
     ),
 ];
 
@@ -124,12 +123,13 @@ class _OnlineDrawScreenState extends State<OnlineDrawScreen> {
       }
     }
     return [
-      for (final point in selected)
-        [
-          point.dx.clamp(0.0, 1.0).toDouble(),
-          point.dy.clamp(0.0, 1.0).toDouble(),
-        ],
+      for (final point in selected) [_wire(point.dx), _wire(point.dy)],
     ];
+  }
+
+  static double _wire(double value) {
+    final scale = math.pow(10, onlineStrokeDecimals);
+    return (value.clamp(0.0, 1.0) * scale).round() / scale;
   }
 
   @override
@@ -207,10 +207,7 @@ class _OnlineDrawScreenState extends State<OnlineDrawScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Vuelta $lap de $lapTotal',
-                        style: kickerStyle(p),
-                      ),
+                      Text('Vuelta $lap de $lapTotal', style: kickerStyle(p)),
                       const SizedBox(height: 2),
                       Text(
                         'Dibuja: $speakerName',
@@ -274,6 +271,16 @@ class _OnlineDrawScreenState extends State<OnlineDrawScreen> {
                 ),
               ),
             ),
+          if (controller.isHost) ...[
+            const SizedBox(height: 8),
+            PillButton(
+              label: 'Saltar',
+              ghost: true,
+              height: 44,
+              expand: true,
+              onPressed: controller.skipTurn,
+            ),
+          ],
         ],
       ),
     );

@@ -67,6 +67,7 @@ class _FlutterVoicePeerConnection implements VoicePeerConnection {
   final StreamController<VoicePeerState> _states =
       StreamController<VoicePeerState>.broadcast();
   bool _closed = false;
+  bool _negotiated = false;
 
   void _onConnectionState(rtc.RTCPeerConnectionState state) {
     final mapped = switch (state) {
@@ -100,6 +101,9 @@ class _FlutterVoicePeerConnection implements VoicePeerConnection {
   }
 
   @override
+  Future<void> restartIce() => _pc.restartIce();
+
+  @override
   Future<String> createOffer() async {
     final offer = await _pc.createOffer({
       'offerToReceiveAudio': true,
@@ -129,12 +133,16 @@ class _FlutterVoicePeerConnection implements VoicePeerConnection {
     }
 
     _pc.onIceGatheringState = check;
+    // On a renegotiation the state may still read "complete" from the previous
+    // gathering, so only the event (or the timeout) is trusted.
+    final renegotiation = _negotiated;
+    _negotiated = true;
     final timer = Timer(voiceIceGatherTimeout, () {
       if (!done.isCompleted) done.complete();
     });
     try {
       await _pc.setLocalDescription(description);
-      check(await _pc.getIceGatheringState());
+      if (!renegotiation) check(await _pc.getIceGatheringState());
       await done.future;
     } finally {
       timer.cancel();

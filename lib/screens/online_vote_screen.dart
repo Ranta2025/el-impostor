@@ -92,7 +92,7 @@ class _OnlineVoteScreenState extends State<OnlineVoteScreen> {
         (controller.playerId != null &&
             controller.order.contains(controller.playerId));
     final deadline = controller.voteDeadline;
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final nowMs = controller.serverNowMs();
     final timeExpired =
         deadline != null && (_expiredDeadline == deadline || deadline <= nowMs);
     final grid = controller.grid;
@@ -139,6 +139,7 @@ class _OnlineVoteScreenState extends State<OnlineVoteScreen> {
                   'online-vote-countdown-${controller.round}-$deadline',
                 ),
                 deadlineMs: deadline,
+                nowMs: controller.serverNowMs,
                 onExpired: () {
                   if (!mounted) return;
                   setState(() => _expiredDeadline = deadline);

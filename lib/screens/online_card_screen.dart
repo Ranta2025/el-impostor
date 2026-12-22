@@ -54,8 +54,7 @@ class _OnlineCardScreenState extends State<OnlineCardScreen> {
         ? 'RONDA ${card.round} DE $total'
         : 'RONDA ${card.round}';
     final showImpostor = card.isImpostor && card.showsImpostorLabel;
-    final darkFace =
-        showImpostor || card.isMrWhite || card.isInfiltrado;
+    final darkFace = showImpostor || card.isMrWhite || card.isInfiltrado;
     final publicGrid = card.grid ?? controller.grid;
     final categoryName = card.category ?? controller.category;
 
@@ -237,6 +236,16 @@ class _OnlineCardScreenState extends State<OnlineCardScreen> {
                 ? controller.sendReady
                 : null,
           ),
+          if (controller.isHost) ...[
+            const SizedBox(height: 8),
+            PillButton(
+              label: 'Saltar',
+              ghost: true,
+              height: 44,
+              expand: true,
+              onPressed: controller.skipTurn,
+            ),
+          ],
         ],
       ),
     );

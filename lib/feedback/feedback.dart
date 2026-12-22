@@ -7,8 +7,7 @@ import 'package:flutter/services.dart';
 import '../update/updater.dart' show AppVersion;
 
 /// Public relay that creates GitHub issues for the in-app feedback form (S23).
-const feedbackRelayUrl =
-    'https://impostor-feedback.ranta2025.workers.dev/issue';
+const feedbackRelayUrl = 'https://importor.vercel.app/api/feedback';
 
 enum FeedbackKind { bug, improvement }
 

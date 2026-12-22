@@ -8,6 +8,10 @@ import 'package:impostor_app/update/updater.dart';
 void main() {
   const version = AppVersion(name: '0.1.4', code: 5);
 
+  test('posts through the site so it works without the relay domain (F12)', () {
+    expect(feedbackRelayUrl, 'https://importor.vercel.app/api/feedback');
+  });
+
   group('PlatformFeedback (S23)', () {
     late HttpServer server;
     late List<Map<String, Object?>> received;

@@ -20,6 +20,24 @@ class _VoicePeer {
   bool removed = false;
   bool offerSent = false;
   bool remoteSet = false;
+
+  /// Recovery after a lost connection (F15).
+  Timer? grace;
+  Timer? recovery;
+  bool backingOff = false;
+  int restarts = 0;
+  String? lastOfferSdp;
+  Future<void> signaling = Future<void>.value();
+
+  void cancelTimers() {
+    timeout?.cancel();
+    timeout = null;
+    grace?.cancel();
+    grace = null;
+    recovery?.cancel();
+    recovery = null;
+    backingOff = false;
+  }
 }
 
 /// Peer-to-peer audio mesh (S45) driven by the room's `voice` membership and
@@ -215,7 +233,8 @@ class VoiceController extends ChangeNotifier {
     if (memberFor(from) == null) return;
     if (data.kind == VoiceSignalKind.offer) {
       final peer = _peers[from] ?? _ensurePeer(from);
-      unawaited(_handleOffer(peer, data));
+      // Offers are applied one at a time: an ICE restart may follow closely.
+      peer.signaling = peer.signaling.then((_) => _handleOffer(peer, data));
       return;
     }
     final peer = _peers[from];
@@ -350,11 +369,14 @@ class VoiceController extends ChangeNotifier {
           _disposed ||
           peer.removed ||
           !_active ||
-          peer.remoteSet ||
+          peer.offerSent ||
+          peer.lastOfferSdp == data.sdp ||
           !identical(_peers[peer.playerId], peer)) {
         return;
       }
-      peer.remoteSet = true;
+      peer.lastOfferSdp = data.sdp;
+      // A new offer during a recovery gives the offerer a fresh window.
+      if (peer.recovery != null) _awaitRestart(peer);
       await connection.setRemoteDescription(VoiceSignalKind.offer, data.sdp);
       if (_disposed || peer.removed || !_active) return;
       final sdp = await connection.createAnswer();
@@ -409,32 +431,85 @@ class VoiceController extends ChangeNotifier {
     switch (state) {
       case VoicePeerState.connected:
         peer.state = VoicePeerState.connected;
-        peer.timeout?.cancel();
-        peer.timeout = null;
+        peer.cancelTimers();
+        peer.restarts = 0;
         _notify();
       case VoicePeerState.connecting:
         if (peer.state != VoicePeerState.connected) {
           peer.state = VoicePeerState.connecting;
           _notify();
         }
-      case VoicePeerState.failed:
       case VoicePeerState.disconnected:
+        // Often transient: give it a moment before recovering.
+        if (peer.recovery == null) {
+          peer.grace ??= Timer(voiceDisconnectGrace, () => _recover(peer));
+        }
+      case VoicePeerState.failed:
+        _recover(peer);
       case VoicePeerState.closed:
         _failPeer(peer);
     }
   }
 
-  void _failPeer(_VoicePeer peer) {
+  /// The side that made the offer restarts ICE; the other waits for it (F15).
+  void _recover(_VoicePeer peer) {
     if (peer.removed) return;
-    peer.removed = true;
-    peer.state = VoicePeerState.failed;
+    peer.grace?.cancel();
+    peer.grace = null;
     peer.timeout?.cancel();
     peer.timeout = null;
-    final subscription = peer.subscription;
-    peer.subscription = null;
-    if (subscription != null) unawaited(subscription.cancel());
+    peer.state = VoicePeerState.connecting;
+    if (!peer.offerSent) {
+      if (peer.recovery == null) _awaitRestart(peer);
+    } else if (!peer.backingOff) {
+      _scheduleRestart(peer);
+    }
+    _notify();
+  }
+
+  void _awaitRestart(_VoicePeer peer) {
+    peer.recovery?.cancel();
+    peer.recovery = Timer(voiceRestartWindow, () => _failPeer(peer));
+  }
+
+  void _scheduleRestart(_VoicePeer peer) {
+    peer.recovery?.cancel();
+    if (peer.restarts >= voiceRestartBackoff.length) {
+      _failPeer(peer);
+      return;
+    }
+    peer.backingOff = true;
+    peer.recovery = Timer(voiceRestartBackoff[peer.restarts], () {
+      peer.backingOff = false;
+      peer.restarts++;
+      peer.recovery = Timer(voiceRestartTimeout, () => _scheduleRestart(peer));
+      unawaited(_sendRestartOffer(peer));
+    });
+  }
+
+  Future<void> _sendRestartOffer(_VoicePeer peer) async {
     final connection = peer.connection;
-    if (connection != null) unawaited(_safeClose(connection));
+    if (connection == null) return;
+    try {
+      await connection.restartIce();
+      final sdp = await connection.createOffer();
+      if (_disposed || peer.removed || !_active) return;
+      peer.remoteSet = false;
+      send(
+        VoiceSignalMessage(
+          to: peer.playerId,
+          data: VoiceSignalData(kind: VoiceSignalKind.offer, sdp: sdp),
+        ),
+      );
+    } catch (_) {
+      // The attempt timer moves on to the next one.
+    }
+  }
+
+  void _failPeer(_VoicePeer peer) {
+    if (peer.removed) return;
+    _disposePeer(peer);
+    peer.state = VoicePeerState.failed;
     // Keep the entry (state failed) so the roster still shows "sin audio"
     // until the player leaves voice or reconnects.
     _notify();
@@ -442,21 +517,12 @@ class VoiceController extends ChangeNotifier {
 
   void _removePeer(String playerId) {
     final peer = _peers.remove(playerId);
-    if (peer == null) return;
-    peer.removed = true;
-    peer.timeout?.cancel();
-    peer.timeout = null;
-    final subscription = peer.subscription;
-    peer.subscription = null;
-    if (subscription != null) unawaited(subscription.cancel());
-    final connection = peer.connection;
-    if (connection != null) unawaited(_safeClose(connection));
+    if (peer != null) _disposePeer(peer);
   }
 
   void _disposePeer(_VoicePeer peer) {
     peer.removed = true;
-    peer.timeout?.cancel();
-    peer.timeout = null;
+    peer.cancelTimers();
     final subscription = peer.subscription;
     peer.subscription = null;
     if (subscription != null) unawaited(subscription.cancel());

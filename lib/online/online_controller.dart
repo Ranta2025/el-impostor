@@ -235,6 +235,7 @@ class OnlineController extends ChangeNotifier {
   int? _lapTotal;
   List<DrawStroke> _strokes = const [];
   CardMessage? _card;
+  int _clockOffsetMs = 0;
   List<ClueBroadcastMessage> _clues = const [];
   EliminatedMessage? _elimination;
   GuessResultMessage? _guessResult;
@@ -280,6 +281,16 @@ class OnlineController extends ChangeNotifier {
   String? get targetId => _targetId;
   int? get voteDeadline => _voteDeadline;
   int? get questionDeadline => _questionDeadline;
+
+  /// Current time on the server clock; compare deadlines with this (F11).
+  int serverNowMs() => DateTime.now().millisecondsSinceEpoch + _clockOffsetMs;
+
+  void _syncClock(int? serverNow) {
+    _clockOffsetMs = serverNow == null
+        ? 0
+        : serverNow - DateTime.now().millisecondsSinceEpoch;
+  }
+
   List<String>? get grid => _grid;
   String? get category => _category;
   String? get citizenQuestion => _citizenQuestion;
@@ -525,6 +536,18 @@ class OnlineController extends ChangeNotifier {
     _client.send(const CloseVoteMessage());
   }
 
+  void playAgain() {
+    _client.send(const PlayAgainMessage());
+  }
+
+  /// Takes the room back after it was opened elsewhere (F4).
+  void useHere() {
+    final session = _savedSession;
+    if (session == null) return;
+    _error = null;
+    _client.connect(session.code, session.name, token: session.token);
+  }
+
   void sendGuess(String word) {
     _client.send(GuessMessage(word: word.trim()));
   }
@@ -626,6 +649,16 @@ class OnlineController extends ChangeNotifier {
           _reconnectAttempt = 0;
           _reconnectDelayMs = null;
         }
+        if (status == OnlineConnectionStatus.replaced) {
+          // The other device owns the room now: release the microphone.
+          _voice.reset();
+          if (_playerId == null) {
+            _error = const OnlineError(
+              code: 'replaced',
+              message: 'Abriste la sala en otro lugar',
+            );
+          }
+        }
         _notify();
       case ProtocolErrorEvent(:final message):
         _error = OnlineError(
@@ -649,7 +682,10 @@ class OnlineController extends ChangeNotifier {
         _ownName = joined.you.name;
         _hostId = joined.hostId;
         _started = joined.started;
-        if (!joined.started) _phase = OnlineRoomPhase.lobby;
+        if (!joined.started) {
+          if (_phase == OnlineRoomPhase.finalPhase) _resetGameState();
+          _phase = OnlineRoomPhase.lobby;
+        }
         _replayingHistory = true;
         _error = null;
         _savedSession = StoredSession(
@@ -665,38 +701,25 @@ class OnlineController extends ChangeNotifier {
         _started = lobby.started;
         _players = List.unmodifiable(lobby.players);
         _settings = lobby.settings;
-        if (!lobby.started) _phase = OnlineRoomPhase.lobby;
+        if (!lobby.started) {
+          if (_phase == OnlineRoomPhase.finalPhase) _resetGameState();
+          _phase = OnlineRoomPhase.lobby;
+        }
         _replayingHistory = false;
         _voice.onLobbyVoice(lobby.voice, selfId: _playerId);
       case final CardMessage card:
-        if (_round != card.round) {
-          _readyIds = const [];
-          _readyTotal = 0;
-          _targetId = null;
-          _clues = const [];
-          _votedIds = const [];
-          _votesTotal = 0;
-          _voteDeadline = null;
-          _questionDeadline = null;
-          _grid = null;
-          _category = null;
-          _citizenQuestion = null;
-          _maestroId = null;
-          _lap = null;
-          _lapTotal = null;
-          _strokes = const [];
-          _elimination = null;
-          _guessResult = null;
-          _result = null;
-        }
+        _enterRound(card.round);
         _card = card;
         _round = card.round;
       case final PhaseMessage phase:
+        _enterRound(phase.round);
+        if (phase.voteDeadline != null || phase.questionDeadline != null) {
+          _syncClock(phase.serverNow);
+        }
         final enteringVote =
             phase.phase == OnlineRoomPhase.vote &&
             _phase != OnlineRoomPhase.vote;
         _phase = phase.phase;
-        _round = phase.round;
         _totalRounds = phase.totalRounds;
         if (phase.order != null) {
           _order = List.unmodifiable(phase.order!);
@@ -731,6 +754,20 @@ class OnlineController extends ChangeNotifier {
         _lapTotal = phase.lapTotal;
         if (phase.strokes != null) {
           _strokes = List.unmodifiable(phase.strokes!);
+        } else if (phase.newStroke != null &&
+            phase.strokeCount == _strokes.length + 1) {
+          _strokes = List.unmodifiable([..._strokes, phase.newStroke!]);
+        }
+        if (phase.clues != null) {
+          _clues = List.unmodifiable([
+            for (final clue in phase.clues!)
+              ClueBroadcastMessage(
+                round: phase.round,
+                playerId: clue.playerId,
+                name: clue.name,
+                text: clue.text,
+              ),
+          ]);
         }
       // Keep the last guess result until the next elimination/new round so
       // the elimination reveal can show it.
@@ -744,13 +781,16 @@ class OnlineController extends ChangeNotifier {
         _round = vote.round;
         _votedIds = List.unmodifiable(vote.votedIds);
         _votesTotal = vote.total;
-        if (vote.voteDeadline != null) _voteDeadline = vote.voteDeadline;
+        if (vote.voteDeadline != null) {
+          _voteDeadline = vote.voteDeadline;
+          _syncClock(vote.serverNow);
+        }
         if (vote.grid != null) _grid = List.unmodifiable(vote.grid!);
         if (vote.strokes != null) {
           _strokes = List.unmodifiable(vote.strokes!);
         }
       case final EliminatedMessage eliminated:
-        _round = eliminated.round;
+        _enterRound(eliminated.round);
         _elimination = eliminated;
         _guessResult = null;
       case final GuessResultMessage guess:
@@ -806,6 +846,8 @@ class OnlineController extends ChangeNotifier {
             at: system.at,
           ),
         ];
+      case PongMessage():
+        return;
       case final VoiceSignalBroadcastMessage signal:
         _voice.onSignal(signal.from, signal.data);
         return;
@@ -850,24 +892,20 @@ class OnlineController extends ChangeNotifier {
     _notify();
   }
 
-  void _clearRoomState() {
-    _code = null;
-    _playerId = null;
-    _ownName = null;
-    _hostId = null;
-    _started = false;
-    _players = const [];
-    _settings = null;
-    _phase = OnlineRoomPhase.lobby;
-    _round = 0;
-    _totalRounds = 0;
-    _speakerId = null;
-    _order = const [];
+  /// Drops what belongs to the previous round when [round] is a new one.
+  void _enterRound(int round) {
+    if (_round == round) return;
+    _round = round;
+    _resetRoundState();
+  }
+
+  void _resetRoundState() {
     _readyIds = const [];
     _readyTotal = 0;
+    _targetId = null;
+    _clues = const [];
     _votedIds = const [];
     _votesTotal = 0;
-    _targetId = null;
     _voteDeadline = null;
     _questionDeadline = null;
     _grid = null;
@@ -877,12 +915,33 @@ class OnlineController extends ChangeNotifier {
     _lap = null;
     _lapTotal = null;
     _strokes = const [];
-    _card = null;
-    _clues = const [];
     _elimination = null;
     _guessResult = null;
     _result = null;
+  }
+
+  /// Back to an untouched lobby; players, chat and voice stay.
+  void _resetGameState() {
+    _resetRoundState();
+    _phase = OnlineRoomPhase.lobby;
+    _round = 0;
+    _totalRounds = 0;
+    _speakerId = null;
+    _order = const [];
+    _card = null;
     _final = null;
+  }
+
+  void _clearRoomState() {
+    _code = null;
+    _playerId = null;
+    _ownName = null;
+    _hostId = null;
+    _started = false;
+    _players = const [];
+    _settings = null;
+    _resetGameState();
+    _clockOffsetMs = 0;
     _chat = const [];
     _unreadChat = 0;
     _chatOpen = false;

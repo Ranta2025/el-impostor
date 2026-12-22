@@ -177,6 +177,23 @@ class OnlineFinalScreen extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(height: 16),
+          if (controller.isHost)
+            PillButton(
+              label: 'Jugar de nuevo',
+              expand: true,
+              onPressed: controller.playAgain,
+            )
+          else
+            Text(
+              'Esperando que el anfitrión arranque otra partida…',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: p.soft,
+              ),
+            ),
         ],
       ),
     );

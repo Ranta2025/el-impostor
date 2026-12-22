@@ -835,6 +835,7 @@ ResultMessage sampleResultMessage() => const ResultMessage(
 );
 
 Map<String, dynamic> _serverJson(ServerMessage message) => switch (message) {
+  PongMessage() => {'type': 'pong'},
   JoinedMessage() => {
     'type': 'joined',
     'code': message.code,

@@ -345,6 +345,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.bySemanticsLabel('Animaciones'));
       await tester.pump();
+      // Ajustes keeps its scroll position, so go back up to the button.
+      await tester.ensureVisible(find.byTooltip('Volver'));
+      await tester.pump();
       await tester.tap(find.byTooltip('Volver'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));

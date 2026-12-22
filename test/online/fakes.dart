@@ -225,6 +225,14 @@ class FakeVoicePeerConnection implements VoicePeerConnection {
   final List<VoiceLocalStream> attachedStreams = [];
   bool closed = false;
   int bytesTransferred = 0;
+  int offerCalls = 0;
+  int answerCalls = 0;
+  int restartCalls = 0;
+
+  @override
+  Future<void> restartIce() async {
+    restartCalls++;
+  }
 
   @override
   Stream<VoicePeerState> get states => _states.stream;
@@ -236,12 +244,14 @@ class FakeVoicePeerConnection implements VoicePeerConnection {
 
   @override
   Future<String> createOffer() async {
+    offerCalls++;
     await Future<void>.value();
     return offerSdp;
   }
 
   @override
   Future<String> createAnswer() async {
+    answerCalls++;
     await Future<void>.value();
     return answerSdp;
   }

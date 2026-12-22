@@ -343,3 +343,73 @@ class _OnlineVoteCountdownState extends State<OnlineVoteCountdown> {
     );
   }
 }
+
+/// Yes/no dialog for actions that cannot be undone; true when confirmed.
+Future<bool> showOnlineConfirm(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+}) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => Dialog(
+      backgroundColor: Colors.transparent,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: Builder(
+          builder: (context) {
+            final p = ImpostorScope.of(context).palette;
+            return GlassPanel(
+              borderRadius: 24,
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(title, style: titleStyle(p, size: 24)),
+                  const SizedBox(height: 8),
+                  Text(
+                    message,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.3,
+                      fontWeight: FontWeight.w700,
+                      color: p.soft,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: PillButton(
+                          label: 'Cancelar',
+                          ghost: true,
+                          height: 46,
+                          expand: true,
+                          onPressed: () =>
+                              Navigator.of(dialogContext).pop(false),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: PillButton(
+                          label: confirmLabel,
+                          height: 46,
+                          expand: true,
+                          onPressed: () =>
+                              Navigator.of(dialogContext).pop(true),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    ),
+  );
+  return confirmed ?? false;
+}

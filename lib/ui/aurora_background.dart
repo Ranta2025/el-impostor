@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/palettes.dart';
@@ -16,81 +19,94 @@ class AuroraBackground extends StatefulWidget {
 }
 
 class _AuroraBackgroundState extends State<AuroraBackground>
-    with SingleTickerProviderStateMixin {
-  AnimationController? _controller;
+    with WidgetsBindingObserver {
+  // The drift is about 2 px per second: a few repaints per second are enough,
+  // and a timer lets the device idle between them.
+  static const _tick = Duration(milliseconds: 100);
+  static const _sweepTicks = 140; // 14 s one way.
+
+  final ValueNotifier<double> _progress = ValueNotifier<double>(0);
+  Timer? _timer;
+  int _ticks = 0;
+  bool _animations = false;
+  bool _tickers = true;
+  bool _visible = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _visible = _isVisible(WidgetsBinding.instance.lifecycleState);
+  }
+
+  static bool _isVisible(AppLifecycleState? state) =>
+      state == null ||
+      state == AppLifecycleState.resumed ||
+      state == AppLifecycleState.inactive;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _visible = _isVisible(state);
+    _sync();
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final animations = ImpostorScope.of(context).animations;
-    if (animations) {
-      _controller ??= AnimationController(
-        vsync: this,
-        duration: const Duration(seconds: 14),
-      );
-      if (!_controller!.isAnimating) _controller!.repeat(reverse: true);
-    } else {
-      _controller?.stop();
-      _controller?.value = 0;
+    _animations = ImpostorScope.of(context).animations;
+    _tickers = TickerMode.valuesOf(context).enabled;
+    if (!_animations) {
+      _ticks = 0;
+      _progress.value = 0;
     }
+    _sync();
+  }
+
+  void _sync() {
+    if (_animations && _tickers && _visible) {
+      _timer ??= Timer.periodic(_tick, _onTick);
+    } else {
+      _timer?.cancel();
+      _timer = null;
+    }
+  }
+
+  void _onTick(Timer _) {
+    _ticks = (_ticks + 1) % (_sweepTicks * 2);
+    final position = _ticks <= _sweepTicks ? _ticks : _sweepTicks * 2 - _ticks;
+    _progress.value = position / _sweepTicks;
   }
 
   @override
   void dispose() {
-    _controller?.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
+    _progress.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = ImpostorScope.of(context).palette;
-    final controller = _controller;
-    if (controller == null) {
-      return _PosterStack(palette: palette, progress: 0, child: widget.child);
-    }
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (context, _) => _PosterStack(
-        palette: palette,
-        progress: controller.value,
-        child: widget.child,
-      ),
-    );
-  }
-}
-
-class _PosterStack extends StatelessWidget {
-  const _PosterStack({
-    required this.palette,
-    required this.progress,
-    required this.child,
-  });
-
-  final ImpostorPalette palette;
-  final double progress;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
     return Stack(
       fit: StackFit.expand,
       children: [
         Positioned.fill(
           child: RepaintBoundary(
-            child: CustomPaint(painter: _PosterPainter(palette, progress)),
+            child: CustomPaint(painter: _PosterPainter(palette, _progress)),
           ),
         ),
-        child,
+        widget.child,
       ],
     );
   }
 }
 
 class _PosterPainter extends CustomPainter {
-  _PosterPainter(this.palette, this.progress);
+  _PosterPainter(this.palette, this.progress) : super(repaint: progress);
 
   final ImpostorPalette palette;
-  final double progress;
+  final ValueListenable<double> progress;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -98,7 +114,7 @@ class _PosterPainter extends CustomPainter {
 
     // Halftone dot grid, drifting one cell across the loop.
     const spacing = 26.0;
-    final offset = progress * spacing;
+    final offset = progress.value * spacing;
     final dotPaint = Paint()
       ..color = palette.foreground.withValues(
         alpha: palette.isLight ? 0.10 : 0.07,
@@ -143,5 +159,5 @@ class _PosterPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PosterPainter oldDelegate) =>
-      oldDelegate.palette.id != palette.id || oldDelegate.progress != progress;
+      oldDelegate.palette.id != palette.id;
 }

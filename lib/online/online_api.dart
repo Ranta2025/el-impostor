@@ -27,6 +27,12 @@ const int onlineVoteDurationMs = 90000;
 const int onlineDibujoMinPlayers = 4;
 const int onlineInfiltradoMinPlayers = 4;
 const int maxOnlineStrokePoints = 500;
+const int onlineStrokeDecimals = 4;
+const int onlineCloseReplaced = 4001;
+const int onlineCloseRoomNotFound = 4404;
+
+/// Optional protocol features this client understands (F18).
+const List<String> onlineClientCaps = ['strokeDelta'];
 
 int minOnlinePlayersForMode(OnlineGameMode mode) => switch (mode) {
   OnlineGameMode.dibujo => onlineDibujoMinPlayers,
@@ -123,6 +129,9 @@ enum OnlineConnectionStatus {
   connected,
   reconnecting,
   closed,
+
+  /// The same player opened the room elsewhere (F4): no reconnection.
+  replaced,
 }
 
 enum OnlineGameMode {
@@ -536,16 +545,18 @@ sealed class ClientMessage {
 }
 
 class JoinMessage extends ClientMessage {
-  const JoinMessage({required this.name, this.token});
+  const JoinMessage({required this.name, this.token, this.caps});
 
   final String name;
   final String? token;
+  final List<String>? caps;
 
   @override
   Map<String, dynamic> toJson() => {
     'type': 'join',
     'name': name,
     if (token != null) 'token': token,
+    if (caps != null) 'caps': caps,
   };
 }
 
@@ -653,6 +664,22 @@ class DrawStrokeMessage extends ClientMessage {
       for (final point in points) [point[0], point[1]],
     ],
   };
+}
+
+/// Host sends the room back to the lobby after the final podium (F24).
+class PlayAgainMessage extends ClientMessage {
+  const PlayAgainMessage();
+
+  @override
+  Map<String, dynamic> toJson() => {'type': 'playAgain'};
+}
+
+/// Heartbeat (F13); encodes to the exact frame the server auto-answers.
+class PingMessage extends ClientMessage {
+  const PingMessage();
+
+  @override
+  Map<String, dynamic> toJson() => {'type': 'ping'};
 }
 
 class ChatMessage extends ClientMessage {
@@ -857,6 +884,10 @@ class PhaseMessage extends ServerMessage {
     this.lap,
     this.lapTotal,
     this.strokes,
+    this.newStroke,
+    this.strokeCount,
+    this.serverNow,
+    this.clues,
   });
 
   final OnlineRoomPhase phase;
@@ -877,6 +908,16 @@ class PhaseMessage extends ServerMessage {
   final int? lapTotal;
   final List<DrawStroke>? strokes;
 
+  /// Sent instead of [strokes] when one stroke was just added (F18).
+  final DrawStroke? newStroke;
+  final int? strokeCount;
+
+  /// Server epoch ms when sent, used to correct the local clock (F11).
+  final int? serverNow;
+
+  /// Clues so far, only in the view sent on (re)join (F5).
+  final List<ClueEntry>? clues;
+
   factory PhaseMessage.fromJson(Map<String, dynamic> json) => PhaseMessage(
     phase: OnlineRoomPhase.fromWire(_string(json, 'phase')),
     round: _int(json, 'round'),
@@ -895,10 +936,45 @@ class PhaseMessage extends ServerMessage {
     lap: _optionalInt(json, 'lap'),
     lapTotal: _optionalInt(json, 'lapTotal'),
     strokes: _optionalStrokes(json, 'strokes'),
+    newStroke: json['newStroke'] == null
+        ? null
+        : DrawStroke.fromJson(_map(json, 'newStroke')),
+    strokeCount: _optionalInt(json, 'strokeCount'),
+    serverNow: _optionalInt(json, 'serverNow'),
+    clues: json['clues'] == null
+        ? null
+        : List.unmodifiable(_mapList(json, 'clues').map(ClueEntry.fromJson)),
   );
 
   @override
   String get type => 'phase';
+}
+
+/// One clue already given in the current clue round (F5).
+class ClueEntry {
+  const ClueEntry({
+    required this.playerId,
+    required this.name,
+    required this.text,
+  });
+
+  final String playerId;
+  final String name;
+  final String text;
+
+  factory ClueEntry.fromJson(Map<String, dynamic> json) => ClueEntry(
+    playerId: _string(json, 'playerId'),
+    name: _string(json, 'name'),
+    text: _string(json, 'text'),
+  );
+}
+
+/// Heartbeat answer (F13); consumed by [OnlineClient].
+class PongMessage extends ServerMessage {
+  const PongMessage();
+
+  @override
+  String get type => 'pong';
 }
 
 class ReadyStateMessage extends ServerMessage {
@@ -960,6 +1036,7 @@ class VoteBroadcastMessage extends ServerMessage {
     this.voteDeadline,
     this.grid,
     this.strokes,
+    this.serverNow,
   });
 
   final int round;
@@ -969,6 +1046,7 @@ class VoteBroadcastMessage extends ServerMessage {
   final int? voteDeadline;
   final List<String>? grid;
   final List<DrawStroke>? strokes;
+  final int? serverNow;
 
   factory VoteBroadcastMessage.fromJson(Map<String, dynamic> json) =>
       VoteBroadcastMessage(
@@ -979,6 +1057,7 @@ class VoteBroadcastMessage extends ServerMessage {
         voteDeadline: _optionalInt(json, 'voteDeadline'),
         grid: _optionalStringList(json, 'grid'),
         strokes: _optionalStrokes(json, 'strokes'),
+        serverNow: _optionalInt(json, 'serverNow'),
       );
 
   @override
@@ -1379,7 +1458,9 @@ List<List<double>> _strokePoints(Map<String, dynamic> json, String key) {
   if (value is! List) throw FormatException('Expected $key to be a list');
   if (value.isEmpty) throw FormatException('Expected $key to be non-empty');
   if (value.length > maxOnlineStrokePoints) {
-    throw FormatException('Expected $key to have at most $maxOnlineStrokePoints points');
+    throw FormatException(
+      'Expected $key to have at most $maxOnlineStrokePoints points',
+    );
   }
   final points = <List<double>>[];
   for (final entry in value) {
@@ -1406,8 +1487,7 @@ List<DrawStroke>? _optionalStrokes(Map<String, dynamic> json, String key) {
   final value = json[key];
   if (value is! List) throw FormatException('Expected $key to be a list');
   return List.unmodifiable([
-    for (final entry in value)
-      DrawStroke.fromJson(_asMap(entry, '$key entry')),
+    for (final entry in value) DrawStroke.fromJson(_asMap(entry, '$key entry')),
   ]);
 }
 
@@ -1477,6 +1557,7 @@ ServerMessage? serverMessageFromJson(Map<String, dynamic> json) {
     'roomClosed' => RoomClosedMessage.fromJson(json),
     'voiceSignal' => VoiceSignalBroadcastMessage.fromJson(json),
     'error' => ErrorMessage.fromJson(json),
+    'pong' => const PongMessage(),
     _ => null,
   };
 }
@@ -1716,11 +1797,15 @@ class OnlineClient implements OnlineClientBase {
     String baseUrl = defaultOnlineBaseUrl,
     this.reconnectBaseDelay = const Duration(seconds: 1),
     this.reconnectMaxDelay = const Duration(seconds: 10),
+    this.pingInterval = const Duration(seconds: 25),
+    this.pongTimeout = const Duration(seconds: 10),
   }) : _api = api ?? OnlineApi(baseUrl: baseUrl);
 
   final OnlineApi _api;
   final Duration reconnectBaseDelay;
   final Duration reconnectMaxDelay;
+  final Duration pingInterval;
+  final Duration pongTimeout;
   final StreamController<OnlineEvent> _events =
       StreamController<OnlineEvent>.broadcast();
 
@@ -1734,6 +1819,10 @@ class OnlineClient implements OnlineClientBase {
   OnlineConnectionStatus _status = OnlineConnectionStatus.idle;
   String? _token;
   String? _playerId;
+  Timer? _pingTimer;
+  Timer? _pongTimer;
+  bool _seenPong = false;
+  bool _joined = false;
 
   @override
   Stream<OnlineEvent> get events => _events.stream;
@@ -1823,27 +1912,58 @@ class OnlineClient implements OnlineClientBase {
       return;
     }
     _socket = socket;
+    _joined = false;
+    _seenPong = false;
+    void ended() {
+      if (generation != _generation || _socket != socket) return;
+      _stopHeartbeat();
+      _socket = null;
+      _socketSubscription = null;
+      _onSocketEnded(socket.closeCode);
+    }
+
     _socketSubscription = socket.listen(
       (dynamic data) {
         if (generation != _generation || _socket != socket) return;
+        // Any frame proves the connection is alive.
+        _pongTimer?.cancel();
+        _pongTimer = null;
         _onFrame(data);
       },
-      onDone: () {
-        if (generation != _generation || _socket != socket) return;
-        _socket = null;
-        _socketSubscription = null;
-        _onSocketEnded();
-      },
-      onError: (Object _) {
-        if (generation != _generation || _socket != socket) return;
-        _socket = null;
-        _socketSubscription = null;
-        _onSocketEnded();
-      },
+      onDone: ended,
+      onError: (Object _) => ended(),
       cancelOnError: true,
     );
     _setStatus(OnlineConnectionStatus.connected);
-    send(JoinMessage(name: credentials.name, token: _token));
+    send(
+      JoinMessage(
+        name: credentials.name,
+        token: _token,
+        caps: onlineClientCaps,
+      ),
+    );
+    _pingTimer = Timer.periodic(pingInterval, (_) => _ping());
+  }
+
+  void _ping() {
+    if (!send(const PingMessage())) return;
+    // A server that never answered a ping may not support the heartbeat.
+    if (!_seenPong || _pongTimer != null) return;
+    _pongTimer = Timer(pongTimeout, _onPongTimeout);
+  }
+
+  void _onPongTimeout() {
+    _pongTimer = null;
+    // Not awaited: the close handshake of a dead socket never completes.
+    unawaited(_closeCurrentSocket());
+    _onSocketEnded(null);
+  }
+
+  void _stopHeartbeat() {
+    _pingTimer?.cancel();
+    _pingTimer = null;
+    _pongTimer?.cancel();
+    _pongTimer = null;
   }
 
   Future<void> _handleConnectFailure(
@@ -1860,7 +1980,7 @@ class OnlineClient implements OnlineClientBase {
     } on OnlineApiException catch (error) {
       if (generation != _generation || _manualClose) return;
       if (error.code == 'not_found' || error.status == 404) {
-        _emitFatalError('not_found', error.message);
+        _emitFatalError('not_found');
         return;
       }
       // Console/network hiccup: keep trying with backoff.
@@ -1880,9 +2000,27 @@ class OnlineClient implements OnlineClientBase {
     _setStatus(OnlineConnectionStatus.closed);
   }
 
-  void _onSocketEnded() {
+  void _onSocketEnded(int? closeCode) {
     if (_manualClose) {
       _setStatus(OnlineConnectionStatus.closed);
+      return;
+    }
+    if (closeCode == onlineCloseReplaced) {
+      _manualClose = true;
+      _clearReconnectTimer();
+      _credentials = null;
+      _token = null;
+      _playerId = null;
+      _setStatus(OnlineConnectionStatus.replaced);
+      return;
+    }
+    // The upgrade can succeed for a room that does not exist, so ask before
+    // retrying a socket that never joined.
+    final credentials = _credentials;
+    if (credentials != null &&
+        (!_joined || closeCode == onlineCloseRoomNotFound)) {
+      _setStatus(OnlineConnectionStatus.reconnecting, attempt: _attempt + 1);
+      unawaited(_handleConnectFailure(_generation, credentials));
       return;
     }
     _scheduleReconnect();
@@ -1913,6 +2051,7 @@ class OnlineClient implements OnlineClientBase {
   }
 
   Future<void> _closeCurrentSocket() async {
+    _stopHeartbeat();
     final socket = _socket;
     final subscription = _socketSubscription;
     _socket = null;
@@ -1966,7 +2105,12 @@ class OnlineClient implements OnlineClientBase {
       _setStatus(OnlineConnectionStatus.closed);
       return;
     }
+    if (message is PongMessage) {
+      _seenPong = true;
+      return;
+    }
     if (message is JoinedMessage) {
+      _joined = true;
       _token = message.token;
       _playerId = message.playerId;
       _attempt = 0;

@@ -297,6 +297,23 @@ class _DigestSink implements Sink<Digest> {
   void close() {}
 }
 
+/// Removes APKs of earlier updates sitting next to [keep] (F25).
+Future<void> _deleteOtherApks(File keep) async {
+  final name = RegExp(r'^el-impostor-.*\.apk$');
+  final keepName = keep.uri.pathSegments.last;
+  try {
+    if (!await keep.parent.exists()) return;
+    await for (final entry in keep.parent.list(followLinks: false)) {
+      if (entry is! File) continue;
+      final file = entry.uri.pathSegments.last;
+      if (file == keepName || !name.hasMatch(file)) continue;
+      await entry.delete();
+    }
+  } on FileSystemException {
+    // Best effort: a leftover cache file is harmless.
+  }
+}
+
 /// Checks GitHub for a newer release and installs it (S14).
 abstract class Updater {
   Future<AppVersion> currentVersion();
@@ -398,6 +415,7 @@ class PlatformUpdater implements Updater {
       );
     }
     final apk = File('$cache/updates/el-impostor-${info.versionCode}.apk');
+    await _deleteOtherApks(apk);
     await downloadVerified(
       _client,
       info.apkUrl,

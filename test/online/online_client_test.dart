@@ -11,6 +11,17 @@ class _FakeHubServer {
   final sockets = <WebSocket>[];
   final joins = <Map<String, dynamic>>[];
   int nextSocket = 0;
+  int infoRequests = 0;
+
+  /// Close code used instead of answering `join`.
+  int? closeOnJoin;
+
+  /// When true `GET /api/rooms/ABC234` answers 404.
+  bool roomGone = false;
+
+  /// How many pings get a pong before the socket goes silent.
+  int pongs = 0;
+  final pings = <String>[];
 
   String get baseUrl => 'http://127.0.0.1:${server.port}';
 
@@ -30,6 +41,13 @@ class _FakeHubServer {
         return;
       }
       if (request.method == 'GET' && path == '/api/rooms/ABC234') {
+        infoRequests++;
+        if (roomGone) {
+          await _json(request.response, 404, {
+            'error': {'code': 'not_found', 'message': 'No existe esa sala'},
+          });
+          return;
+        }
         await _json(request.response, 200, {
           'exists': true,
           'players': 1,
@@ -56,6 +74,11 @@ class _FakeHubServer {
           list.add(map);
           if (map['type'] == 'join') {
             joins.add(map);
+            final closeCode = closeOnJoin;
+            if (closeCode != null) {
+              unawaited(socket.close(closeCode, 'bye'));
+              return;
+            }
             if (map['token'] == 'bad-token') {
               socket.add(
                 jsonEncode({
@@ -105,6 +128,12 @@ class _FakeHubServer {
                 },
               }),
             );
+          } else if (map['type'] == 'ping') {
+            pings.add(raw);
+            if (pongs > 0) {
+              pongs--;
+              socket.add('{"type":"pong"}');
+            }
           } else if (map['type'] == 'chat') {
             socket.add(
               jsonEncode({
@@ -156,7 +185,8 @@ class _FakeHubServer {
   }
 
   Future<void> stop() async {
-    for (final socket in sockets) {
+    // A reconnect may still be landing while the sockets close.
+    for (final socket in sockets.toList()) {
       await socket.close();
     }
     await server.close(force: true);
@@ -348,5 +378,159 @@ void main() {
     final message = await error.future.timeout(const Duration(seconds: 3));
     expect(message.code, 'invalid_token');
     expect(message.message, 'El token de reconexión no es válido');
+  });
+
+  OnlineClient fastClient(
+    _FakeHubServer hub, {
+    Duration pingInterval = const Duration(seconds: 25),
+    Duration pongTimeout = const Duration(seconds: 10),
+  }) => OnlineClient(
+    api: OnlineApi(baseUrl: hub.baseUrl),
+    reconnectBaseDelay: const Duration(milliseconds: 20),
+    reconnectMaxDelay: const Duration(milliseconds: 40),
+    pingInterval: pingInterval,
+    pongTimeout: pongTimeout,
+  );
+
+  Future<_FakeHubServer> startHub() async {
+    final hub = _FakeHubServer();
+    await hub.start();
+    addTearDown(hub.stop);
+    return hub;
+  }
+
+  test('join advertises the strokeDelta capability (F18)', () async {
+    final hub = await startHub();
+    final client = fastClient(hub);
+    addTearDown(client.close);
+    client.connect('ABC234', 'Ana');
+    await _waitFor(() => hub.joins.length == 1);
+    expect(hub.joins.single['caps'], ['strokeDelta']);
+    await hub.dropCurrentSocket();
+    await _waitFor(() => hub.joins.length == 2);
+    expect(hub.joins[1]['caps'], ['strokeDelta']);
+  });
+
+  test('close code 4001 stops reconnecting (F4)', () async {
+    final hub = await startHub();
+    final client = fastClient(hub);
+    addTearDown(client.close);
+    client.connect('ABC234', 'Ana');
+    await _waitFor(() => client.playerId == 'p1');
+    await hub.sockets.last.close(4001, 'replaced');
+    await _waitFor(() => client.status == OnlineConnectionStatus.replaced);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(hub.joins.length, 1);
+    expect(hub.infoRequests, 0);
+  });
+
+  test('a missing room found after the upgrade is fatal (F4)', () async {
+    final hub = await startHub();
+    hub
+      ..closeOnJoin = 1000
+      ..roomGone = true;
+    final client = fastClient(hub);
+    addTearDown(client.close);
+    final errors = <ErrorMessage>[];
+    client.events.listen((event) {
+      if (event case ServerEvent(message: final ErrorMessage error)) {
+        errors.add(error);
+      }
+    });
+    client.connect('ABC234', 'Ana');
+    await _waitFor(() => errors.isNotEmpty);
+    expect(errors.single.code, 'not_found');
+    expect(errors.single.message, 'No existe esa sala');
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(hub.joins.length, 1);
+    expect(client.status, OnlineConnectionStatus.closed);
+  });
+
+  test('close code 4404 after joined also checks the room (F4)', () async {
+    final hub = await startHub();
+    final client = fastClient(hub);
+    addTearDown(client.close);
+    client.connect('ABC234', 'Ana');
+    await _waitFor(() => client.playerId == 'p1');
+    hub.roomGone = true;
+    await hub.sockets.last.close(4404, 'room not found');
+    await _waitFor(() => client.status == OnlineConnectionStatus.closed);
+    expect(hub.infoRequests, 1);
+    expect(hub.joins.length, 1);
+  });
+
+  test(
+    'a socket ending before joined keeps the backoff if the room exists',
+    () async {
+      final hub = await startHub();
+      hub.closeOnJoin = 1000;
+      final client = fastClient(hub);
+      addTearDown(client.close);
+      client.connect('ABC234', 'Ana');
+      await _waitFor(() => hub.joins.length >= 2);
+      expect(hub.infoRequests, greaterThanOrEqualTo(1));
+    },
+  );
+
+  test('pings and reconnects when a pong stops arriving (F13)', () async {
+    final hub = await startHub();
+    hub.pongs = 1;
+    final client = fastClient(
+      hub,
+      pingInterval: const Duration(milliseconds: 30),
+      pongTimeout: const Duration(milliseconds: 60),
+    );
+    addTearDown(client.close);
+    client.connect('ABC234', 'Ana');
+    await _waitFor(() => hub.joins.length >= 2);
+    expect(hub.pings.first, '{"type":"ping"}');
+    // The new socket never saw a pong, so silence does not kill it.
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(hub.joins.length, 2);
+  });
+
+  test('a server without pong support is never dropped (F13)', () async {
+    final hub = await startHub();
+    final client = fastClient(
+      hub,
+      pingInterval: const Duration(milliseconds: 20),
+      pongTimeout: const Duration(milliseconds: 30),
+    );
+    addTearDown(client.close);
+    client.connect('ABC234', 'Ana');
+    await _waitFor(() => hub.pings.length >= 3);
+    expect(hub.joins.length, 1);
+  });
+
+  test('close leaves no heartbeat timer behind (F13)', () async {
+    final hub = await startHub();
+    hub.pongs = 1;
+    const pingInterval = Duration(milliseconds: 37);
+    const pongTimeout = Duration(milliseconds: 4321);
+    final timers = <Timer>[];
+    final spec = ZoneSpecification(
+      createTimer: (self, parent, zone, duration, callback) {
+        final timer = parent.createTimer(zone, duration, callback);
+        if (duration == pongTimeout) timers.add(timer);
+        return timer;
+      },
+      createPeriodicTimer: (self, parent, zone, period, callback) {
+        final timer = parent.createPeriodicTimer(zone, period, callback);
+        if (period == pingInterval) timers.add(timer);
+        return timer;
+      },
+    );
+    await runZoned(() async {
+      final client = fastClient(
+        hub,
+        pingInterval: pingInterval,
+        pongTimeout: pongTimeout,
+      );
+      client.connect('ABC234', 'Ana');
+      await _waitFor(() => hub.pings.length >= 2);
+      await client.close();
+    }, zoneSpecification: spec);
+    expect(timers.length, greaterThanOrEqualTo(2));
+    expect(timers.where((timer) => timer.isActive), isEmpty);
   });
 }
