@@ -10,7 +10,7 @@ people out, and find every impostor before they reach parity.
 - "Cómo se juega" help sheet next to PARTIDA explains every mode and role
 - Optional roles: Mr. White (no word, wins alone by guessing) and Bufón (wins alone if voted out), 5+ players each
 - Release notes for every version in Ajustes → Novedades
-- **Jugar online**: create a room or join by code from the app or the web PWA (https://importor.vercel.app) — Clásico, Incógnito and Caos with private cards, clues, secret votes, last chance and chat
+- **Jugar online**: create a room or join by code from the app or the web PWA (https://importor.vercel.app) — the eight modes with private cards, secret votes, last chance, chat and open-mic voice
 - Eight themes and the "Los Sospechosos" characters
 - No internet, no accounts, no payments during play (the network is used only to look for updates and to send bug reports or suggestions; the local game is fully offline)
 
@@ -33,10 +33,31 @@ to Issues: read and write on this repository). Deploy with
 ## Develop
 
 ```bash
-flutter test          # unit and widget tests
-flutter analyze
+tool/check.sh             # every suite: app, server, web, relay and frontdoor
+tool/check.sh server web  # only those packages
 flutter build apk --debug
 ```
+
+GitHub Actions runs the same checks on every pull request.
+
+## Deploy the online part
+
+| Piece | Where | How |
+| --- | --- | --- |
+| `server/` + `web/` | Cloudflare Worker | `cd web && npm run deploy` |
+| `relay/` | Cloudflare Worker | `cd relay && npx wrangler deploy` |
+| `frontdoor/` + `web/` | Vercel, importor.vercel.app | `tool/deploy_vercel.sh` |
+
+Deploy the server before the front door and before releasing the app: new servers understand old
+clients, not the other way around. Deploying the server disconnects open rooms for a moment.
+
+Visitors that come through Vercel share its addresses, so the limits per visitor (rooms created,
+reports sent) need a secret known to the three pieces. Without it everything works, but those
+visitors share one limit. Generate it once with `openssl rand -hex 32` and store it with:
+
+- `cd server && npx wrangler secret put FRONTDOOR_SECRET`
+- `cd relay && npx wrangler secret put FRONTDOOR_SECRET`
+- `vercel env add FRONTDOOR_SECRET production`, then deploy the front door again
 
 ## Release
 
@@ -44,9 +65,10 @@ Releases are signed with the release keystore referenced by `android/key.propert
 (never committed). Losing that keystore means installed copies can no longer update.
 
 1. Bump `version:` in `pubspec.yaml` (for example `0.2.0+2`; the number after `+` must grow).
-2. Run `tool/release.sh "Qué cambió"`.
+2. Commit and push it: the release tags that commit.
+3. Run `tool/release.sh "Qué cambió"`.
 
-The script builds the signed APK, writes `update.json` (version, APK URL and SHA-256) and
+The script runs every suite, builds the signed APK for ARM phones, writes `update.json` (version, APK URL and SHA-256) and
 publishes both as a GitHub release. The app reads
 `releases/latest/download/update.json`, downloads the APK, checks its SHA-256 and opens the
 system installer.

@@ -47,6 +47,17 @@ android {
         }
     }
 
+    // Phones are ARM: x86_64 only serves emulators and used to add about 35 MB
+    // to every download. tool/release.sh skips Flutter's own x86_64 libraries;
+    // this drops the ones that plugins bundle (WebRTC).
+    packaging {
+        jniLibs {
+            if (gradle.startParameter.taskNames.any { it.contains("Release") }) {
+                excludes += listOf("lib/x86/**", "lib/x86_64/**")
+            }
+        }
+    }
+
     buildTypes {
         release {
             signingConfig = if (keystorePropertiesFile.exists()) {

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Publishes a GitHub release that the in-app updater (S14) can install.
 #   1. Bump `version:` in pubspec.yaml (e.g. 0.2.0+2; the +N code must grow).
-#   2. tool/release.sh "Qué cambió en esta versión"
-# Needs android/key.properties (release keystore) and `gh` logged in.
+#   2. Commit it and push the branch: the release tags that exact commit.
+#   3. tool/release.sh "Qué cambió en esta versión"
+# Runs every test suite before building. Needs android/key.properties (release keystore) and `gh` logged in.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 repo=Ranta2025/el-impostor
@@ -12,6 +13,11 @@ if [[ ! -f android/key.properties ]]; then
   echo "android/key.properties is missing: refusing to publish a debug-signed APK." >&2
   exit 1
 fi
+if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+  echo "There are uncommitted changes: commit them so the release can be rebuilt from its tag." >&2
+  exit 1
+fi
+commit=$(git rev-parse HEAD)
 version=$(sed -n 's/^version: *//p' pubspec.yaml | awk '{print $1}')
 name=${version%%+*}
 code=${version##*+}
@@ -21,6 +27,10 @@ if [[ -z "$name" || -z "$code" || "$name" == "$code" || ! "$code" =~ ^[0-9]+$ ]]
 fi
 if gh release view "v$name" --repo "$repo" >/dev/null 2>&1; then
   echo "Release v$name already exists; bump the version first." >&2
+  exit 1
+fi
+if ! gh api "repos/$repo/commits/$commit" --silent 2>/dev/null; then
+  echo "Commit $commit is not on GitHub yet: push the branch first." >&2
   exit 1
 fi
 # The app only compares versionCode (+N): it must be larger than the last
@@ -36,7 +46,13 @@ if [[ "$prev_url" =~ ^https:// ]]; then
   fi
 fi
 
-flutter build apk --release
+tool/check.sh
+
+flutter build apk --release --target-platform android-arm,android-arm64
+if unzip -l build/app/outputs/flutter-apk/app-release.apk | grep -q ' lib/x86'; then
+  echo "The APK still contains x86 libraries: refusing to publish it." >&2
+  exit 1
+fi
 mkdir -p dist
 cp build/app/outputs/flutter-apk/app-release.apk dist/el-impostor.apk
 sha=$(sha256sum dist/el-impostor.apk | cut -d' ' -f1)
@@ -55,7 +71,8 @@ PY
 # first because its slow upload may need a retry:
 #   gh release upload "v$name" dist/el-impostor.apk --repo "$repo" --clobber
 # and only then the manifest and the publish step.
-gh release create "v$name" --repo "$repo" --draft --title "El Impostor $name" --notes "$notes"
+gh release create "v$name" --repo "$repo" --target "$commit" --draft \
+  --title "El Impostor $name" --notes "$notes"
 gh release upload "v$name" dist/el-impostor.apk --repo "$repo"
 gh release upload "v$name" dist/update.json --repo "$repo"
 gh release edit "v$name" --repo "$repo" --draft=false --latest
