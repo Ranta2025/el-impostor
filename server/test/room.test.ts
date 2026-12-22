@@ -385,6 +385,14 @@ describe('clue phase (S9)', () => {
     const observer = seats.find((seat) => seat.id !== thirdSpeaker.id)!;
     const closeMark = observer.client.mark();
     thirdSpeaker.client.close();
+    await observer.client.waitForType(
+      'lobby',
+      (message) =>
+        message.players.find((player) => player.id === thirdSpeaker.id)?.connected === false,
+      { from: closeMark },
+    );
+    // The turn is held for the grace period; the alarm then skips it.
+    expect(await runRoomAlarm(code)).toBe(true);
     const votePhase = await observer.client.waitForType(
       'phase',
       (phase) => phase.phase === 'vote' && phase.round === 1,
@@ -598,15 +606,19 @@ describe('game flows (S9/S10/S16)', () => {
       hint: true,
       rounds: 1,
     });
-    const impostor = impostorsOf(seats, cards)[0]!;
-    const citizen = citizensOf(seats, cards)[0]!;
+    // The card does not say who the impostor is: only its word differs.
+    const words = seats.map((seat) => cards.get(seat.id)!.word);
+    const impostor = seats.find(
+      (seat, index) => words.indexOf(words[index]) === words.lastIndexOf(words[index]),
+    )!;
+    const citizen = seats.find((seat) => seat !== impostor)!;
     const impostorCard = cards.get(impostor.id)!;
     const citizenCard = cards.get(citizen.id)!;
-    expect(impostorCard.role).toBe('impostor');
+    expect(impostorCard.role).toBe('citizen');
     expect(impostorCard.showsImpostorLabel).toBe(false);
-    expect(impostorCard.fakeWord).toBeTruthy();
-    expect(impostorCard.fakeWord).not.toBe(citizenCard.word);
-    expect(impostorCard.word).toBeUndefined();
+    expect(impostorCard.word).toBeTruthy();
+    expect(impostorCard.word).not.toBe(citizenCard.word);
+    expect(impostorCard.fakeWord).toBeUndefined();
     expect(impostorCard.hint).toBeUndefined();
     expect(impostorCard.category).toBe('Comida');
     expect(citizenCard.role).toBe('citizen');

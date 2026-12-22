@@ -11,19 +11,26 @@ import {
   MAX_CLUE_LENGTH,
   MAX_MESSAGE_BYTES,
   MAX_PLAYERS,
+  MAX_STROKE_MESSAGE_BYTES,
   MAX_STROKE_POINTS,
   MAX_STROKES,
   MAX_VOICE_MEMBERS,
   MAX_VOICE_SIGNAL_BYTES,
   MIN_PLAYERS,
   MIN_PLAYERS_WITH_OPTIONAL_ROLE,
+  PING_FRAME,
+  PONG_FRAME,
   RECONNECT_GRACE_MS,
   ROOM_EXPIRY_MS,
   SOCKET_LIMIT,
   SOCKET_WINDOW_MS,
+  STROKE_DECIMALS,
+  TURN_GRACE_MS,
   VOTE_DURATION_MS,
   type CardMessage,
   type ChatBroadcastMessage,
+  type ClientCapability,
+  type ClueEntry,
   type DrawStroke,
   type EliminatedMessage,
   type ErrorCode,
@@ -44,6 +51,7 @@ import {
   type ServerMessage,
   type SystemMessage,
   type VoiceMember,
+  type VoteBroadcastMessage,
 } from '../../shared/protocol';
 import { CATALOG, catalogByIds, normalizeWord } from './catalog';
 import type { Env } from './env';
@@ -119,6 +127,15 @@ interface StoredLastElimination {
   tieBreakCandidates: string[];
 }
 
+/** A disconnected speaker's pending skip (F9), bound to one turn. */
+interface StoredTurnGrace {
+  at: number;
+  playerId: string;
+  phase: RoomPhase;
+  round: number;
+  lap: number;
+}
+
 interface StoredRoomState {
   version: 1;
   code: string;
@@ -150,10 +167,36 @@ interface StoredRoomState {
   drawLapTotal: number;
   /** Voice call members in join order (S45); missing in rooms stored before voice. */
   voice: VoiceMember[];
+  /** Clues of the current clue round (F5); absent until a clue round starts. */
+  clues?: ClueEntry[];
+  /** Pending skip of a disconnected speaker (F9). */
+  turnGrace?: StoredTurnGrace | null;
 }
 
 interface SocketAttachment {
   playerId: string | null;
+  caps: ClientCapability[];
+}
+
+const KNOWN_CAPS: readonly ClientCapability[] = ['strokeDelta'];
+
+function parseCaps(raw: unknown): ClientCapability[] {
+  if (!Array.isArray(raw)) return [];
+  return KNOWN_CAPS.filter((cap) => raw.includes(cap));
+}
+
+/** Phase and vote messages with a deadline also carry the server clock (F11). */
+function withServerNow(message: ServerMessage): ServerMessage {
+  if (message.type === 'phase') {
+    if (message.voteDeadline === undefined && message.questionDeadline === undefined) {
+      return message;
+    }
+    return { ...message, serverNow: Date.now() };
+  }
+  if (message.type === 'vote' && message.voteDeadline !== undefined) {
+    return { ...message, serverNow: Date.now() };
+  }
+  return message;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -198,6 +241,11 @@ function guessKey(value: string): string {
   return normalizeWord(value).replace(/\s+/g, '');
 }
 
+function roundCoordinate(value: number): number {
+  const scale = 10 ** STROKE_DECIMALS;
+  return Math.round(value * scale) / scale;
+}
+
 function parseStrokePoints(raw: unknown): Array<[number, number]> | null {
   if (!Array.isArray(raw)) return null;
   if (raw.length < 1 || raw.length > MAX_STROKE_POINTS) return null;
@@ -218,7 +266,7 @@ function parseStrokePoints(raw: unknown): Array<[number, number]> | null {
     ) {
       return null;
     }
-    points.push([x, y]);
+    points.push([roundCoordinate(x), roundCoordinate(y)]);
   }
   return points;
 }
@@ -234,6 +282,7 @@ export class Room implements DurableObject {
   constructor(ctx: DurableObjectState, env: Env) {
     this.ctx = ctx;
     this.env = env;
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_FRAME, PONG_FRAME));
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -297,10 +346,16 @@ export class Room implements DurableObject {
 
   private async load(): Promise<StoredRoomState | null> {
     if (this.loaded) return this.state;
-    this.ensureSchema();
-    const rows = this.ctx.storage.sql
-      .exec<{ json: string }>('SELECT json FROM room_state WHERE id = 1')
+    // Reading must not create the table: unknown codes leave no storage (F19).
+    const tables = this.ctx.storage.sql
+      .exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'room_state'")
       .toArray();
+    const rows =
+      tables.length === 0
+        ? []
+        : this.ctx.storage.sql
+            .exec<{ json: string }>('SELECT json FROM room_state WHERE id = 1')
+            .toArray();
     if (rows.length === 0) {
       this.state = null;
       this.loaded = true;
@@ -351,11 +406,13 @@ export class Room implements DurableObject {
   private async save(): Promise<void> {
     if (this.state === null) return;
     this.ensureSchema();
+    // Schedule first so the stored alarmAt matches the alarm that was set.
+    const alarm = this.scheduleNextAlarm(Date.now());
     this.ctx.storage.sql.exec(
       'INSERT OR REPLACE INTO room_state (id, json) VALUES (1, ?)',
       JSON.stringify(this.state),
     );
-    await this.scheduleNextAlarm(Date.now());
+    await alarm;
   }
 
   private async createRoom(code: string): Promise<void> {
@@ -410,30 +467,60 @@ export class Room implements DurableObject {
   private attachmentOf(ws: WebSocket): SocketAttachment {
     const raw: unknown = ws.deserializeAttachment();
     if (isRecord(raw) && (typeof raw.playerId === 'string' || raw.playerId === null)) {
-      return { playerId: raw.playerId };
+      return { playerId: raw.playerId, caps: parseCaps(raw.caps) };
     }
-    return { playerId: null };
+    return { playerId: null, caps: [] };
   }
 
-  private setAttachment(ws: WebSocket, playerId: string | null): void {
-    ws.serializeAttachment({ playerId } satisfies SocketAttachment);
+  private setAttachment(
+    ws: WebSocket,
+    playerId: string | null,
+    caps: ClientCapability[],
+  ): void {
+    ws.serializeAttachment({ playerId, caps } satisfies SocketAttachment);
   }
 
   private sendTo(ws: WebSocket, message: ServerMessage): void {
     try {
-      ws.send(JSON.stringify(message));
+      ws.send(JSON.stringify(withServerNow(message)));
     } catch {
       // The socket is already closing.
     }
   }
 
-  private broadcast(state: StoredRoomState, message: ServerMessage): void {
+  /** `delta`, when given, replaces `message` for `strokeDelta` sockets (F18). */
+  private broadcast(
+    state: StoredRoomState,
+    message: ServerMessage,
+    delta?: ServerMessage,
+  ): void {
     for (const ws of this.ctx.getWebSockets()) {
-      const playerId = this.attachmentOf(ws).playerId;
+      const { playerId, caps } = this.attachmentOf(ws);
       if (playerId === null) continue;
       if (!this.isActivePlayer(state, playerId)) continue;
-      this.sendTo(ws, message);
+      this.sendTo(
+        ws,
+        delta !== undefined && caps.includes('strokeDelta') ? delta : message,
+      );
     }
+  }
+
+  /** Broadcasts a phase; after a new stroke, delta clients only get that stroke. */
+  private broadcastPhase(
+    state: StoredRoomState,
+    message: PhaseMessage,
+    newStroke?: DrawStroke,
+  ): void {
+    if (newStroke === undefined) {
+      this.broadcast(state, message);
+      return;
+    }
+    const { strokes, ...rest } = message;
+    this.broadcast(state, message, {
+      ...rest,
+      newStroke,
+      strokeCount: strokes?.length ?? state.strokes.length,
+    });
   }
 
   private broadcastExcept(
@@ -601,7 +688,7 @@ export class Room implements DurableObject {
       state.nextPlayerId += 1;
       state.players.push(player);
       if (state.hostId === null) state.hostId = player.id;
-      this.markConnected(ws, state, player);
+      this.markConnected(ws, state, player, parseCaps(raw.caps));
       const joined = this.joinedMessage(state, player);
       this.sendTo(ws, joined);
       this.replayChat(ws, state);
@@ -618,7 +705,7 @@ export class Room implements DurableObject {
     }
 
     // Reconnect with the stored token: restore the same player and private view.
-    this.markConnected(ws, state, player);
+    this.markConnected(ws, state, player, parseCaps(raw.caps));
     const joined = this.joinedMessage(state, player);
     this.sendTo(ws, joined);
     this.replayChat(ws, state);
@@ -638,8 +725,10 @@ export class Room implements DurableObject {
     ws: WebSocket,
     state: StoredRoomState,
     player: StoredPlayer,
+    caps: ClientCapability[],
   ): void {
-    this.setAttachment(ws, player.id);
+    this.setAttachment(ws, player.id, caps);
+    if (state.turnGrace?.playerId === player.id) state.turnGrace = null;
     for (const other of this.ctx.getWebSockets()) {
       if (other === ws) continue;
       if (this.attachmentOf(other).playerId !== player.id) continue;
@@ -756,6 +845,7 @@ export class Room implements DurableObject {
         speakerId: order[state.speakerIndex],
         order,
         ...this.phaseExtras(state, round),
+        ...this.clueView(state),
       });
     } else if (state.phase === 'draw') {
       this.sendTo(ws, {
@@ -796,9 +886,12 @@ export class Room implements DurableObject {
         order,
         votedIds: Object.keys(state.votes),
         ...this.phaseExtras(state, round),
+        ...this.clueView(state),
         ...(state.voteDeadline === null ? {} : { voteDeadline: state.voteDeadline }),
       });
     } else if (state.phase === 'lastChance') {
+      const eliminated = this.eliminatedMessage(state, round.number);
+      if (eliminated !== null) this.sendTo(ws, eliminated);
       this.sendTo(ws, {
         ...base,
         phase: 'lastChance',
@@ -813,13 +906,41 @@ export class Room implements DurableObject {
     }
   }
 
+  private clueView(state: StoredRoomState): { clues?: ClueEntry[] } {
+    return state.clues === undefined ? {} : { clues: [...state.clues] };
+  }
+
+  private eliminatedMessage(
+    state: StoredRoomState,
+    round: number,
+  ): EliminatedMessage | null {
+    const last = state.lastElimination;
+    if (last === null) return null;
+    const player = state.players.find((candidate) => candidate.id === last.playerId);
+    if (player === undefined) return null;
+    return {
+      type: 'eliminated',
+      round,
+      playerId: last.playerId,
+      name: player.name,
+      role: last.role,
+      tieBreak: last.tieBreak,
+      tieBreakCandidates: last.tieBreakCandidates,
+    };
+  }
+
   private cardMessage(round: NonNullable<Game['current']>, playerIndex: number): CardMessage {
     const card = round.cardFor(playerIndex);
     const message: CardMessage = {
       type: 'card',
       round: round.number,
       mode: round.mode,
-      role: card.role,
+      // In Incógnito and Preguntas the impostor must not learn the role (F16).
+      role:
+        card.role === 'impostor' &&
+        (round.mode === 'incognito' || round.mode === 'preguntas')
+          ? 'citizen'
+          : card.role,
       showsImpostorLabel: card.showsImpostorLabel,
     };
     if (card.categoryName !== null) {
@@ -827,9 +948,11 @@ export class Room implements DurableObject {
       message.categoryId = round.category.id;
     }
     if (card.role === 'impostor') {
-      if (round.mode === 'incognito') {
-        if (card.text !== null) message.fakeWord = card.text;
-      } else if (round.mode === 'dosPalabras' || round.mode === 'camaleon') {
+      if (
+        round.mode === 'incognito' ||
+        round.mode === 'dosPalabras' ||
+        round.mode === 'camaleon'
+      ) {
         if (card.text !== null) message.word = card.text;
       } else if (round.mode === 'preguntas') {
         // Preguntas cards carry only their question, never a hint or word.
@@ -997,6 +1120,7 @@ export class Room implements DurableObject {
     if (state.expiryAt !== null) deadlines.push(state.expiryAt);
     if (state.voteDeadline !== null) deadlines.push(state.voteDeadline);
     if (state.questionDeadline !== null) deadlines.push(state.questionDeadline);
+    if (state.turnGrace) deadlines.push(state.turnGrace.at);
     if (deadlines.length === 0) {
       state.alarmAt = null;
       await this.ctx.storage.deleteAlarm();
@@ -1013,6 +1137,8 @@ export class Room implements DurableObject {
     now: number,
   ): void {
     state.phase = 'clue';
+    state.clues = [];
+    state.turnGrace = null;
     state.speakerIndex = 0;
     state.votes = {};
     state.readyIds = [];
@@ -1032,9 +1158,10 @@ export class Room implements DurableObject {
     while (state.speakerIndex < order.length) {
       const id = order[state.speakerIndex]!;
       const player = state.players.find((candidate) => candidate.id === id);
-      if (player?.connected) break;
+      if (player?.connected || this.hasTurnGrace(state, game, id)) break;
       state.speakerIndex += 1;
     }
+    this.dropStaleTurnGrace(state, order);
     if (state.speakerIndex >= order.length) {
       this.enterVotePhase(state, game, now);
       return;
@@ -1057,6 +1184,7 @@ export class Room implements DurableObject {
     now: number,
   ): void {
     state.phase = 'answer';
+    state.turnGrace = null;
     state.speakerIndex = 0;
     state.votes = {};
     state.readyIds = [];
@@ -1076,9 +1204,10 @@ export class Room implements DurableObject {
     while (state.speakerIndex < order.length) {
       const id = order[state.speakerIndex]!;
       const player = state.players.find((candidate) => candidate.id === id);
-      if (player?.connected) break;
+      if (player?.connected || this.hasTurnGrace(state, game, id)) break;
       state.speakerIndex += 1;
     }
+    this.dropStaleTurnGrace(state, order);
     if (state.speakerIndex >= order.length) {
       this.enterQuestionReveal(state, game, now);
       return;
@@ -1124,6 +1253,7 @@ export class Room implements DurableObject {
     continueRound: boolean,
   ): void {
     state.phase = 'draw';
+    state.turnGrace = null;
     state.speakerIndex = 0;
     state.votes = {};
     state.readyIds = [];
@@ -1144,6 +1274,7 @@ export class Room implements DurableObject {
     state: StoredRoomState,
     game: Game,
     now: number,
+    newStroke?: DrawStroke,
   ): void {
     const round = game.current;
     if (round === null) return;
@@ -1152,16 +1283,21 @@ export class Room implements DurableObject {
       while (state.speakerIndex < order.length) {
         const id = order[state.speakerIndex]!;
         const player = state.players.find((candidate) => candidate.id === id);
-        if (player?.connected) {
-          this.broadcast(state, {
-            type: 'phase',
-            phase: 'draw',
-            round: round.number,
-            totalRounds: state.settings.rounds,
-            speakerId: id,
-            order,
-            ...this.phaseExtras(state, round),
-          });
+        if (player?.connected || this.hasTurnGrace(state, game, id)) {
+          this.dropStaleTurnGrace(state, order);
+          this.broadcastPhase(
+            state,
+            {
+              type: 'phase',
+              phase: 'draw',
+              round: round.number,
+              totalRounds: state.settings.rounds,
+              speakerId: id,
+              order,
+              ...this.phaseExtras(state, round),
+            },
+            newStroke,
+          );
           return;
         }
         state.speakerIndex += 1;
@@ -1171,8 +1307,36 @@ export class Room implements DurableObject {
         state.speakerIndex = 0;
         continue;
       }
-      this.enterVotePhase(state, game, now);
+      this.enterVotePhase(state, game, now, newStroke);
       return;
+    }
+  }
+
+  private hasTurnGrace(state: StoredRoomState, game: Game, playerId: string): boolean {
+    const grace = state.turnGrace;
+    return (
+      !!grace &&
+      grace.playerId === playerId &&
+      grace.phase === state.phase &&
+      grace.round === game.current?.number &&
+      grace.lap === state.drawLap
+    );
+  }
+
+  /** The grace dies as soon as the turn moves to anybody else (F9). */
+  private dropStaleTurnGrace(state: StoredRoomState, order: string[]): void {
+    if (state.turnGrace && order[state.speakerIndex] !== state.turnGrace.playerId) {
+      state.turnGrace = null;
+    }
+  }
+
+  private advanceTurn(state: StoredRoomState, game: Game, now: number): void {
+    if (state.phase === 'clue') {
+      this.advanceSpeakerOrVote(state, game, now);
+    } else if (state.phase === 'draw') {
+      this.advanceDrawOrVote(state, game, now);
+    } else {
+      this.advanceAnswerOrReveal(state, game, now);
     }
   }
 
@@ -1204,26 +1368,32 @@ export class Room implements DurableObject {
     state: StoredRoomState,
     game: Game,
     now: number,
+    newStroke?: DrawStroke,
   ): void {
     const round = game.current;
     if (round === null) return;
     state.phase = 'vote';
+    state.turnGrace = null;
     state.votes = {};
     state.questionDeadline = null;
     state.voteDeadline =
       round.mode !== 'infiltrado' && state.settings.contrarreloj
         ? now + VOTE_DURATION_MS
         : null;
-    this.broadcast(state, {
-      type: 'phase',
-      phase: 'vote',
-      round: round.number,
-      totalRounds: state.settings.rounds,
-      order: this.currentOrder(state, game),
-      votedIds: [],
-      ...this.phaseExtras(state, round),
-      ...(state.voteDeadline === null ? {} : { voteDeadline: state.voteDeadline }),
-    });
+    this.broadcastPhase(
+      state,
+      {
+        type: 'phase',
+        phase: 'vote',
+        round: round.number,
+        totalRounds: state.settings.rounds,
+        order: this.currentOrder(state, game),
+        votedIds: [],
+        ...this.phaseExtras(state, round),
+        ...(state.voteDeadline === null ? {} : { voteDeadline: state.voteDeadline }),
+      },
+      newStroke,
+    );
   }
 
   private validateSettingsInput(
@@ -1440,6 +1610,8 @@ export class Room implements DurableObject {
     state.drawLap = 1;
     state.drawLapTotal = DEFAULT_DRAW_LAPS;
     state.lastElimination = null;
+    state.clues = undefined;
+    state.turnGrace = null;
     state.game = game.snapshot();
     const round = game.current!;
     if (mode === 'infiltrado') {
@@ -1501,21 +1673,26 @@ export class Room implements DurableObject {
       round: round.number,
       playerId: player.id,
       readyIds,
-      total: this.activeCount(state),
+      total: this.currentOrder(state, game).length,
     });
     const activeIds = this.currentOrder(state, game);
     if (activeIds.every((id) => readyIds.includes(id))) {
-      if (round.mode === 'dibujo') {
-        this.enterDrawPhase(state, game, now, false);
-      } else if (round.mode === 'preguntas') {
-        this.enterAnswerPhase(state, game, now);
-      } else if (round.mode === 'infiltrado') {
-        this.enterQuestioningPhase(state, game, now);
-      } else {
-        this.enterCluePhase(state, game, now);
-      }
+      this.leaveReadyPhase(state, game, now);
     }
     await this.save();
+  }
+
+  private leaveReadyPhase(state: StoredRoomState, game: Game, now: number): void {
+    const mode = game.current?.mode;
+    if (mode === 'dibujo') {
+      this.enterDrawPhase(state, game, now, false);
+    } else if (mode === 'preguntas') {
+      this.enterAnswerPhase(state, game, now);
+    } else if (mode === 'infiltrado') {
+      this.enterQuestioningPhase(state, game, now);
+    } else {
+      this.enterCluePhase(state, game, now);
+    }
   }
 
   private async handleDealCards(
@@ -1649,9 +1826,10 @@ export class Room implements DurableObject {
       this.sendTo(ws, protocolError('invalid_stroke', 'El dibujo está lleno'));
       return;
     }
-    state.strokes.push({ playerId: player.id, points });
+    const stroke: DrawStroke = { playerId: player.id, points };
+    state.strokes.push(stroke);
     state.speakerIndex += 1;
-    this.advanceDrawOrVote(state, game, now);
+    this.advanceDrawOrVote(state, game, now, stroke);
     await this.save();
   }
 
@@ -1691,6 +1869,7 @@ export class Room implements DurableObject {
       name: player.name,
       text,
     });
+    state.clues?.push({ playerId: player.id, name: player.name, text });
     state.speakerIndex += 1;
     this.advanceSpeakerOrVote(state, game, now);
     await this.save();
@@ -1704,8 +1883,28 @@ export class Room implements DurableObject {
   ): Promise<void> {
     const game = this.currentGame(state);
     const round = game?.current ?? null;
-    if (game === null || round === null || state.phase !== 'clue') {
+    const phase = state.phase;
+    if (
+      game === null ||
+      round === null ||
+      (phase !== 'ready' && phase !== 'clue' && phase !== 'draw' && phase !== 'lastChance')
+    ) {
       this.sendTo(ws, protocolError('wrong_phase', 'No es momento de saltar turnos'));
+      return;
+    }
+    if (phase === 'ready' || phase === 'lastChance') {
+      if (state.hostId !== player.id) {
+        this.sendTo(ws, protocolError('not_host', 'Solo el anfitrión puede saltar este paso'));
+        return;
+      }
+      if (phase === 'ready') {
+        this.leaveReadyPhase(state, game, now);
+      } else {
+        const caught = state.lastElimination;
+        if (!round.awaitingEscapeGuess || caught === null) return;
+        this.resolveEscape(state, game, caught.playerId, false, now);
+      }
+      await this.save();
       return;
     }
     const order = this.currentOrder(state, game);
@@ -1718,7 +1917,7 @@ export class Room implements DurableObject {
       return;
     }
     state.speakerIndex += 1;
-    this.advanceSpeakerOrVote(state, game, now);
+    this.advanceTurn(state, game, now);
     await this.save();
   }
 
@@ -1762,7 +1961,7 @@ export class Room implements DurableObject {
     }
     state.votes[player.id] = target;
     const votedIds = Object.keys(state.votes);
-    this.broadcast(state, {
+    const voteMessage: VoteBroadcastMessage = {
       type: 'vote',
       round: round.number,
       voterId: player.id,
@@ -1770,7 +1969,9 @@ export class Room implements DurableObject {
       total: activeIds.length,
       ...this.phaseExtras(state, round),
       ...(state.voteDeadline === null ? {} : { voteDeadline: state.voteDeadline }),
-    });
+    };
+    const { strokes: _strokes, grid: _grid, ...slimVote } = voteMessage;
+    this.broadcast(state, voteMessage, slimVote);
     if (activeIds.every((id) => votedIds.includes(id))) {
       await this.resolveVote(state, game, now);
       return;
@@ -1948,11 +2149,25 @@ export class Room implements DurableObject {
     }
     const caughtIndex = this.playerIndex(state, player.id);
     const correct = this.isCorrectGuess(round, caughtIndex, wordRaw);
+    this.resolveEscape(state, game, player.id, correct, now);
+    await this.save();
+  }
+
+  /** Ends the last chance, whether guessed or skipped by the host (F14). */
+  private resolveEscape(
+    state: StoredRoomState,
+    game: Game,
+    playerId: string,
+    correct: boolean,
+    now: number,
+  ): void {
+    const round = game.current;
+    if (round === null) return;
     const result = game.finishEscape({ guessed: correct });
     const guessResult: GuessResultMessage = {
       type: 'guessResult',
       round: round.number,
-      playerId: player.id,
+      playerId,
       correct,
     };
     this.broadcast(state, guessResult);
@@ -1969,7 +2184,6 @@ export class Room implements DurableObject {
     } else {
       this.enterCluePhase(state, game, now);
     }
-    await this.save();
   }
 
   private async handleNextRound(
@@ -1991,7 +2205,11 @@ export class Room implements DurableObject {
       this.sendTo(ws, protocolError('wrong_phase', 'La ronda todavía no terminó'));
       return;
     }
-    if (game.isOver) {
+    const tooFew = this.activeCount(state) < minPlayersForMode(state.settings.mode);
+    if (game.isOver || tooFew) {
+      if (!game.isOver) {
+        this.broadcastSystem(state, 'No quedan jugadores suficientes para otra ronda', now);
+      }
       state.phase = 'final';
       state.voteDeadline = null;
       state.questionDeadline = null;
@@ -1999,15 +2217,8 @@ export class Room implements DurableObject {
       await this.save();
       return;
     }
-    if (this.activeCount(state) < 2) {
-      state.phase = 'final';
-      state.voteDeadline = null;
-      state.questionDeadline = null;
-      this.broadcast(state, this.finalMessage(state, game));
-      await this.save();
-      return;
-    }
-    const round = game.startRound();
+    const nextGame = this.dropUnplayableRoles(state, game, now);
+    const round = nextGame.startRound();
     state.phase = 'ready';
     state.readyIds = [];
     state.speakerIndex = 0;
@@ -2018,7 +2229,9 @@ export class Room implements DurableObject {
     state.drawLap = 1;
     state.drawLapTotal = DEFAULT_DRAW_LAPS;
     state.lastElimination = null;
-    state.game = game.snapshot();
+    state.clues = undefined;
+    state.turnGrace = null;
+    state.game = nextGame.snapshot();
     if (state.settings.mode === 'infiltrado') {
       state.phase = 'maestro';
       await this.save();
@@ -2030,23 +2243,79 @@ export class Room implements DurableObject {
         round: round.number,
         totalRounds: state.settings.rounds,
         maestroId: maestro?.id,
-        order: this.currentOrder(state, game),
+        order: this.currentOrder(state, nextGame),
       });
       void now;
       return;
     }
     await this.save();
-    this.sendCardsToConnected(state, game);
+    this.sendCardsToConnected(state, nextGame);
     this.broadcast(state, {
       type: 'phase',
       phase: 'ready',
       round: round.number,
       totalRounds: state.settings.rounds,
       readyIds: [],
-      order: this.currentOrder(state, game),
+      order: this.currentOrder(state, nextGame),
       ...this.phaseExtras(state, round),
     });
     void now;
+  }
+
+  /** Turns off, for the rest of the game, optional roles that lost their minimum (F7). */
+  private dropUnplayableRoles(state: StoredRoomState, game: Game, now: number): Game {
+    const active = this.activeCount(state);
+    if (active >= MIN_PLAYERS_WITH_OPTIONAL_ROLE) return game;
+    const { mrWhite, bufon } = game.settings;
+    if (!mrWhite && !bufon) return game;
+    for (const [enabled, label] of [
+      [mrWhite, 'Mr. White'],
+      [bufon, 'el Bufón'],
+    ] as const) {
+      if (!enabled) continue;
+      this.broadcastSystem(
+        state,
+        `Quedan menos de ${MIN_PLAYERS_WITH_OPTIONAL_ROLE} jugadores: ${label} queda desactivado`,
+        now,
+      );
+    }
+    const snapshot = game.snapshot();
+    snapshot.settings.mrWhite = false;
+    snapshot.settings.bufon = false;
+    return Game.restore(snapshot);
+  }
+
+  /** Back to the lobby with the same players and settings (F24). */
+  private async handlePlayAgain(
+    ws: WebSocket,
+    state: StoredRoomState,
+    player: StoredPlayer,
+  ): Promise<void> {
+    if (state.hostId !== player.id) {
+      this.sendTo(ws, protocolError('not_host', 'Solo el anfitrión puede jugar de nuevo'));
+      return;
+    }
+    if (state.phase !== 'final') {
+      this.sendTo(ws, protocolError('wrong_phase', 'La partida todavía no terminó'));
+      return;
+    }
+    state.players = this.activePlayers(state);
+    state.started = false;
+    state.phase = 'lobby';
+    state.game = null;
+    state.readyIds = [];
+    state.speakerIndex = 0;
+    state.votes = {};
+    state.lastElimination = null;
+    state.voteDeadline = null;
+    state.questionDeadline = null;
+    state.turnGrace = null;
+    state.clues = undefined;
+    state.strokes = [];
+    state.drawLap = 1;
+    state.drawLapTotal = DEFAULT_DRAW_LAPS;
+    await this.save();
+    this.broadcastLobby(state);
   }
 
   private async handleChat(
@@ -2186,6 +2455,13 @@ export class Room implements DurableObject {
       this.broadcastLobby(state);
       return;
     }
+    if (state.phase === 'final') {
+      // The podium stays on screen: no result or phase is sent again (F3).
+      game.markLeft(index);
+      state.game = game.snapshot();
+      this.broadcastLobby(state);
+      return;
+    }
     const phaseBefore = state.phase;
     const roundBefore = game.current;
     const oldOrder = roundBefore === null ? [] : this.currentOrder(state, game);
@@ -2225,13 +2501,7 @@ export class Room implements DurableObject {
           } else {
             state.speakerIndex = Math.min(state.speakerIndex, newOrder.length);
           }
-          if (phaseBefore === 'clue') {
-            this.advanceSpeakerOrVote(state, game, now);
-          } else if (phaseBefore === 'draw') {
-            this.advanceDrawOrVote(state, game, now);
-          } else {
-            this.advanceAnswerOrReveal(state, game, now);
-          }
+          this.advanceTurn(state, game, now);
         }
       } else if (phaseBefore === 'questionReveal') {
         if (wasActiveInRound) {
@@ -2303,15 +2573,7 @@ export class Room implements DurableObject {
       } else if (phaseBefore === 'ready') {
         const activeIds = this.currentOrder(state, game);
         if (activeIds.length > 0 && activeIds.every((id) => state.readyIds.includes(id))) {
-          if (round.mode === 'dibujo') {
-            this.enterDrawPhase(state, game, now, false);
-          } else if (round.mode === 'preguntas') {
-            this.enterAnswerPhase(state, game, now);
-          } else if (round.mode === 'infiltrado') {
-            this.enterQuestioningPhase(state, game, now);
-          } else {
-            this.enterCluePhase(state, game, now);
-          }
+          this.leaveReadyPhase(state, game, now);
         } else {
           this.broadcast(state, {
             type: 'phase',
@@ -2459,7 +2721,7 @@ export class Room implements DurableObject {
       bytes = message.byteLength;
       text = new TextDecoder().decode(message);
     }
-    if (bytes > MAX_VOICE_SIGNAL_BYTES) {
+    if (bytes > Math.max(MAX_VOICE_SIGNAL_BYTES, MAX_STROKE_MESSAGE_BYTES)) {
       try {
         ws.close(1009, 'Mensaje demasiado grande');
       } catch {
@@ -2491,7 +2753,13 @@ export class Room implements DurableObject {
       return;
     }
     const type = parsed.type;
-    if (bytes > MAX_MESSAGE_BYTES && type !== 'voiceSignal') {
+    const maxBytes =
+      type === 'drawStroke'
+        ? MAX_STROKE_MESSAGE_BYTES
+        : type === 'voiceSignal'
+          ? MAX_VOICE_SIGNAL_BYTES
+          : MAX_MESSAGE_BYTES;
+    if (bytes > maxBytes) {
       try {
         ws.close(1009, 'Mensaje demasiado grande');
       } catch {
@@ -2501,6 +2769,11 @@ export class Room implements DurableObject {
     }
     if (typeof type !== 'string') {
       this.sendTo(ws, protocolError('invalid_message', 'El mensaje no es válido'));
+      return;
+    }
+    if (type === 'ping') {
+      // Normally the auto-response answers; other spellings reach us (F13).
+      this.sendTo(ws, { type: 'pong' });
       return;
     }
     const attachment = this.attachmentOf(ws);
@@ -2565,6 +2838,9 @@ export class Room implements DurableObject {
         return;
       case 'drawStroke':
         await this.handleDrawStroke(ws, state, player, parsed, now);
+        return;
+      case 'playAgain':
+        await this.handlePlayAgain(ws, state, player);
         return;
       case 'chat':
         await this.handleChat(ws, state, player, parsed, now);
@@ -2632,14 +2908,16 @@ export class Room implements DurableObject {
         state.phase === 'answer')
     ) {
       const order = this.currentOrder(state, game);
-      if (order[state.speakerIndex] === playerId) {
-        if (state.phase === 'clue') {
-          this.advanceSpeakerOrVote(state, game, now);
-        } else if (state.phase === 'draw') {
-          this.advanceDrawOrVote(state, game, now);
-        } else {
-          this.advanceAnswerOrReveal(state, game, now);
-        }
+      const round = game.current;
+      if (order[state.speakerIndex] === playerId && round !== null) {
+        // The speaker keeps the turn for a while; the alarm skips it (F9).
+        state.turnGrace = {
+          at: now + TURN_GRACE_MS,
+          playerId,
+          phase: state.phase,
+          round: round.number,
+          lap: state.drawLap,
+        };
       }
     }
     this.broadcastLobby(state);
@@ -2685,6 +2963,10 @@ export class Room implements DurableObject {
       state.emptySince = null;
       state.expiryAt = null;
     }
+    const grace = state.turnGrace;
+    if (grace && grace.at <= dueAt) {
+      this.resolveTurnGrace(state, now);
+    }
     const timedGame = this.currentGame(state);
     if (
       timedGame !== null &&
@@ -2705,6 +2987,22 @@ export class Room implements DurableObject {
     }
     await this.scheduleNextAlarm(now);
     await this.save();
+  }
+
+  /** Skips the turn only if it is still the same one and its owner is away (F9). */
+  private resolveTurnGrace(state: StoredRoomState, now: number): void {
+    const grace = state.turnGrace;
+    const game = this.currentGame(state);
+    const stillHeld =
+      !!grace &&
+      game !== null &&
+      this.hasTurnGrace(state, game, grace.playerId) &&
+      this.currentOrder(state, game)[state.speakerIndex] === grace.playerId &&
+      !state.players.some((player) => player.id === grace.playerId && player.connected);
+    state.turnGrace = null;
+    if (!stillHeld || game === null) return;
+    state.speakerIndex += 1;
+    this.advanceTurn(state, game, now);
   }
 
   private async resolveVoteTimeout(
@@ -2756,13 +3054,9 @@ export class Room implements DurableObject {
   private async deleteRoom(closeReason = 'La sala expiró'): Promise<void> {
     this.state = null;
     this.loaded = true;
-    try {
-      this.ctx.storage.sql.exec('DROP TABLE IF EXISTS room_state');
-    } catch {
-      // already gone
-    }
     this.schemaReady = false;
     await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
     for (const ws of this.ctx.getWebSockets()) {
       try {
         ws.close(1000, closeReason);
@@ -2774,5 +3068,5 @@ export class Room implements DurableObject {
 }
 
 function wsSetEmptyAttachment(ws: WebSocket): void {
-  ws.serializeAttachment({ playerId: null } satisfies SocketAttachment);
+  ws.serializeAttachment({ playerId: null, caps: [] } satisfies SocketAttachment);
 }

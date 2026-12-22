@@ -39,6 +39,22 @@ export const DEFAULT_DRAW_LAPS = 2;
 /** Bounds for public drawing strokes (S52). */
 export const MAX_STROKE_POINTS = 500;
 export const MAX_STROKES = 200;
+/** A full stroke does not fit in MAX_MESSAGE_BYTES, so drawStroke gets its own cap (F1). */
+export const MAX_STROKE_MESSAGE_BYTES = 32 * 1024;
+/** Decimals kept for normalized stroke coordinates (F1). */
+export const STROKE_DECIMALS = 4;
+/** How long a disconnected speaker keeps the turn before it is skipped (F9). */
+export const TURN_GRACE_MS = 10 * 1000;
+/**
+ * Heartbeat (F13). The server answers these exact frames without waking the
+ * room, so clients must send PING_FRAME byte for byte.
+ */
+export const PING_FRAME = '{"type":"ping"}';
+export const PONG_FRAME = '{"type":"pong"}';
+/** The same player opened the room elsewhere: do not reconnect (F4). */
+export const CLOSE_REPLACED = 4001;
+/** The front door could not find the room: do not reconnect (F4). */
+export const CLOSE_ROOM_NOT_FOUND = 4404;
 
 export type GameMode =
   | 'classic'
@@ -109,10 +125,14 @@ export interface OwnPlayer {
 
 /* ------------------------------ client -> server ------------------------- */
 
+/** Optional features a client understands; clients up to 0.3.0 send none (F18). */
+export type ClientCapability = 'strokeDelta';
+
 export interface JoinMessage {
   type: 'join';
   name: string;
   token?: string;
+  caps?: ClientCapability[];
 }
 
 export interface SettingsMessage {
@@ -142,6 +162,7 @@ export interface ClueMessage {
   text: string;
 }
 
+/** Host moves on without the player holding up ready, clue, draw or lastChance (F14). */
 export interface SkipMessage {
   type: 'skip';
 }
@@ -183,6 +204,16 @@ export interface InfiltradoGuessedMessage {
 export interface DrawStrokeMessage {
   type: 'drawStroke';
   points: Array<[number, number]>;
+}
+
+/** Host sends the room back to the lobby after the final podium (F24). */
+export interface PlayAgainMessage {
+  type: 'playAgain';
+}
+
+/** Heartbeat; always sent as PING_FRAME (F13). */
+export interface PingMessage {
+  type: 'ping';
 }
 
 export interface ChatMessage {
@@ -229,6 +260,8 @@ export type ClientMessage =
   | DealCardsMessage
   | InfiltradoGuessedMessage
   | DrawStrokeMessage
+  | PlayAgainMessage
+  | PingMessage
   | ChatMessage
   | LeaveMessage
   | VoiceJoinMessage
@@ -282,6 +315,13 @@ export interface CardMessage {
   question?: string;
 }
 
+/** One clue already given in the current clue round (F5). */
+export interface ClueEntry {
+  playerId: string;
+  name: string;
+  text: string;
+}
+
 /** One public drawing stroke, normalized to a 0..1 square (S52). */
 export interface DrawStroke {
   playerId: string;
@@ -315,6 +355,16 @@ export interface PhaseMessage {
   lapTotal?: number;
   /** Dibujo public strokes in draw/vote/lastChance phases (S52). */
   strokes?: DrawStroke[];
+  /**
+   * Sent instead of `strokes` to `strokeDelta` clients when a stroke was just
+   * added (F18). `strokeCount` is the total including `newStroke`.
+   */
+  newStroke?: DrawStroke;
+  strokeCount?: number;
+  /** Server epoch ms when sent; clients use it to correct their clock (F11). */
+  serverNow?: number;
+  /** Clues so far; only in the private view sent on (re)join, replaces the list (F5). */
+  clues?: ClueEntry[];
 }
 
 export interface ReadyStateMessage {
@@ -343,8 +393,10 @@ export interface VoteBroadcastMessage {
   voteDeadline?: number;
   /** Camaleón public 4×4 grid (S49). */
   grid?: string[];
-  /** Dibujo public strokes while voting (S52). */
+  /** Dibujo public strokes while voting (S52); omitted for `strokeDelta` clients (F18). */
   strokes?: DrawStroke[];
+  /** Server epoch ms when sent, next to `voteDeadline` (F11). */
+  serverNow?: number;
 }
 
 export interface EliminatedMessage {
@@ -439,6 +491,11 @@ export interface SystemMessage {
   at: number;
 }
 
+/** Heartbeat answer; always PONG_FRAME (F13). */
+export interface PongMessage {
+  type: 'pong';
+}
+
 /** Delivered only to `to`; `from` is the sending voice member. */
 export interface VoiceSignalBroadcastMessage {
   type: 'voiceSignal';
@@ -503,6 +560,7 @@ export type ServerMessage =
   | ChatBroadcastMessage
   | SystemMessage
   | RoomClosedMessage
+  | PongMessage
   | VoiceSignalBroadcastMessage
   | ErrorMessage;
 

@@ -13,8 +13,8 @@ not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
 
 # Room-creation rate limit (POST /api/rooms, 10 per IP per hour).
-# Placeholder namespace id: create a real KV namespace and replace this id
-# before deploying.
+# To rate-limit front door traffic by the real client IP, set the shared secret
+# (same value on the front door): npx wrangler secret put FRONTDOOR_SECRET
 [[kv_namespaces]]
 binding = "ROOMS_KV"
 id = "c1491c16b58e444383a94e0be6ae9a55"

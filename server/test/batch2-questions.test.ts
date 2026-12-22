@@ -39,6 +39,19 @@ function seatWithRole(
   return found;
 }
 
+/**
+ * Preguntas cards do not say who the impostor is, so tests tell by the only
+ * citizen card with its own question and relabel it in their local copy.
+ */
+function unmaskImpostor(cards: Map<string, CardMessage>): void {
+  const citizens = [...cards].filter(([, card]) => card.role === 'citizen');
+  const odd = citizens.find(
+    ([, card]) => citizens.filter(([, other]) => other.question === card.question).length === 1,
+  );
+  if (!odd) throw new Error('No card with a question of its own');
+  cards.set(odd[0], { ...odd[1], role: 'impostor' });
+}
+
 async function allReadyToAnswer(seats: Seat[], host: Seat, round = 1): Promise<PhaseMessage> {
   for (const seat of seats) seat.client.send({ type: 'ready' });
   return host.client.waitForType(
@@ -111,12 +124,13 @@ describe('Preguntas settings and cards (S50)', () => {
         }),
       );
     }
-    const byRole = new Map<CardMessage['role'], CardMessage>();
-    for (const card of cards) byRole.set(card.role, card);
-    expect(byRole.size).toBe(2);
-    expect(cards.filter((card) => card.role === 'citizen').length).toBe(2);
-    const citizenCard = byRole.get('citizen')!;
-    const impostorCard = byRole.get('impostor')!;
+    // Every card claims to be a citizen; only the question tells them apart.
+    expect(cards.map((card) => card.role)).toEqual(['citizen', 'citizen', 'citizen']);
+    const questions = cards.map((card) => card.question);
+    const impostorCard = cards.find(
+      (card) => questions.indexOf(card.question) === questions.lastIndexOf(card.question),
+    )!;
+    const citizenCard = cards.find((card) => card !== impostorCard)!;
     expect(citizenCard.question).toBeTruthy();
     expect(impostorCard.question).toBeTruthy();
     expect(citizenCard.question).not.toBe(impostorCard.question);
@@ -153,6 +167,7 @@ describe('Preguntas settings and cards (S50)', () => {
       bufon: true,
     });
     const cards = started.cards;
+    unmaskImpostor(cards);
     const citizen = seatWithRole(seats, cards, 'citizen');
     const bufon = seatWithRole(seats, cards, 'bufon');
     const impostor = seatWithRole(seats, cards, 'impostor');
@@ -186,6 +201,7 @@ describe('Preguntas answer flow (S50)', () => {
       rounds: 1,
     });
     const cards = started.cards;
+    unmaskImpostor(cards);
     const citizen = seatWithRole(seats, cards, 'citizen');
     const citizensQuestion = cards.get(citizen.id)!.question!;
 
@@ -276,6 +292,7 @@ describe('Preguntas answer flow (S50)', () => {
         rounds: 1,
       });
       const answer = await allReadyToAnswer(seats, host, 1);
+      unmaskImpostor(started.cards);
       const speakerRole = started.cards.get(answer.speakerId!)?.role;
       const hasOtherCitizen = seats.some(
         (seat) =>
@@ -357,6 +374,7 @@ describe('Preguntas vote, result and rounds (S50)', () => {
       rounds: 2,
     });
     const cards = started.cards;
+    unmaskImpostor(cards);
     const impostor = seatWithRole(seats, cards, 'impostor');
     const citizen = seatWithRole(seats, cards, 'citizen');
     const question1 = cards.get(citizen.id)!.question!;
@@ -405,6 +423,7 @@ describe('Preguntas vote, result and rounds (S50)', () => {
         await seat.client.waitForType('card', (card) => card.round === 2),
       );
     }
+    unmaskImpostor(nextCards);
     const nextCitizen = seatWithRole(seats, nextCards, 'citizen');
     const nextImpostor = seatWithRole(seats, nextCards, 'impostor');
     const question2 = nextCards.get(nextCitizen.id)!.question!;
@@ -424,6 +443,7 @@ describe('Preguntas vote, result and rounds (S50)', () => {
       rounds: 1,
     });
     const cards = started.cards;
+    unmaskImpostor(cards);
     const impostor = seatWithRole(seats, cards, 'impostor');
     const citizens = seats.filter((seat) => seat.id !== impostor.id);
     const firstQuestion = cards.get(citizens[0]!.id)!.question!;
@@ -498,6 +518,7 @@ describe('Preguntas vote, result and rounds (S50)', () => {
       mrWhite: true,
     });
     const cards = started.cards;
+    unmaskImpostor(cards);
     const mrWhite = seatWithRole(seats, cards, 'mrWhite');
     await allReadyToAnswer(seats, host, 1);
     await advanceToReveal(host, 1);
@@ -539,6 +560,7 @@ describe('Preguntas vote, result and rounds (S50)', () => {
       contrarreloj: true,
     });
     const cards = started.cards;
+    unmaskImpostor(cards);
     const citizen = seatWithRole(seats, cards, 'citizen');
     const impostor = seatWithRole(seats, cards, 'impostor');
     const question = cards.get(citizen.id)!.question!;

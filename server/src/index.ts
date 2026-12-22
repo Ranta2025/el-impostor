@@ -50,6 +50,25 @@ function generateRoomCode(): string {
   return code;
 }
 
+/** Constant-time comparison; hashing first gives both sides the same length. */
+async function sameSecret(given: string, expected: string): Promise<boolean> {
+  const encoder = new TextEncoder();
+  const [a, b] = await Promise.all(
+    [given, expected].map((value) => crypto.subtle.digest('SHA-256', encoder.encode(value))),
+  );
+  return crypto.subtle.timingSafeEqual(a!, b!);
+}
+
+/** The front door's forwarded IP counts only when it proves who it is (F8). */
+async function clientIp(request: Request, env: Env): Promise<string> {
+  const forwarded = request.headers.get('x-impostor-client-ip');
+  const given = request.headers.get('x-impostor-proxy-secret');
+  if (env.FRONTDOOR_SECRET && forwarded && given !== null) {
+    if (await sameSecret(given, env.FRONTDOOR_SECRET)) return forwarded;
+  }
+  return request.headers.get('cf-connecting-ip') ?? 'unknown';
+}
+
 async function allowRoomCreation(
   kv: KVNamespace,
   ip: string,
@@ -83,7 +102,7 @@ export default {
       if (!isRecord(raw)) {
         return errorResponse(400, 'invalid_body', 'El cuerpo debe ser un objeto JSON');
       }
-      const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+      const ip = await clientIp(request, env);
       const nowSeconds = Math.floor(Date.now() / 1000);
       let allowed: boolean;
       try {

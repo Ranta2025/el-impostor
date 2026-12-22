@@ -848,6 +848,8 @@ export class Game {
         round.awaitingEscapeGuess = false;
         if (round.impostorsLeft === 0 && !round.mrWhiteAlive) {
           this.finish(round, 'citizens', false);
+        } else if (round.evilLeft >= round.citizensLeft) {
+          this.finish(round, 'impostors', false);
         }
       }
       return;
@@ -935,7 +937,7 @@ export class Game {
       if (round.impostorsLeft === 0) {
         return this.finish(round, 'citizens', false);
       }
-      return null;
+      return this.finishOnParity(round);
     }
     if (input.guessed) {
       return this.finish(round, 'impostors', true);
@@ -943,7 +945,13 @@ export class Game {
     if (round.impostorsLeft === 0 && !round.mrWhiteAlive) {
       return this.finish(round, 'citizens', false);
     }
-    return null;
+    return this.finishOnParity(round);
+  }
+
+  /** Players may have left while the guess was pending (F10). */
+  private finishOnParity(round: Round): RoundResult | null {
+    if (round.evilLeft < round.citizensLeft) return null;
+    return this.finish(round, 'impostors', false);
   }
 
   /** Contrarreloj expiry ends the vote with the impostors' side winning (S47). */
