@@ -44,69 +44,6 @@ Color onlinePlayerColor(
   return p.aurora[hash % p.aurora.length];
 }
 
-class OnlineAvatar extends StatelessWidget {
-  const OnlineAvatar({super.key, required this.name, this.size = 42});
-
-  final String name;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = ImpostorScope.of(context).palette;
-    final trimmed = name.trim();
-    final initial = trimmed.isEmpty
-        ? '?'
-        : trimmed.characters.first.toUpperCase();
-    var hash = 0;
-    for (final code in trimmed.codeUnits) {
-      hash = (hash * 31 + code) & 0x7fffffff;
-    }
-    final tone = p.aurora[hash % p.aurora.length];
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: tone,
-        shape: BoxShape.circle,
-        border: Border.all(color: p.cardInk, width: 2),
-      ),
-      child: Text(
-        initial,
-        style: TextStyle(
-          fontFamily: 'Archivo Black',
-          fontSize: size * 0.42,
-          color: p.cardInk,
-        ),
-      ),
-    );
-  }
-}
-
-class OnlineConnectionDot extends StatelessWidget {
-  const OnlineConnectionDot({super.key, required this.connected});
-
-  final bool connected;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = ImpostorScope.of(context).palette;
-    return Semantics(
-      container: true,
-      label: connected ? 'Conectado' : 'Desconectado',
-      child: Container(
-        width: 12,
-        height: 12,
-        decoration: BoxDecoration(
-          color: connected ? p.accent : p.foreground.withValues(alpha: 0.30),
-          shape: BoxShape.circle,
-          border: Border.all(color: p.cardInk, width: 1.5),
-        ),
-      ),
-    );
-  }
-}
-
 class OnlineHostCrown extends StatelessWidget {
   const OnlineHostCrown({super.key});
 
@@ -184,39 +121,6 @@ class OnlinePosterCard extends StatelessWidget {
   );
 }
 
-/// Small reusable row used by the results and final scoreboards.
-class OnlineScoreBar extends StatelessWidget {
-  const OnlineScoreBar({
-    super.key,
-    required this.score,
-    required this.maxScore,
-  });
-
-  final int score;
-  final int maxScore;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = ImpostorScope.of(context).palette;
-    final ratio = maxScore > 0 ? (score / maxScore).clamp(0.0, 1.0) : 0.0;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        height: 8,
-        color: p.foreground.withValues(alpha: 0.16),
-        alignment: Alignment.centerLeft,
-        child: FractionallySizedBox(
-          widthFactor: ratio,
-          child: Container(color: p.accent),
-        ),
-      ),
-    );
-  }
-}
-
-// Keeps the palette import referenced in case a screen only needs helpers.
-typedef OnlinePalette = ImpostorPalette;
-
 /// Server-authoritative Contrarreloj countdown for the online vote screen
 /// (S47). Remaining seconds are always `voteDeadline - now`.
 class OnlineVoteCountdown extends StatefulWidget {
@@ -227,7 +131,15 @@ class OnlineVoteCountdown extends StatefulWidget {
     this.nowMs,
     this.containerKey = const ValueKey('online-vote-countdown'),
     this.labelKey = const ValueKey('online-countdown-label'),
+    this.ring = false,
+    this.compact = false,
   });
+
+  /// The big circular clock, as in person.
+  final bool ring;
+
+  /// A smaller box, for screens that must fit without scrolling.
+  final bool compact;
 
   final int deadlineMs;
   final VoidCallback onExpired;
@@ -243,6 +155,9 @@ class _OnlineVoteCountdownState extends State<OnlineVoteCountdown> {
   late int _secondsLeft = _remaining();
   Timer? _timer;
   bool _expiredNotified = false;
+
+  /// Seconds the clock started from, which fills the ring.
+  late int _total = _secondsLeft;
 
   int _now() => widget.nowMs?.call() ?? DateTime.now().millisecondsSinceEpoch;
 
@@ -270,6 +185,7 @@ class _OnlineVoteCountdownState extends State<OnlineVoteCountdown> {
       _timer = null;
       _expiredNotified = false;
       _secondsLeft = _remaining();
+      _total = _secondsLeft;
       if (_secondsLeft <= 0) {
         WidgetsBinding.instance.addPostFrameCallback((_) => _notifyExpired());
       } else {
@@ -317,29 +233,53 @@ class _OnlineVoteCountdownState extends State<OnlineVoteCountdown> {
     final p = ImpostorScope.of(context).palette;
     final lastTen = _secondsLeft <= 10;
     final color = lastTen ? p.accent : p.foreground;
+    final label = Text(
+      _label,
+      key: widget.labelKey,
+      style: TextStyle(
+        fontFamily: 'Archivo Black',
+        fontSize: widget.compact ? 26 : 44,
+        height: 1,
+        fontWeight: FontWeight.w400,
+        color: color,
+      ),
+    );
     return Semantics(
       label: 'Quedan $_secondsLeft segundos',
-      child: Container(
-        key: widget.containerKey,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-        decoration: BoxDecoration(
-          color: p.glass,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: lastTen ? p.accent : p.edge, width: 2),
-          boxShadow: [hardShadow(p)],
-        ),
-        child: Text(
-          _label,
-          key: widget.labelKey,
-          style: TextStyle(
-            fontFamily: 'Archivo Black',
-            fontSize: 44,
-            height: 1,
-            fontWeight: FontWeight.w400,
-            color: color,
-          ),
-        ),
-      ),
+      child: widget.ring
+          ? SizedBox.square(
+              key: widget.containerKey,
+              dimension: 190,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  CircularProgressIndicator(
+                    value: _total > 0 ? _secondsLeft / _total : 0,
+                    strokeWidth: 10,
+                    color: p.accent,
+                    backgroundColor: p.foreground.withValues(alpha: 0.16),
+                  ),
+                  Center(child: label),
+                ],
+              ),
+            )
+          : Container(
+              key: widget.containerKey,
+              padding: EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: widget.compact ? 5 : 8,
+              ),
+              decoration: BoxDecoration(
+                color: p.glass,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: lastTen ? p.accent : p.edge,
+                  width: 2,
+                ),
+                boxShadow: [hardShadow(p)],
+              ),
+              child: label,
+            ),
     );
   }
 }

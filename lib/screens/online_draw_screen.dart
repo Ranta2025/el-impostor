@@ -8,6 +8,7 @@ import '../theme/palettes.dart';
 import '../ui/drawing_canvas.dart';
 import '../ui/scope.dart';
 import '../ui/widgets.dart';
+import 'online/stage.dart';
 import 'online_common.dart';
 
 List<DrawingStroke> onlineDrawingStrokes(
@@ -201,7 +202,11 @@ class _OnlineDrawScreenState extends State<OnlineDrawScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(
               children: [
-                OnlineAvatar(name: speakerName, size: 44),
+                OnlineSuspect(
+                  roster: controller.players,
+                  playerId: speakerId ?? '',
+                  size: 44,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -209,10 +214,9 @@ class _OnlineDrawScreenState extends State<OnlineDrawScreen> {
                     children: [
                       Text('Vuelta $lap de $lapTotal', style: kickerStyle(p)),
                       const SizedBox(height: 2),
-                      Text(
+                      WholeWords(
                         'Dibuja: $speakerName',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.left,
                         style: titleStyle(p, size: 24),
                       ),
                     ],
@@ -240,6 +244,7 @@ class _OnlineDrawScreenState extends State<OnlineDrawScreen> {
                 Expanded(
                   child: PillButton(
                     label: 'Borrar trazo',
+                    fitLabel: true,
                     ghost: true,
                     height: 54,
                     onPressed: hasStroke
@@ -252,6 +257,7 @@ class _OnlineDrawScreenState extends State<OnlineDrawScreen> {
                   flex: 2,
                   child: PillButton(
                     label: confirmLabel,
+                    fitLabel: true,
                     height: 54,
                     onPressed: hasStroke ? _confirm : null,
                   ),
@@ -271,16 +277,8 @@ class _OnlineDrawScreenState extends State<OnlineDrawScreen> {
                 ),
               ),
             ),
-          if (controller.isHost) ...[
-            const SizedBox(height: 8),
-            PillButton(
-              label: 'Saltar',
-              ghost: true,
-              height: 44,
-              expand: true,
-              onPressed: controller.skipTurn,
-            ),
-          ],
+          if (controller.isHost)
+            OnlineSkipButton(onPressed: controller.skipTurn),
         ],
       ),
     );

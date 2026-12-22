@@ -13,15 +13,6 @@ PillButton _button(WidgetTester tester, String label) =>
       find.ancestor(of: find.text(label), matching: find.byType(PillButton)),
     );
 
-Future<TestGesture> _revealCard(WidgetTester tester) async {
-  final card = find.byKey(const ValueKey('online-card'));
-  await tester.ensureVisible(card);
-  await tester.pumpAndSettle();
-  final gesture = await tester.startGesture(tester.getCenter(card));
-  await tester.pump();
-  return gesture;
-}
-
 Future<void> _drawOnCanvas(WidgetTester tester) async {
   final canvas = find.byKey(const ValueKey('online-draw-canvas'));
   await tester.ensureVisible(canvas);
@@ -179,7 +170,7 @@ void main() {
       emitPhase(harness, phase: OnlineRoomPhase.ready, order: ['p1', 'p2', 'p3', 'p4']);
       await tester.pumpAndSettle();
       expect(find.text('Pizza'), findsNothing);
-      var gesture = await _revealCard(tester);
+      var gesture = await holdCard(tester, release: false);
       expect(find.text('Sos el MAESTRO'), findsOneWidget);
       expect(find.text('Pizza'), findsOneWidget);
       expect(find.text('Sos el INFILTRADO'), findsNothing);
@@ -198,7 +189,7 @@ void main() {
       });
       emitPhase(harness, phase: OnlineRoomPhase.ready, order: ['p1', 'p2', 'p3', 'p4']);
       await tester.pumpAndSettle();
-      gesture = await _revealCard(tester);
+      gesture = await holdCard(tester, release: false);
       expect(find.text('Sos el INFILTRADO'), findsOneWidget);
       expect(find.text('Pizza'), findsOneWidget);
       expect(
@@ -219,7 +210,7 @@ void main() {
       });
       emitPhase(harness, phase: OnlineRoomPhase.ready, order: ['p1', 'p2', 'p3', 'p4']);
       await tester.pumpAndSettle();
-      gesture = await _revealCard(tester);
+      gesture = await holdCard(tester, release: false);
       expect(find.text('No sabés la palabra'), findsOneWidget);
       expect(
         find.text('Preguntale al Maestro cosas de sí o no.'),
@@ -246,7 +237,7 @@ void main() {
         });
         emitPhase(harness, phase: OnlineRoomPhase.ready);
         await tester.pumpAndSettle();
-        var gesture = await _revealCard(tester);
+        var gesture = await holdCard(tester, release: false);
         expect(find.text('TU PREGUNTA'), findsOneWidget);
         expect(find.text('¿Cuántas horas dormís?'), findsOneWidget);
         expect(find.textContaining('IMPOSTOR'), findsNothing);
@@ -263,7 +254,7 @@ void main() {
         });
         emitPhase(harness, phase: OnlineRoomPhase.ready, round: 2);
         await tester.pumpAndSettle();
-        gesture = await _revealCard(tester);
+        gesture = await holdCard(tester, release: false);
         expect(find.text('TU PREGUNTA'), findsOneWidget);
         expect(find.text('¿Cuántas horas usás el celular?'), findsOneWidget);
         expect(find.textContaining('IMPOSTOR'), findsNothing);
@@ -279,7 +270,7 @@ void main() {
         });
         emitPhase(harness, phase: OnlineRoomPhase.ready, round: 3);
         await tester.pumpAndSettle();
-        gesture = await _revealCard(tester);
+        gesture = await holdCard(tester, release: false);
         expect(find.text('Sos MR. WHITE'), findsOneWidget);
         expect(
           find.text('No tenés palabra. Escuchá a los demás y disimulá.'),
@@ -307,15 +298,15 @@ void main() {
         'order': ['p1', 'p2', 'p3'],
       });
       await tester.pumpAndSettle();
-      expect(find.text('AHORA RESPONDE'), findsOneWidget);
+      expect(find.text('Responde Ana'), findsOneWidget);
       expect(find.text('Ana'), findsWidgets);
       expect(find.text('Respondé en voz alta, corto.'), findsOneWidget);
       expect(find.text('Siguiente: Beto'), findsOneWidget);
       expect(find.text('Turno 1 de 3'), findsOneWidget);
-      final button = _button(tester, 'Siguiente');
+      final button = _button(tester, 'Siguiente: Beto');
       expect(button.onPressed, isNotNull);
-      await tester.ensureVisible(find.text('Siguiente'));
-      await tester.tap(find.text('Siguiente'));
+      await tester.ensureVisible(find.text('Siguiente: Beto'));
+      await tester.tap(find.text('Siguiente: Beto'));
       await tester.pumpAndSettle();
       expect(harness.client.sent.whereType<NextAnswerMessage>(), hasLength(1));
 
@@ -974,8 +965,8 @@ void main() {
       });
       emitPhase(harness, phase: OnlineRoomPhase.clue, speakerId: 'p1');
       await tester.pumpAndSettle();
-      expect(find.text('QUEDÓ AFUERA'), findsOneWidget);
-      expect(find.text('¡ERA EL INFILTRADO!'), findsOneWidget);
+      expect(find.text('Beto queda afuera.'), findsOneWidget);
+      expect(find.text('¡Era el infiltrado!'), findsOneWidget);
     });
   });
 }

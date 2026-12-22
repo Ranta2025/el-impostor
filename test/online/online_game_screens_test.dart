@@ -22,18 +22,15 @@ void main() {
         emitCard(harness, role: OnlineRole.citizen, word: 'Pizza');
         await tester.pumpAndSettle();
 
-        expect(find.text('ESTA CARTA ES PARA'), findsOneWidget);
+        expect(find.text('Tu carta'), findsOneWidget);
         expect(find.text('Ana'), findsWidgets);
         expect(find.text('RONDA 1 DE 5'), findsOneWidget);
         expect(find.text('Listos 0 de 3'), findsOneWidget);
         expect(_button(tester, 'Listo').onPressed, isNull);
         expect(find.text('Pizza'), findsNothing);
-        expect(find.text('CARTA SECRETA'), findsOneWidget);
+        expect(find.byType(CardCover), findsOneWidget);
 
-        final gesture = await tester.startGesture(
-          tester.getCenter(find.byKey(const ValueKey('online-card'))),
-        );
-        await tester.pump();
+        final gesture = await holdCard(tester, release: false);
         expect(find.text('Pizza'), findsOneWidget);
         expect(find.text('Soltá para ocultar'), findsOneWidget);
         expect(find.text('IMPOSTOR'), findsNothing);
@@ -114,12 +111,8 @@ void main() {
         emitPhase(harness, phase: OnlineRoomPhase.clue, speakerId: 'p1');
         await tester.pumpAndSettle();
 
-        expect(find.text('AHORA HABLA'), findsOneWidget);
-        expect(find.text('ANA'), findsOneWidget);
-        expect(
-          find.text('Te toca a vos: una palabra o una frase corta.'),
-          findsOneWidget,
-        );
+        expect(find.text('Te toca, Ana'), findsOneWidget);
+        expect(find.text('Una palabra o frase corta'), findsOneWidget);
         final input = find.byKey(const ValueKey('online-clue'));
         expect(tester.widget<TextField>(input).maxLength, 24);
         expect(_button(tester, 'Enviar pista').onPressed, isNull);
@@ -151,7 +144,7 @@ void main() {
 
         emitPhase(harness, phase: OnlineRoomPhase.clue, speakerId: 'p2');
         await tester.pumpAndSettle();
-        expect(find.text('BETO'), findsOneWidget);
+        expect(find.text('Habla Beto'), findsOneWidget);
         expect(find.byKey(const ValueKey('online-clue')), findsNothing);
         expect(find.text('Enviar pista'), findsNothing);
         // The host can still skip someone else's turn.
@@ -176,7 +169,7 @@ void main() {
       expect(find.bySemanticsLabel('Votar a Beto'), findsOneWidget);
       expect(find.bySemanticsLabel('Votar a Carla'), findsOneWidget);
       expect(_button(tester, 'Confirmar voto').onPressed, isNull);
-      expect(_button(tester, 'Cerrar votación').onPressed, isNull);
+      expect(find.text('Cerrar votación'), findsNothing);
 
       await tester.tap(find.bySemanticsLabel('Votar a Beto'));
       await tester.pumpAndSettle();
@@ -253,10 +246,9 @@ void main() {
         emitPhase(harness, phase: OnlineRoomPhase.clue, speakerId: 'p1');
         await tester.pumpAndSettle();
 
-        expect(find.text('QUEDÓ AFUERA'), findsOneWidget);
+        expect(find.text('Beto queda afuera.'), findsOneWidget);
         expect(find.text('Beto'), findsWidgets);
-        expect(find.text('¡ERA INOCENTE!'), findsOneWidget);
-        expect(find.text('EMPATE'), findsOneWidget);
+        expect(find.text('¡Era inocente!'), findsOneWidget);
         expect(
           find.text('Empate entre Beto y Carla; se eligió al azar.'),
           findsOneWidget,
@@ -265,7 +257,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Continuar'));
         await tester.pumpAndSettle();
-        expect(find.text('AHORA HABLA'), findsOneWidget);
+        expect(find.text('Te toca, Ana'), findsOneWidget);
       },
     );
 
@@ -284,6 +276,7 @@ void main() {
       );
       emitPhase(caught, phase: OnlineRoomPhase.lastChance, targetId: 'p2');
       await tester.pumpAndSettle();
+      await dismissReveal(tester);
       expect(find.text('ÚLTIMA CHANCE'), findsOneWidget);
       expect(find.text('¡ERA IMPOSTOR!'), findsOneWidget);
       expect(
@@ -319,6 +312,7 @@ void main() {
       );
       emitPhase(waiting, phase: OnlineRoomPhase.lastChance, targetId: 'p2');
       await tester.pumpAndSettle();
+      await dismissReveal(tester);
       expect(
         find.text('Esperando a que Beto escriba su palabra…'),
         findsOneWidget,
@@ -349,7 +343,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Continuar'));
       await tester.pumpAndSettle();
-      expect(find.text('AHORA HABLA'), findsOneWidget);
+      expect(find.text('Te toca, Ana'), findsOneWidget);
     });
   });
 
@@ -374,21 +368,16 @@ void main() {
       expect(find.text('LA PALABRA ERA'), findsOneWidget);
       expect(find.text('Pizza'), findsOneWidget);
       expect(find.text('Comida'), findsOneWidget);
-      expect(find.text('EMPATE'), findsOneWidget);
       expect(
         find.text('Empate entre Beto y Carla; se eligió al azar.'),
         findsOneWidget,
       );
-      expect(find.text('Roles y puntos'), findsOneWidget);
-      expect(find.text('Marcador'), findsOneWidget);
+      expect(find.text('Puntos'), findsOneWidget);
       expect(find.text('AFUERA'), findsOneWidget);
       expect(find.text('+1'), findsNWidgets(2));
-      expect(
-        find.text('Es la última ronda: al seguir se ve el podio.'),
-        findsOneWidget,
-      );
-      await tester.ensureVisible(find.text('Siguiente ronda'));
-      await tester.tap(find.text('Siguiente ronda'));
+      expect(find.text('Siguiente ronda'), findsNothing);
+      await tester.ensureVisible(find.text('Ver el podio'));
+      await tester.tap(find.text('Ver el podio'));
       await tester.pumpAndSettle();
       expect(harness.client.sent.whereType<NextRoundMessage>(), hasLength(1));
     });
@@ -437,9 +426,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('FIN DE LA PARTIDA'), findsOneWidget);
       expect(find.text('Podio final'), findsOneWidget);
-      expect(find.text('¡GANADORES!'), findsOneWidget);
+      expect(find.text('¡Empate!'), findsOneWidget);
       expect(find.text('Ana y Beto empataron con 3 puntos'), findsOneWidget);
       expect(find.bySemanticsLabel('Primer puesto'), findsNWidgets(2));
       expect(find.text('1°'), findsNWidgets(2));
@@ -836,7 +824,7 @@ void main() {
           'voteDeadline': deadline,
         });
         await tester.pumpAndSettle();
-        expect(_button(tester, 'Cerrar votación').onPressed, isNull);
+        expect(find.text('Cerrar votación'), findsNothing);
         expect(harness.client.sent.whereType<VoteMessage>(), isEmpty);
         expect(harness.client.sent.whereType<CloseVoteMessage>(), isEmpty);
         expect(find.text('¡SE ACABÓ EL TIEMPO!'), findsNothing);
@@ -885,6 +873,7 @@ void main() {
         'order': ['p1', 'p2', 'p3'],
       });
       await tester.pumpAndSettle();
+      await dismissReveal(tester);
       expect(find.text('¿Adivinó la palabra que le faltaba?'), findsOneWidget);
       final input = find.byKey(const ValueKey('online-guess'));
       expect(input, findsOneWidget);
@@ -934,6 +923,7 @@ void main() {
         'order': ['p1', 'p2', 'p3'],
       });
       await tester.pumpAndSettle();
+      await dismissReveal(tester);
       expect(find.text('¡ERA MR. WHITE!'), findsOneWidget);
       expect(find.text('Si adivina la palabra, gana solo.'), findsOneWidget);
       expect(find.text('¿Adivinó alguna de las dos palabras?'), findsOneWidget);
@@ -991,6 +981,7 @@ void main() {
           'category': 'Comida',
         });
         await tester.pumpAndSettle();
+        await dismissReveal(tester);
         expect(find.byKey(const ValueKey('online-guess')), findsNothing);
         expect(find.byType(WordGrid), findsOneWidget);
         expect(
@@ -1048,6 +1039,7 @@ void main() {
         'category': 'Comida',
       });
       await tester.pumpAndSettle();
+      await dismissReveal(tester);
       expect(find.byKey(const ValueKey('online-guess')), findsNothing);
       expect(find.byType(WordGrid), findsOneWidget);
       await tester.ensureVisible(

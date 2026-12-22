@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../online/online_api.dart';
 import '../online/online_controller.dart';
 import '../theme/palettes.dart';
+import '../ui/lift_card.dart';
 import '../ui/scope.dart';
 import '../ui/widgets.dart';
 import '../ui/word_grid.dart';
+import 'online/stage.dart';
 
 class OnlineCardScreen extends StatefulWidget {
   const OnlineCardScreen({super.key, required this.controller});
@@ -20,234 +22,163 @@ class _OnlineCardScreenState extends State<OnlineCardScreen> {
   bool _pressed = false;
   bool _revealedOnce = false;
 
-  void _press() {
-    setState(() {
-      _pressed = true;
-      _revealedOnce = true;
-    });
-  }
-
-  void _release() {
-    if (!_pressed) return;
-    setState(() => _pressed = false);
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
     final controller = widget.controller;
     final card = controller.card;
-    if (card == null) {
-      return Center(
-        child: Text(
-          'Cargando carta…',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: p.soft,
-          ),
-        ),
-      );
-    }
-    final total = controller.totalRounds;
-    final roundLabel = total > 0
-        ? 'RONDA ${card.round} DE $total'
-        : 'RONDA ${card.round}';
+    if (card == null) return const Center(child: OnlineNote('Cargando carta…'));
     final showImpostor = card.isImpostor && card.showsImpostorLabel;
     final darkFace = showImpostor || card.isMrWhite || card.isInfiltrado;
     final publicGrid = card.grid ?? controller.grid;
     final categoryName = card.category ?? controller.category;
+    final camaleon =
+        card.mode == OnlineGameMode.camaleon &&
+        publicGrid != null &&
+        publicGrid.length == onlineCamaleonGridSize;
+    final hint = _pressed
+        ? 'Soltá para ocultar'
+        : 'Levantá la carta para espiar';
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(child: Text(roundLabel, style: kickerStyle(p))),
-              Text(
-                'Listos ${controller.readyCount} de ${controller.readyTotal}',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: p.soft,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'ESTA CARTA ES PARA',
-            textAlign: TextAlign.center,
-            style: kickerStyle(p, color: p.accent),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            controller.ownName ?? '',
-            textAlign: TextAlign.center,
-            style: titleStyle(p, size: 34),
-          ),
-          if (card.mode == OnlineGameMode.camaleon &&
-              publicGrid != null &&
-              publicGrid.length == onlineCamaleonGridSize) ...[
-            const SizedBox(height: 12),
-            Text(
-              'ESTAS SON LAS 16 PALABRAS',
-              textAlign: TextAlign.center,
-              style: kickerStyle(p, color: p.accent),
-            ),
-            if (categoryName != null && categoryName.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Text(
-                categoryName,
-                textAlign: TextAlign.center,
-                style: titleStyle(p, size: 24),
-              ),
-            ],
-            const SizedBox(height: 8),
-            WordGrid(
-              key: const ValueKey('online-camaleon-public-grid'),
-              words: publicGrid,
-              cellHeight: 30,
-            ),
-          ],
-          const SizedBox(height: 14),
-          Semantics(
-            button: true,
-            label: 'Mantener para ver tu carta',
-            child: Listener(
-              key: const ValueKey('online-card'),
-              behavior: HitTestBehavior.opaque,
-              onPointerDown: (_) => _press(),
-              onPointerUp: (_) => _release(),
-              onPointerCancel: (_) => _release(),
-              child: HoloFrame(
-                borderRadius: 24,
-                borderWidth: 3,
-                faceColor: darkFace ? p.cardInk : p.card,
-                padding: const EdgeInsets.all(18),
-                child: SizedBox(
-                  height: 260,
-                  child: Center(
-                    child: _pressed
-                        ? _RevealedCardContent(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, view) => SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    onlineRoundLabel(card.round, controller.totalRounds),
+                    textAlign: TextAlign.center,
+                    style: kickerStyle(p),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Tu carta',
+                    textAlign: TextAlign.center,
+                    style: titleStyle(p, size: 26),
+                  ),
+                  Text(
+                    controller.ownName ?? '',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: p.accent,
+                    ),
+                  ),
+                  if (camaleon) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'ESTAS SON LAS 16 PALABRAS',
+                      textAlign: TextAlign.center,
+                      style: kickerStyle(p, color: p.accent),
+                    ),
+                    if (categoryName != null && categoryName.isNotEmpty)
+                      Text(
+                        categoryName,
+                        textAlign: TextAlign.center,
+                        style: titleStyle(p, size: 20),
+                      ),
+                    const SizedBox(height: 6),
+                    WordGrid(
+                      key: const ValueKey('online-camaleon-public-grid'),
+                      words: publicGrid,
+                      cellHeight: 30,
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    // Leaves the hint under the card on screen.
+                    height:
+                        (view.maxHeight -
+                                MediaQuery.textScalerOf(context).scale(150))
+                            .clamp(200.0, 440.0),
+                    child: Semantics(
+                      label: 'Levantá la carta para espiar',
+                      child: LiftCard(
+                        key: const ValueKey('online-card'),
+                        suspect: onlineSuspect(
+                          controller.players,
+                          controller.playerId ?? '',
+                        ),
+                        onPressingChanged: (pressing) =>
+                            setState(() => _pressed = pressing),
+                        onSeen: () => setState(() => _revealedOnce = true),
+                        face: (context) => HoloFrame(
+                          borderRadius: 24,
+                          borderWidth: 3,
+                          faceColor: darkFace ? p.cardInk : p.card,
+                          padding: const EdgeInsets.all(14),
+                          child: _RevealedCardContent(
                             card: card,
                             showImpostor: showImpostor,
                             grid: card.grid ?? controller.grid ?? const [],
-                          )
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.theater_comedy,
-                                size: 58,
-                                color: p.cardInk,
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                'CARTA SECRETA',
-                                style: TextStyle(
-                                  fontFamily: 'Archivo',
-                                  fontSize: 12,
-                                  letterSpacing: 2,
-                                  fontWeight: FontWeight.w900,
-                                  color: p.cardInk,
-                                ),
-                              ),
-                            ],
                           ),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 10),
+                  Container(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _pressed ? p.accent : p.glass,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: _pressed ? p.cardInk : p.edge,
+                        width: _pressed ? 2 : 1.2,
+                      ),
+                    ),
+                    child: Text(
+                      hint,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w900,
+                        color: _pressed ? p.onAccent : p.foreground,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-          const SizedBox(height: 14),
-          Semantics(
-            label: _pressed
-                ? 'Soltá para ocultar'
-                : 'Tocá y mantené para ver tu carta',
-            child: Container(
-              height: 50,
-              alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: _pressed ? p.accent : p.glass,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: _pressed ? p.cardInk : p.edge,
-                  width: _pressed ? 2 : 1.2,
-                ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              OnlineNote(
+                'Listos ${controller.readyCount} de ${controller.readyTotal}',
               ),
-              child: Text(
-                _pressed
-                    ? 'Soltá para ocultar'
-                    : 'Tocá y mantené para ver tu carta',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w900,
-                  color: _pressed ? p.onAccent : p.foreground,
-                ),
+              if (!_revealedOnce)
+                const OnlineNote('Primero mirá tu carta para confirmar.')
+              else if (controller.isReady)
+                OnlineNote('Ya confirmaste tu carta.', color: p.accent),
+              const SizedBox(height: 4),
+              PillButton(
+                label: 'Listo',
+                expand: true,
+                onPressed: _revealedOnce && !controller.isReady
+                    ? controller.sendReady
+                    : null,
               ),
-            ),
+              if (controller.isHost)
+                OnlineSkipButton(onPressed: controller.skipTurn),
+            ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            'Los demás, ¡ojos afuera! Al soltar, la carta vuelve a su lugar.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: p.soft,
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (!_revealedOnce)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                'Primero mirá tu carta para confirmar.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: p.soft,
-                ),
-              ),
-            )
-          else if (controller.isReady)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                'Ya confirmaste tu carta.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: p.accent,
-                ),
-              ),
-            ),
-          PillButton(
-            label: 'Listo',
-            expand: true,
-            onPressed: _revealedOnce && !controller.isReady
-                ? controller.sendReady
-                : null,
-          ),
-          if (controller.isHost) ...[
-            const SizedBox(height: 8),
-            PillButton(
-              label: 'Saltar',
-              ghost: true,
-              height: 44,
-              expand: true,
-              onPressed: controller.skipTurn,
-            ),
-          ],
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -847,10 +778,13 @@ class _RevealedCardContent extends StatelessWidget {
               color: p.card,
             ),
           ),
-          Text(
-            'IMPOSTOR',
-            textAlign: TextAlign.center,
-            style: titleStyle(p, size: 34, color: p.accent),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              'IMPOSTOR',
+              textAlign: TextAlign.center,
+              style: titleStyle(p, size: 34, color: p.accent),
+            ),
           ),
           const SizedBox(height: 10),
           if (card.hint != null) ...[

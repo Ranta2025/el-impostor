@@ -102,20 +102,30 @@ class OnlineVoicePanel extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 6),
-            PillButton(
-              label: voice.muted ? 'Activar micrófono' : 'Silenciar',
-              ghost: true,
-              height: 42,
-              expand: true,
-              onPressed: () => unawaited(controller.toggleVoiceMute()),
-            ),
-            const SizedBox(height: 6),
-            PillButton(
-              label: 'Salir de la voz',
-              ghost: true,
-              height: 42,
-              expand: true,
-              onPressed: () => unawaited(controller.disableVoice()),
+            Row(
+              children: [
+                Expanded(
+                  child: PillButton(
+                    label: voice.muted ? 'Activar micrófono' : 'Silenciar',
+                    ghost: true,
+                    height: 42,
+                    fitLabel: true,
+                    expand: true,
+                    onPressed: () => unawaited(controller.toggleVoiceMute()),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: PillButton(
+                    label: 'Salir de la voz',
+                    ghost: true,
+                    height: 42,
+                    fitLabel: true,
+                    expand: true,
+                    onPressed: () => unawaited(controller.disableVoice()),
+                  ),
+                ),
+              ],
             ),
           ] else
             Row(

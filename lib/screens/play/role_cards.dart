@@ -6,69 +6,7 @@ class _FaceDownCard extends StatelessWidget {
   final Player player;
 
   @override
-  Widget build(BuildContext context) {
-    final p = ImpostorScope.of(context).palette;
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        color: p.cardInk,
-        boxShadow: [hardShadow(p, dy: 8)],
-      ),
-      child: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(21),
-          color: p.aurora[0],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(15),
-          child: Stack(
-            children: [
-              Positioned(
-                right: -46,
-                top: -30,
-                child: Transform.rotate(
-                  angle: -0.6,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (var i = 0; i < 3; i++)
-                        Container(
-                          width: 14,
-                          height: 190,
-                          margin: const EdgeInsets.only(right: 16),
-                          color: p.card.withValues(alpha: 0.16),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              Center(
-                child: Container(
-                  width: 120,
-                  height: 120,
-                  decoration: BoxDecoration(
-                    color: p.card,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: p.cardInk, width: 3),
-                    boxShadow: [hardShadow(p, dy: 4)],
-                  ),
-                  child: Center(
-                    child: SuspectAvatar(
-                      suspect: player.suspect,
-                      expression: Expression.closed,
-                      size: 94,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => CardCover(suspect: player.suspect);
 }
 
 class _RevealedCard extends StatelessWidget {

@@ -66,38 +66,39 @@ void main() {
       expect(find.bySemanticsLabel('Conectado'), findsNWidgets(5));
       expect(find.text('JUGADORES · 5'), findsOneWidget);
 
-      expect(find.text('Clásico'), findsOneWidget);
-      expect(find.text('Incógnito'), findsOneWidget);
-      expect(find.text('Caos'), findsOneWidget);
-      expect(find.text('Dos palabras'), findsOneWidget);
-      expect(find.text('Camaleón'), findsOneWidget);
-      expect(find.text('Mr. White'), findsOneWidget);
-      expect(find.text('Bufón'), findsOneWidget);
-      expect(find.text('Contrarreloj'), findsOneWidget);
+      await openSettings(tester);
+      expect(inSettings('Clásico'), findsOneWidget);
+      expect(inSettings('Incógnito'), findsOneWidget);
+      expect(inSettings('Caos'), findsOneWidget);
+      expect(inSettings('Dos palabras'), findsOneWidget);
+      expect(inSettings('Camaleón'), findsOneWidget);
+      expect(inSettings('Mr. White'), findsOneWidget);
+      expect(inSettings('Bufón'), findsOneWidget);
+      expect(inSettings('Contrarreloj'), findsOneWidget);
       for (final mode in ['Dibujo', 'Preguntas', 'Infiltrado']) {
-        expect(find.text(mode), findsOneWidget, reason: mode);
+        expect(inSettings(mode), findsOneWidget, reason: mode);
       }
 
-      expect(find.text('Comida'), findsOneWidget);
-      expect(find.text('Cine'), findsOneWidget);
-      expect(find.text('Fútbol'), findsOneWidget);
-      expect(find.text('Animales'), findsOneWidget);
+      expect(inSettings('Comida'), findsOneWidget);
+      expect(inSettings('Cine'), findsOneWidget);
+      expect(inSettings('Fútbol'), findsOneWidget);
+      expect(inSettings('Animales'), findsOneWidget);
       expect(find.text('45'), findsNothing);
       expect(find.textContaining('(45)'), findsOneWidget);
 
-      await tapText(tester, 'Caos');
+      await tapSetting(tester, 'Caos');
       expect(
         (harness.client.sent.last as SettingsMessage).settings.mode,
         OnlineGameMode.chaos,
       );
 
-      await tapText(tester, 'Cine');
+      await tapSetting(tester, 'Cine');
       final categoriesAfter =
           (harness.client.sent.last as SettingsMessage).settings.categories;
       expect(categoriesAfter, ['comida']);
 
       // The last selected category cannot be removed.
-      await tapText(tester, 'Comida');
+      await tapSetting(tester, 'Comida');
       expect(
         (harness.client.sent.last as SettingsMessage).settings.categories,
         ['comida'],
@@ -241,8 +242,9 @@ void main() {
           ],
         );
         await tester.pumpAndSettle();
-        expect(find.text('Dos palabras'), findsOneWidget);
-        expect(find.text('Camaleón'), findsOneWidget);
+        await openSettings(tester);
+        expect(inSettings('Dos palabras'), findsOneWidget);
+        expect(inSettings('Camaleón'), findsOneWidget);
 
         for (final label in ['Mr. White', 'Bufón', 'Contrarreloj']) {
           final finder = _toggleFinder(label);
@@ -257,13 +259,13 @@ void main() {
         expect(last.toJson()['bufon'], isTrue);
         expect(last.toJson()['contrarreloj'], isTrue);
 
-        await tapText(tester, 'Dos palabras');
+        await tapSetting(tester, 'Dos palabras');
         last = harness.client.sent.last as SettingsMessage;
         expect(last.toJson()['mode'], 'dosPalabras');
         expect(find.text('No aplica en Dos palabras'), findsOneWidget);
         expect(_toggle(tester, 'Pista al impostor').onChanged, isNull);
 
-        await tapText(tester, 'Camaleón');
+        await tapSetting(tester, 'Camaleón');
         last = harness.client.sent.last as SettingsMessage;
         expect(last.toJson()['mode'], 'camaleon');
         expect(find.text('No aplica en Camaleón'), findsOneWidget);
@@ -288,6 +290,7 @@ void main() {
         ],
       );
       await tester.pumpAndSettle();
+      await openSettings(tester);
       for (var i = 0; i < 2; i++) {
         final more = find.bySemanticsLabel('Más impostores');
         await tester.ensureVisible(more);
@@ -326,16 +329,17 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tapText(tester, 'Camaleón');
+        await openSettings(tester);
+        await tapSetting(tester, 'Camaleón');
         final last = harness.client.sent.last as SettingsMessage;
         expect(last.toJson()['mode'], 'camaleon');
         expect(last.toJson()['categories'], ['comida']);
 
-        expect(find.text('Familia'), findsOneWidget);
+        expect(inSettings('Familia'), findsOneWidget);
         final sentBefore = harness.client.sent.length;
-        await tester.ensureVisible(find.text('Familia'));
+        await tester.ensureVisible(inSettings('Familia'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Familia'));
+        await tester.tap(inSettings('Familia'));
         await tester.pumpAndSettle();
         expect(harness.client.sent.length, sentBefore);
         expect(
@@ -351,6 +355,7 @@ void main() {
         final harness = await pumpOnlineApp(tester);
         joinRoom(harness, players: const [ana, beto, carla]);
         await tester.pumpAndSettle();
+        await openSettings(tester);
         expect(
           find.text('Mr. White necesita al menos 5 jugadores'),
           findsOneWidget,
@@ -483,6 +488,7 @@ void main() {
       final harness = await pumpOnlineApp(tester, api: api);
       joinRoom(harness);
       await tester.pumpAndSettle();
+      await openSettings(tester);
       expect(find.text('No se pudieron cargar las categorías'), findsOneWidget);
       expect(find.text('Reintentar'), findsOneWidget);
     });
@@ -505,12 +511,13 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tapText(tester, 'Preguntas');
+        await openSettings(tester);
+        await tapSetting(tester, 'Preguntas');
         var last = harness.client.sent.last as SettingsMessage;
         expect(last.settings.mode, OnlineGameMode.preguntas);
         expect(last.settings.categories, isEmpty);
         expect(find.text('No aplica en Preguntas'), findsOneWidget);
-        expect(find.text('Comida'), findsNothing);
+        expect(inSettings('Comida'), findsNothing);
         expect(_toggle(tester, 'Pista al impostor').onChanged, isNull);
         expect(_toggle(tester, 'Mr. White').onChanged, isNotNull);
         expect(_toggle(tester, 'Bufón').onChanged, isNotNull);
@@ -518,7 +525,7 @@ void main() {
         expect(find.bySemanticsLabel('Más impostores'), findsOneWidget);
 
         // Switching back restores a valid category so the server accepts it.
-        await tapText(tester, 'Clásico');
+        await tapSetting(tester, 'Clásico');
         last = harness.client.sent.last as SettingsMessage;
         expect(last.settings.mode, OnlineGameMode.classic);
         expect(last.settings.categories, isNotEmpty);
@@ -535,7 +542,8 @@ void main() {
           settings: defaultOnlineSettings(categories: const ['comida']),
         );
         await tester.pumpAndSettle();
-        await tapText(tester, 'Infiltrado');
+        await openSettings(tester);
+        await tapSetting(tester, 'Infiltrado');
         final last = harness.client.sent.last as SettingsMessage;
         expect(last.settings.mode, OnlineGameMode.infiltrado);
         expect(last.settings.categories, ['comida']);
@@ -584,7 +592,8 @@ void main() {
         settings: defaultOnlineSettings(categories: const ['comida']),
       );
       await tester.pumpAndSettle();
-      await tapText(tester, 'Dibujo');
+      await openSettings(tester);
+      await tapSetting(tester, 'Dibujo');
       final last = harness.client.sent.last as SettingsMessage;
       expect(last.settings.mode, OnlineGameMode.dibujo);
       expect(last.settings.categories, ['comida']);

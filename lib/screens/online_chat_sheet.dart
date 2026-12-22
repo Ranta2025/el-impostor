@@ -5,6 +5,8 @@ import '../online/online_api.dart';
 import '../online/online_controller.dart';
 import '../ui/scope.dart';
 import '../ui/widgets.dart';
+import 'online/stage.dart';
+import 'online_voice_panel.dart';
 
 class OnlineChatSheet extends StatefulWidget {
   const OnlineChatSheet({super.key, required this.controller});
@@ -57,10 +59,11 @@ class _OnlineChatSheetState extends State<OnlineChatSheet> {
     final p = ImpostorScope.of(context).palette;
     final controller = widget.controller;
     final trimmed = _inputController.text.trim();
-    final height = MediaQuery.of(context).size.height * 0.68;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final height = (MediaQuery.of(context).size.height - keyboard) * 0.86;
 
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.only(bottom: keyboard),
       child: Container(
         height: height,
         decoration: BoxDecoration(
@@ -76,7 +79,9 @@ class _OnlineChatSheetState extends State<OnlineChatSheet> {
             children: [
               Row(
                 children: [
-                  Expanded(child: Text('Chat', style: titleStyle(p, size: 24))),
+                  Expanded(
+                    child: Text('Charla', style: titleStyle(p, size: 24)),
+                  ),
                   GlassIconButton(
                     icon: Icon(Icons.close, size: 18, color: p.foreground),
                     tooltip: 'Cerrar chat',
@@ -85,6 +90,16 @@ class _OnlineChatSheetState extends State<OnlineChatSheet> {
                 ],
               ),
               const SizedBox(height: 10),
+              // With the keyboard up the messages need the room.
+              if (keyboard == 0) ...[
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: height * 0.45),
+                  child: SingleChildScrollView(
+                    child: OnlineVoicePanel(controller: controller),
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
               Expanded(
                 child: controller.chat.isEmpty
                     ? Center(
@@ -116,65 +131,69 @@ class _OnlineChatSheetState extends State<OnlineChatSheet> {
                             );
                           }
                           final mine = entry.playerId == controller.playerId;
-                          return Align(
-                            alignment: mine
-                                ? Alignment.centerRight
-                                : Alignment.centerLeft,
-                            child: Container(
-                              constraints: const BoxConstraints(maxWidth: 280),
-                              margin: const EdgeInsets.only(bottom: 8),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 11,
-                                vertical: 7,
-                              ),
-                              decoration: BoxDecoration(
-                                color: mine ? p.accent : p.glass,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: mine ? p.cardInk : p.edge,
-                                  width: 1.2,
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    mine ? 'Vos' : (entry.name ?? ''),
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 0.5,
-                                      color: mine ? p.onAccent : p.soft,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    entry.text,
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      height: 1.25,
-                                      fontWeight: FontWeight.w700,
-                                      color: mine ? p.onAccent : p.foreground,
-                                    ),
-                                  ),
-                                ],
+                          final bubble = Container(
+                            constraints: const BoxConstraints(maxWidth: 280),
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: mine ? p.accent : p.glass,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: mine ? p.cardInk : p.edge,
+                                width: 1.2,
                               ),
                             ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  mine ? 'Vos' : (entry.name ?? ''),
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.5,
+                                    color: mine ? p.onAccent : p.soft,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  entry.text,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    height: 1.25,
+                                    fontWeight: FontWeight.w700,
+                                    color: mine ? p.onAccent : p.foreground,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (mine) {
+                            return Align(
+                              alignment: Alignment.centerRight,
+                              child: bubble,
+                            );
+                          }
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              OnlineSuspect(
+                                roster: controller.players,
+                                playerId: entry.playerId ?? '',
+                                size: 30,
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(child: bubble),
+                            ],
                           );
                         },
                       ),
               ),
               const SizedBox(height: 8),
-              Text(
-                'Mensaje',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: p.soft,
-                ),
-              ),
-              const SizedBox(height: 6),
               Row(
                 children: [
                   Expanded(
@@ -194,6 +213,7 @@ class _OnlineChatSheetState extends State<OnlineChatSheet> {
                       decoration: InputDecoration(
                         counterText: '',
                         hintText: 'Escribí un mensaje…',
+                        hintMaxLines: 2,
                         hintStyle: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,

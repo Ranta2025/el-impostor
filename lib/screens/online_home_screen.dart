@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../characters/suspects.dart';
 import '../online/online_api.dart';
 import '../online/online_controller.dart';
 import '../theme/palettes.dart';
@@ -134,13 +135,28 @@ class _OnlineHomeScreenState extends State<OnlineHomeScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 18),
-                    Text('JUGAR ONLINE', style: kickerStyle(p)),
-                    const SizedBox(height: 6),
-                    Text('Jugar online', style: titleStyle(p, size: 38)),
+                    const SizedBox(height: 10),
+                    // Short screens keep both ways in above the fold.
+                    if (MediaQuery.sizeOf(context).height >= 620) ...[
+                      Center(
+                        child: SuspectAvatar(
+                          suspect: Suspect.gota,
+                          expression: Expression.happy,
+                          size: (MediaQuery.sizeOf(context).height * 0.11)
+                              .clamp(64, 96),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                    ],
+                    Text(
+                      'Jugar online',
+                      textAlign: TextAlign.center,
+                      style: titleStyle(p, size: 34),
+                    ),
                     const SizedBox(height: 6),
                     Text(
                       'Jugá con amigos en sus teléfonos. Creá una sala o unite con un código.',
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
                         height: 1.35,

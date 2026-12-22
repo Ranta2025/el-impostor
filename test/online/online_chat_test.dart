@@ -27,7 +27,7 @@ void main() {
 
       await tester.tap(find.bySemanticsLabel('Chat (1 sin leer)'));
       await tester.pumpAndSettle();
-      expect(find.text('Chat'), findsOneWidget);
+      expect(find.text('Charla'), findsOneWidget);
       expect(find.text('Beto'), findsWidgets);
       expect(find.text('Hola a todos'), findsOneWidget);
       expect(harness.controller.unreadChat, 0);

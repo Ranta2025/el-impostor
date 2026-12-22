@@ -15,6 +15,10 @@ void main() {
         joinRoom(harness, myId: 'p1', myName: 'Ana');
         await tester.pumpAndSettle();
 
+        // The controls live behind the header icon.
+        expect(find.text('Activar voz'), findsNothing);
+        await tester.tap(find.byTooltip('Voz apagada'));
+        await tester.pumpAndSettle();
         expect(find.text('Activar voz'), findsOneWidget);
         expect(find.textContaining('datos móviles'), findsOneWidget);
         expect(find.text('Silenciar'), findsNothing);
@@ -82,6 +86,8 @@ void main() {
       joinRoom(harness, myId: 'p1', myName: 'Ana');
       await tester.pumpAndSettle();
 
+      await tester.tap(find.byTooltip('Voz apagada'));
+      await tester.pumpAndSettle();
       await tapText(tester, 'Activar voz');
       expect(
         find.text('No pudimos usar el micrófono. Dale permiso en Ajustes.'),

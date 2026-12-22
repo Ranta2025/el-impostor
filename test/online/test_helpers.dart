@@ -199,17 +199,41 @@ ResultMessage sampleResult({
   finalRound: finalRound,
 );
 
-Future<void> holdCard(WidgetTester tester, {bool release = true}) async {
+/// Lifts the covered card with the finger, as in person. With [release] false
+/// the card stays up so the test can read it.
+Future<TestGesture> holdCard(WidgetTester tester, {bool release = true}) async {
   final card = find.byKey(const ValueKey('online-card'));
   await tester.ensureVisible(card);
   await tester.pumpAndSettle();
   final gesture = await tester.startGesture(tester.getCenter(card));
+  await gesture.moveBy(const Offset(0, -40));
+  await gesture.moveBy(const Offset(0, -320));
   await tester.pump();
   if (release) {
     await gesture.up();
     await tester.pumpAndSettle();
   }
+  return gesture;
 }
+
+/// Opens the host settings from their summary row in the lobby.
+Future<void> openSettings(WidgetTester tester) => tapText(tester, 'Modo');
+
+/// A text inside the settings sheet; the lobby summary repeats some values.
+Finder inSettings(String text) => find.descendant(
+  of: find.byKey(const ValueKey('online-settings-sheet')),
+  matching: find.text(text),
+);
+
+Future<void> tapSetting(WidgetTester tester, String text) async {
+  await tester.ensureVisible(inSettings(text));
+  await tester.pumpAndSettle();
+  await tester.tap(inSettings(text));
+  await tester.pumpAndSettle();
+}
+
+/// Passes the full-screen reveal of the voted player.
+Future<void> dismissReveal(WidgetTester tester) => tapText(tester, 'Continuar');
 
 Future<void> tapText(WidgetTester tester, String text) async {
   final finder = find.text(text);

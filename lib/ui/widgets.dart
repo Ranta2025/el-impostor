@@ -7,6 +7,8 @@ import '../content/catalog.dart';
 import '../theme/palettes.dart';
 import 'scope.dart';
 
+export 'lift_card.dart' show CardCover;
+
 String categoryEmoji(CategoryIcon icon) {
   switch (icon) {
     case CategoryIcon.food:

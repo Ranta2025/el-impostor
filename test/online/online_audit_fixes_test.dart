@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impostor_app/online/online_api.dart';
+import 'package:impostor_app/ui/role_reveal.dart';
 import 'package:impostor_app/screens/online_final_screen.dart';
 import 'package:impostor_app/ui/drawing_canvas.dart';
 import 'package:material_ui/material_ui.dart';
@@ -235,6 +236,7 @@ void main() {
     _emitElimination(harness);
     emitPhase(harness, phase: OnlineRoomPhase.lastChance, targetId: 'p2');
     await tester.pumpAndSettle();
+    await dismissReveal(tester);
     await tapText(tester, 'Saltar');
     expect(find.text('¿Saltar la última chance?'), findsOneWidget);
     await tapText(tester, 'Cancelar');
@@ -253,6 +255,7 @@ void main() {
     _emitElimination(harness);
     emitPhase(harness, phase: OnlineRoomPhase.lastChance, targetId: 'p2');
     await tester.pumpAndSettle();
+    await dismissReveal(tester);
     await tapText(tester, 'Saltar');
     emitPhase(harness, phase: OnlineRoomPhase.clue, speakerId: 'p3');
     await tester.pumpAndSettle();
@@ -361,9 +364,9 @@ void main() {
       _emitElimination(harness);
       emitPhase(harness, phase: OnlineRoomPhase.clue, speakerId: 'p1');
       await tester.pumpAndSettle();
-      expect(find.text('QUEDÓ AFUERA'), findsOneWidget, reason: 'game $game');
+      expect(find.byType(RoleReveal), findsOneWidget, reason: 'game $game');
       await tapText(tester, 'Continuar');
-      expect(find.text('QUEDÓ AFUERA'), findsNothing);
+      expect(find.byType(RoleReveal), findsNothing);
       harness.client.emitMessage(const FinalMessage(podium: [], standings: []));
       harness.client.simulateLobby(players: const [ana, beto, carla]);
       await tester.pumpAndSettle();

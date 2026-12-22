@@ -5,9 +5,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../online/online_api.dart';
 import '../online/online_controller.dart';
+import '../characters/suspects.dart';
+import '../share/share_channel.dart';
 import '../theme/palettes.dart';
 import '../ui/scope.dart';
 import '../ui/widgets.dart';
+import 'online/stage.dart';
 import 'online_common.dart';
 
 const List<OnlineGameMode> _onlineModes = [
@@ -52,6 +55,10 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
   RoomSettings? _serverSettings;
   String? _copyStatus;
 
+  /// Bumped when the draft changes, so an open settings sheet rebuilds.
+  final ValueNotifier<int> _draftVersion = ValueNotifier(0);
+  Route<void>? _settingsRoute;
+
   OnlineController get _controller => widget.controller;
 
   @override
@@ -73,12 +80,6 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
       _draft = _serverSettings;
       unawaited(Future<void>.microtask(widget.controller.loadCategories));
     }
-  }
-
-  @override
-  void dispose() {
-    _controller.removeListener(_onControllerChanged);
-    super.dispose();
   }
 
   int _effectiveMaxImpostors(RoomSettings settings) {
@@ -107,6 +108,7 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
       }
     }
     setState(() {});
+    _draftVersion.value++;
   }
 
   RoomSettings? get _settings => _draft ?? _controller.settings;
@@ -146,9 +148,7 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
             categories = filtered;
           } else if (validIds.isNotEmpty) {
             categories = [
-              known
-                  .firstWhere((category) => validIds.contains(category.id))
-                  .id,
+              known.firstWhere((category) => validIds.contains(category.id)).id,
             ];
           }
         }
@@ -158,16 +158,14 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
     final maxImpostors = _effectiveMaxImpostors(normalized);
     final settings = normalized.mode == OnlineGameMode.infiltrado
         ? normalized.copyWith(
-            rounds: normalized.rounds.clamp(
-              minOnlineRounds,
-              maxOnlineRounds,
-            ),
+            rounds: normalized.rounds.clamp(minOnlineRounds, maxOnlineRounds),
           )
         : normalized.copyWith(
             impostors: normalized.impostors.clamp(1, maxImpostors),
             rounds: normalized.rounds.clamp(minOnlineRounds, maxOnlineRounds),
           );
     setState(() => _draft = settings);
+    _draftVersion.value++;
     _controller.sendSettings(settings);
   }
 
@@ -183,191 +181,427 @@ class _OnlineLobbyScreenState extends State<OnlineLobbyScreen> {
     }
   }
 
+  /// Shares the web link; copies it when no app can receive it.
+  Future<void> _invite() async {
+    final code = _controller.code ?? '';
+    final link = '$onlineWebUrl/?sala=$code';
+    final shared = await shareText(
+      '¡Sumate a mi sala de El Impostor! Código $code: $link',
+    );
+    if (shared || !mounted) return;
+    var status = 'Enlace copiado';
+    try {
+      await Clipboard.setData(ClipboardData(text: link));
+    } catch (_) {
+      status = 'No se pudo copiar';
+    }
+    if (mounted) setState(() => _copyStatus = status);
+  }
+
+  Future<void> _openSettings() async {
+    final route = ModalBottomSheetRoute<void>(
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => ListenableBuilder(
+        listenable: Listenable.merge([_controller, _draftVersion]),
+        builder: (context, _) => _settingsSheet(context),
+      ),
+    );
+    _settingsRoute = route;
+    await Navigator.of(context).push(route);
+    _settingsRoute = null;
+  }
+
+  Widget _settingsSheet(BuildContext context) {
+    final p = ImpostorScope.of(context).palette;
+    final settings = _settings;
+    return Container(
+      key: const ValueKey('online-settings-sheet'),
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.86,
+      ),
+      decoration: BoxDecoration(
+        color: p.background,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        border: Border.all(color: p.edge, width: 1.5),
+      ),
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text('Ajustes', style: titleStyle(p, size: 22)),
+                ),
+                GlassIconButton(
+                  icon: Icon(Icons.close, size: 18, color: p.foreground),
+                  tooltip: 'Cerrar ajustes',
+                  onTap: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Flexible(
+              child: SingleChildScrollView(
+                child: settings == null
+                    ? const OnlineNote('Cargando ajustes…')
+                    : _controller.isHost
+                    ? _HostSettings(
+                        settings: settings,
+                        playersCount: _controller.players.length,
+                        maxImpostors: _effectiveMaxImpostors(settings),
+                        controller: _controller,
+                        onUpdate: _update,
+                      )
+                    : _GuestSettings(
+                        settings: settings,
+                        controller: _controller,
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_onControllerChanged);
+    // The game may start while the sheet is open.
+    final route = _settingsRoute;
+    if (route != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+        _draftVersion.dispose();
+      });
+    } else {
+      _draftVersion.dispose();
+    }
+    super.dispose();
+  }
+
+  Widget _codePanel(ImpostorPalette p) {
+    return GlassPanel(
+      borderRadius: 22,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'CÓDIGO DE SALA',
+            textAlign: TextAlign.center,
+            style: kickerStyle(p),
+          ),
+          Text(
+            _controller.code ?? '',
+            textAlign: TextAlign.center,
+            style: titleStyle(
+              p,
+              size: 36,
+              color: p.accent,
+            ).copyWith(letterSpacing: 4),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: PillButton(
+                  label: 'Invitar amigos',
+                  ghost: true,
+                  fitLabel: true,
+                  height: 44,
+                  expand: true,
+                  onPressed: () => unawaited(_invite()),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: PillButton(
+                  label: 'Copiar código',
+                  ghost: true,
+                  fitLabel: true,
+                  height: 44,
+                  expand: true,
+                  onPressed: _copyCode,
+                ),
+              ),
+            ],
+          ),
+          if (_copyStatus != null) OnlineNote(_copyStatus!, color: p.accent),
+        ],
+      ),
+    );
+  }
+
+  Widget _playerTile(ImpostorPalette p, PublicPlayer player) {
+    final controller = _controller;
+    final voiceStatus = controller.voiceStatusFor(player.id);
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: player.connected ? 'Conectado' : 'Desconectado',
+      child: Opacity(
+        opacity: player.connected ? 1 : 0.4,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            OnlineSuspect(
+              roster: controller.players,
+              playerId: player.id,
+              expression: Expression.happy,
+              size: 48,
+            ),
+            WholeWords(
+              player.name,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.15,
+                fontWeight: FontWeight.w800,
+                color: p.foreground,
+              ),
+            ),
+            if (player.id == controller.playerId ||
+                player.id == controller.hostId)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (player.id == controller.playerId)
+                    const OnlineTag('vos', highlight: true),
+                  if (player.id == controller.hostId) const OnlineHostCrown(),
+                ],
+              ),
+            if (voiceStatus != null)
+              Text(
+                voiceStatus,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  color: p.soft,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _playersGrid(ImpostorPalette p) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final width = (box.maxWidth / 4).floorToDouble();
+        return Wrap(
+          alignment: WrapAlignment.center,
+          runSpacing: 8,
+          children: [
+            for (final player in _controller.players)
+              SizedBox(
+                width: width,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: _playerTile(p, player),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _summary(ImpostorPalette p, RoomSettings? settings) {
+    final isHost = _controller.isHost;
+    final Widget content;
+    if (settings == null) {
+      content = const OnlineNote('Cargando ajustes…');
+    } else if (!isHost) {
+      content = _GuestSettings(settings: settings, controller: _controller);
+    } else {
+      final infiltrado = settings.mode == OnlineGameMode.infiltrado;
+      final names = _categoryNames(_controller, settings);
+      final roles = [
+        if (settings.mrWhite) 'Mr. White',
+        if (settings.bufon) 'Bufón',
+        if (settings.contrarreloj) 'Contrarreloj',
+      ];
+      final hint =
+          settings.mode == OnlineGameMode.classic ||
+          settings.mode == OnlineGameMode.incognito ||
+          settings.mode == OnlineGameMode.chaos ||
+          settings.mode == OnlineGameMode.dibujo;
+      content = Column(
+        children: [
+          for (final (label, value) in [
+            ('Modo', settings.mode.label),
+            (
+              'Categorías',
+              settings.mode == OnlineGameMode.preguntas
+                  ? 'No aplica'
+                  : names.length == 1
+                  ? names.single
+                  : '${names.length}',
+            ),
+            (
+              'Impostores',
+              infiltrado
+                  ? 'No aplica'
+                  : '${settings.impostors}'
+                        '${hint && settings.hint ? ', con pista' : ''}',
+            ),
+            ('Rondas', '${settings.rounds}'),
+            (
+              'Roles extra',
+              infiltrado
+                  ? 'No aplica'
+                  : roles.isEmpty
+                  ? 'Ninguno'
+                  : roles.join(', '),
+            ),
+          ])
+            _SummaryRow(label: label, value: value, onTap: _openSettings),
+        ],
+      );
+    }
+    return GlassPanel(
+      borderRadius: 22,
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          OnlineSectionHead(
+            kicker: 'AJUSTES',
+            trailing: isHost ? null : const OnlineTag('Solo el anfitrión'),
+          ),
+          const SizedBox(height: 4),
+          content,
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
     final controller = _controller;
     final players = controller.players;
-    final lobby = controller.lobby;
     final isHost = controller.isHost;
     final settings = _settings;
-    final maxImpostors = settings == null
-        ? 1
-        : _effectiveMaxImpostors(settings);
+    final minPlayers = settings == null
+        ? minOnlinePlayersForMode(OnlineGameMode.classic)
+        : minOnlinePlayersForMode(settings.mode);
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          GlassPanel(
-            borderRadius: 24,
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('CÓDIGO DE SALA', style: kickerStyle(p)),
-                const SizedBox(height: 4),
-                Text(
-                  controller.code ?? '',
-                  textAlign: TextAlign.center,
-                  style: titleStyle(p, size: 42).copyWith(letterSpacing: 4),
+    return OnlineStage(
+      body: [
+        _codePanel(p),
+        const SizedBox(height: 8),
+        OnlineSectionHead(
+          kicker: 'JUGADORES · ${players.length}',
+          trailing: controller.lobby.isFull
+              ? const OnlineTag('Sala llena')
+              : null,
+        ),
+        const SizedBox(height: 6),
+        _playersGrid(p),
+        const SizedBox(height: 8),
+        _summary(p, settings),
+      ],
+      actions: [
+        if (isHost && settings != null) ...[
+          if (players.length < minPlayers)
+            OnlineNote(_minPlayersNotice(settings.mode), color: p.accent),
+          // The toggle that explains it is inside the settings sheet.
+          if (settings.mode != OnlineGameMode.infiltrado &&
+              players.length < onlineMinRolePlayers)
+            for (final (role, on) in [
+              ('Mr. White', settings.mrWhite),
+              ('Bufón', settings.bufon),
+            ])
+              if (on)
+                OnlineNote(
+                  '$role necesita al menos $onlineMinRolePlayers jugadores',
+                  color: p.accent,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'Compartí el código con tus amigos.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: p.soft,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                PillButton(
-                  label: 'Copiar código',
-                  ghost: true,
-                  height: 46,
-                  expand: true,
-                  onPressed: _copyCode,
-                ),
-                if (_copyStatus != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    _copyStatus!,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: p.accent,
-                    ),
-                  ),
-                ],
-              ],
-            ),
+          PillButton(
+            label: 'Empezar',
+            expand: true,
+            onPressed: controller.canStart && players.length >= minPlayers
+                ? controller.startGame
+                : null,
           ),
-          const SizedBox(height: 12),
-          GlassPanel(
-            borderRadius: 22,
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                OnlineSectionHead(
-                  kicker: 'JUGADORES · ${players.length}',
-                  trailing: lobby.isFull ? const OnlineTag('Sala llena') : null,
-                ),
-                const SizedBox(height: 10),
-                for (final player in players)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      children: [
-                        OnlineAvatar(name: player.name, size: 36),
-                        const SizedBox(width: 10),
-                        OnlineConnectionDot(connected: player.connected),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            player.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                              color: p.foreground,
-                            ),
-                          ),
-                        ),
-                        if (controller.voiceStatusFor(player.id)
-                            case final voiceStatus?) ...[
-                          const SizedBox(width: 6),
-                          OnlineTag(
-                            voiceStatus,
-                            highlight: voiceStatus == 'con voz',
-                          ),
-                        ],
-                        if (player.id == controller.playerId) ...[
-                          const SizedBox(width: 6),
-                          const OnlineTag('vos', highlight: true),
-                        ],
-                        if (player.id == controller.hostId) ...[
-                          const SizedBox(width: 6),
-                          const OnlineHostCrown(),
-                        ],
-                      ],
-                    ),
-                  ),
-              ],
-            ),
+        ] else if (!isHost && settings != null)
+          OnlineNote(
+            'Esperando que el anfitrión empiece… Hay ${players.length} de '
+            '$minPlayers jugadores.',
+            color: p.accent,
           ),
-          const SizedBox(height: 12),
-          GlassPanel(
-            borderRadius: 22,
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                OnlineSectionHead(
-                  kicker: 'AJUSTES',
-                  trailing: isHost
-                      ? null
-                      : const OnlineTag('Solo el anfitrión'),
+      ],
+    );
+  }
+}
+
+List<String> _categoryNames(
+  OnlineController controller,
+  RoomSettings settings,
+) {
+  final categories = controller.categories ?? const <CategoryInfo>[];
+  return [
+    for (final id in settings.categories)
+      categories.where((c) => c.id == id).firstOrNull?.name ?? id,
+  ];
+}
+
+class _SummaryRow extends StatelessWidget {
+  const _SummaryRow({
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ImpostorScope.of(context).palette;
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Row(
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: p.foreground,
                 ),
-                const SizedBox(height: 10),
-                if (settings == null)
-                  Text(
-                    'Cargando ajustes…',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: p.soft,
-                    ),
-                  )
-                else if (isHost)
-                  _HostSettings(
-                    settings: settings,
-                    playersCount: players.length,
-                    maxImpostors: maxImpostors,
-                    controller: controller,
-                    onUpdate: _update,
-                  )
-                else
-                  _GuestSettings(
-                    settings: settings,
-                    playersCount: players.length,
-                    controller: controller,
-                  ),
-              ],
-            ),
-          ),
-          if (isHost && settings != null) ...[
-            const SizedBox(height: 12),
-            if (players.length < minOnlinePlayersForMode(settings.mode))
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
                 child: Text(
-                  _minPlayersNotice(settings.mode),
-                  textAlign: TextAlign.center,
+                  value,
+                  textAlign: TextAlign.end,
                   style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w900,
                     color: p.accent,
                   ),
                 ),
               ),
-            PillButton(
-              label: 'Empezar',
-              expand: true,
-              onPressed:
-                  controller.canStart &&
-                      players.length >=
-                          minOnlinePlayersForMode(settings.mode)
-                  ? controller.startGame
-                  : null,
-            ),
-          ],
-        ],
+              Icon(Icons.chevron_right, size: 18, color: p.dim),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -526,9 +760,8 @@ class _HostSettings extends StatelessWidget {
                 icon: Icon(Icons.remove, size: 18, color: p.foreground),
                 tooltip: 'Menos impostores',
                 onTap: !infiltrado && impostors > 1
-                    ? () => onUpdate(
-                        settings.copyWith(impostors: impostors - 1),
-                      )
+                    ? () =>
+                          onUpdate(settings.copyWith(impostors: impostors - 1))
                     : null,
               ),
               Padding(
@@ -547,9 +780,8 @@ class _HostSettings extends StatelessWidget {
                 icon: Icon(Icons.add, size: 18, color: p.foreground),
                 tooltip: 'Más impostores',
                 onTap: !infiltrado && impostors < maxImpostors
-                    ? () => onUpdate(
-                        settings.copyWith(impostors: impostors + 1),
-                      )
+                    ? () =>
+                          onUpdate(settings.copyWith(impostors: impostors + 1))
                     : null,
               ),
             ],
@@ -689,15 +921,16 @@ class _ModeOption extends StatelessWidget {
                   color: selected ? p.onAccent : p.soft,
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  mode.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: 'Archivo',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    color: selected ? p.onAccent : p.foreground,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    mode.label,
+                    style: TextStyle(
+                      fontFamily: 'Archivo',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      color: selected ? p.onAccent : p.foreground,
+                    ),
                   ),
                 ),
               ],
@@ -909,131 +1142,62 @@ class _RoleSettingRow extends StatelessWidget {
   }
 }
 
+/// The settings as guests see them: read-only values in a compact wrap.
 class _GuestSettings extends StatelessWidget {
-  const _GuestSettings({
-    required this.settings,
-    required this.playersCount,
-    required this.controller,
-  });
+  const _GuestSettings({required this.settings, required this.controller});
 
   final RoomSettings settings;
-  final int playersCount;
   final OnlineController controller;
 
   @override
   Widget build(BuildContext context) {
     final p = ImpostorScope.of(context).palette;
-    final categories = controller.categories ?? const <CategoryInfo>[];
-    final names = <String>[];
-    for (final id in settings.categories) {
-      final found = categories.where((category) => category.id == id);
-      names.add(found.isEmpty ? id : found.first.name);
-    }
-    final style = TextStyle(
-      fontSize: 13,
-      height: 1.3,
-      fontWeight: FontWeight.w700,
-      color: p.foreground,
-    );
     final preguntas = settings.mode == OnlineGameMode.preguntas;
     final infiltrado = settings.mode == OnlineGameMode.infiltrado;
-    final minPlayers = minOnlinePlayersForMode(settings.mode);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    String role(String label, bool on) => infiltrado
+        ? '$label: No aplica en Infiltrado'
+        : '$label: ${on ? 'Sí' : 'No'}';
+    Widget chip(String text) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: p.glass,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: p.edge, width: 1.2),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w800,
+          color: p.foreground,
+        ),
+      ),
+    );
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
       children: [
-        Text('Modo: ${settings.mode.label}', style: style),
-        if (preguntas) ...[
-          const SizedBox(height: 4),
-          Text('Categorías: No aplica en Preguntas', style: style),
-        ] else ...[
-          const SizedBox(height: 4),
-          Text(
-            'Categorías:',
-            style: TextStyle(
-              fontSize: 13,
-              height: 1.3,
-              fontWeight: FontWeight.w700,
-              color: p.soft,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              for (final name in names)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: p.glass,
-                    borderRadius: BorderRadius.circular(11),
-                    border: Border.all(color: p.edge, width: 1.2),
-                  ),
-                  child: Text(
-                    name,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: p.foreground,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
-        const SizedBox(height: 8),
-        Text(
+        chip('Modo: ${settings.mode.label}'),
+        if (preguntas)
+          chip('Categorías: No aplica en Preguntas')
+        else
+          for (final name in _categoryNames(controller, settings)) chip(name),
+        chip(
           infiltrado
               ? 'Impostores: No aplica en Infiltrado'
               : 'Impostores: ${settings.impostors}',
-          style: style,
         ),
-        const SizedBox(height: 4),
-        Text('Rondas: ${settings.rounds}', style: style),
-        const SizedBox(height: 4),
-        Text(
+        chip('Rondas: ${settings.rounds}'),
+        chip(
           infiltrado
               ? 'Pista al impostor: No aplica en Infiltrado'
               : preguntas
               ? 'Pista al impostor: No aplica en Preguntas'
               : 'Pista al impostor: ${settings.hint ? 'Sí' : 'No'}',
-          style: style,
         ),
-        const SizedBox(height: 4),
-        Text(
-          infiltrado
-              ? 'Mr. White: No aplica en Infiltrado'
-              : 'Mr. White: ${settings.mrWhite ? 'Sí' : 'No'}',
-          style: style,
-        ),
-        const SizedBox(height: 4),
-        Text(
-          infiltrado
-              ? 'Bufón: No aplica en Infiltrado'
-              : 'Bufón: ${settings.bufon ? 'Sí' : 'No'}',
-          style: style,
-        ),
-        const SizedBox(height: 4),
-        Text(
-          infiltrado
-              ? 'Contrarreloj: No aplica en Infiltrado'
-              : 'Contrarreloj: ${settings.contrarreloj ? 'Sí' : 'No'}',
-          style: style,
-        ),
-        const SizedBox(height: 12),
-        Text(
-          'Esperando que el anfitrión empiece… Hay $playersCount de '
-          '$minPlayers jugadores.',
-          style: TextStyle(
-            fontSize: 12.5,
-            height: 1.35,
-            fontWeight: FontWeight.w800,
-            color: p.accent,
-          ),
-        ),
+        chip(role('Mr. White', settings.mrWhite)),
+        chip(role('Bufón', settings.bufon)),
+        chip(role('Contrarreloj', settings.contrarreloj)),
       ],
     );
   }
