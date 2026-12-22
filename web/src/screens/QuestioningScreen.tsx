@@ -1,5 +1,6 @@
 import { useCountdown } from '../countdown';
 import { ClockIcon, SpyIcon, TimerIcon } from '../components/icons';
+import { PlayerAvatar } from '../components/PlayerAvatar';
 import type { RoomView } from '../state/roomState';
 
 interface QuestioningScreenProps {
@@ -24,6 +25,16 @@ export function QuestioningScreen({ view, onGuessed }: QuestioningScreenProps) {
       </div>
 
       <div className="questioning-layout">
+        {view.phase.maestroId !== null ? (
+          <div className="maestro-badge">
+            <PlayerAvatar
+              playerId={view.phase.maestroId}
+              index={view.players.findIndex((player) => player.id === view.phase.maestroId)}
+              className="big-suspect"
+            />
+            <p>Maestro: {view.phase.maestroName}</p>
+          </div>
+        ) : null}
         <section className="panel questioning-panel">
           <p className="kicker">
             <SpyIcon className="kicker-icon" />

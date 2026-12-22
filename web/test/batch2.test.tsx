@@ -362,8 +362,7 @@ describe('New phase screens (S50-S52)', () => {
       },
     ]);
     render(<AnswerScreen view={view} onNextAnswer={onNextAnswer} />);
-    expect(screen.getByText('AHORA RESPONDE')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Beto' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Responde Beto' })).toBeTruthy();
     expect(screen.getByText('Respondé en voz alta, corto.')).toBeTruthy();
     expect(screen.getByText('Siguiente: Carla')).toBeTruthy();
     const current = screen.getByText('Turno actual').closest('li');
@@ -949,7 +948,7 @@ describe('Result variants and elimination roles (S50-S52)', () => {
         onContinue={() => undefined}
       />,
     );
-    expect(screen.getByText('¡ERA INOCENTE!')).toBeTruthy();
+    expect(screen.getByText('¡Era inocente!')).toBeTruthy();
     cleanup();
 
     render(
@@ -1243,7 +1242,7 @@ describe('App routing for batch 2 phases (S50-S52)', () => {
       order: ['p1', 'p2', 'p3', 'p4'],
       speakerId: 'p2',
     });
-    await waitFor(() => expect(screen.getByText('AHORA RESPONDE')).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('heading', { name: /^Responde / })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
     expect(socket.sentJson()).toContainEqual({ type: 'nextAnswer' });
 

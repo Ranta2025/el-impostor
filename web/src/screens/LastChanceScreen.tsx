@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { CheckIcon, ChevronRightIcon, ClockIcon } from '../components/icons';
+import { PlayerAvatar } from '../components/PlayerAvatar';
 import { WordGrid } from '../components/WordGrid';
 import type { RoomView } from '../state/roomState';
 
@@ -69,6 +70,12 @@ export function LastChanceScreen({ view, onGuess, onSkip }: LastChanceScreenProp
           <ClockIcon className="kicker-icon" />
           ÚLTIMA CHANCE
         </p>
+        <PlayerAvatar
+          playerId={lastChance.playerId ?? ''}
+          index={view.players.findIndex((player) => player.id === lastChance.playerId)}
+          expression="impostor"
+          className="big-suspect"
+        />
         <h1 className="screen-title">{name}</h1>
         <p className="muted">{intro}</p>
         {prompt !== null ? <p className="last-chance-prompt">{prompt}</p> : null}
@@ -80,38 +87,18 @@ export function LastChanceScreen({ view, onGuess, onSkip }: LastChanceScreenProp
         </p>
       ) : null}
 
-      {lastChance.isMyGuess ? (
-        isCamaleon ? (
-          <div className="panel camaleon-public last-chance-grid">
-            <WordGrid
-              words={grid}
-              onPick={onGuess}
-              disabled={lastChance.guessResult !== null}
-              label="Elegí la palabra secreta"
-            />
-          </div>
-        ) : (
-          <form className="panel form-panel" onSubmit={submit}>
-            <div className="field">
-              <label htmlFor="guess-input">Tu palabra</label>
-              <input
-                id="guess-input"
-                value={draft}
-                maxLength={60}
-                autoComplete="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                placeholder="Escribí la palabra que creés que era"
-                onChange={(event) => setDraft(event.target.value)}
-              />
-            </div>
-            <button type="submit" className="pill-btn expand" disabled={trimmed.length === 0}>
-              <CheckIcon />
-              Adivinar
-            </button>
-          </form>
-        )
-      ) : (
+      {lastChance.isMyGuess && isCamaleon ? (
+        <div className="panel camaleon-public last-chance-grid">
+          <WordGrid
+            words={grid}
+            onPick={onGuess}
+            disabled={lastChance.guessResult !== null}
+            label="Elegí la palabra secreta"
+          />
+        </div>
+      ) : null}
+
+      {!lastChance.isMyGuess ? (
         <div className="panel waiting-panel" role="status">
           <span className="waiting-icon" aria-hidden="true">
             <ClockIcon />
@@ -122,18 +109,37 @@ export function LastChanceScreen({ view, onGuess, onSkip }: LastChanceScreenProp
               : `Esperando a que ${name} escriba su palabra…`}
           </p>
         </div>
-      )}
-
-      {view.isHost && onSkip !== undefined && lastChance.guessResult === null ? (
-        <button
-          type="button"
-          className="btn ghost skip-btn"
-          onClick={() => setConfirmingSkip(true)}
-        >
-          <ChevronRightIcon />
-          Saltar
-        </button>
       ) : null}
+
+      <div className="footer-actions">
+        {lastChance.isMyGuess && !isCamaleon ? (
+          <form className="clue-form" onSubmit={submit}>
+            <label className="sr-only" htmlFor="guess-input">
+              Tu palabra
+            </label>
+            <input
+              id="guess-input"
+              value={draft}
+              maxLength={60}
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              placeholder="La palabra era…"
+              onChange={(event) => setDraft(event.target.value)}
+            />
+            <button type="submit" className="pill-btn" disabled={trimmed.length === 0}>
+              <CheckIcon />
+              Adivinar
+            </button>
+          </form>
+        ) : null}
+        {view.isHost && onSkip !== undefined && lastChance.guessResult === null ? (
+          <button type="button" className="skip-btn" onClick={() => setConfirmingSkip(true)}>
+            <ChevronRightIcon />
+            Saltar
+          </button>
+        ) : null}
+      </div>
 
       {confirmingSkip ? (
         <div className="modal-backdrop" role="presentation">

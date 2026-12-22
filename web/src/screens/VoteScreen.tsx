@@ -4,13 +4,13 @@ import { DrawingCanvas } from '../components/DrawingCanvas';
 import {
   CheckIcon,
   ClockIcon,
-  MaskIcon,
   TimerIcon,
   UsersIcon,
 } from '../components/icons';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { VoiceChip } from '../components/VoiceChip';
 import { WordGrid } from '../components/WordGrid';
+import { isTyping } from '../media';
 import type { VoiceState } from '../net/voice';
 import type { PlayerView, RoomView } from '../state/roomState';
 
@@ -49,9 +49,34 @@ export function VoteScreen({ view, voiceState, onVote, onCloseVote }: VoteScreen
       : hasVoted
         ? `Cambiar voto a ${selectedPlayer.name}`
         : `Confirmar voto a ${selectedPlayer.name}`;
-  const voteRatio =
-    view.votes.total > 0 ? view.votes.votedCount / view.votes.total : 0;
   const grid = view.phase.grid;
+
+  const confirm = (): void => {
+    if (selected !== null && !expired) onVote(selected);
+  };
+
+  // Number keys pick a player and Enter confirms, never while typing.
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent): void => {
+      if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
+      const target = event.target as Element | null;
+      if (target?.closest?.('[role="dialog"]') || expired) return;
+      const picked = /^[1-9]$/.test(event.key) ? targets[Number(event.key) - 1] : undefined;
+      if (picked !== undefined) {
+        event.preventDefault();
+        setSelected(picked.id);
+        return;
+      }
+      if (event.key !== 'Enter' || event.repeat || selected === null) return;
+      // Other focused controls keep their own Enter.
+      const control = target?.closest?.('button, summary, a');
+      if (control && control.getAttribute('data-target') !== selected) return;
+      event.preventDefault();
+      confirm();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   return (
     <div className="screen vote-screen">
@@ -66,13 +91,9 @@ export function VoteScreen({ view, voiceState, onVote, onCloseVote }: VoteScreen
       <div className="two-zone vote-layout">
         <div className="zone-main">
           <div className="vote-intro">
-            <div className="title-mark" aria-hidden="true">
-              <MaskIcon />
-            </div>
             <h1 className="screen-title">
               {isInfiltrado ? '¿Quién es el infiltrado?' : '¿Quién es el impostor?'}
             </h1>
-            <p className="muted">Decidan en voz alta y marquen al más votado.</p>
           </div>
 
           {remainingMs !== null ? (
@@ -100,6 +121,54 @@ export function VoteScreen({ view, voiceState, onVote, onCloseVote }: VoteScreen
             </section>
           ) : null}
 
+          <p className="vote-progress">
+            <UsersIcon className="kicker-icon" />
+            Votaron {view.votes.votedCount} de {view.votes.total}
+          </p>
+
+          <ul className="vote-grid">
+            {targets.map((player, index) => {
+              const isSelected = selected === player.id;
+              return (
+                <li key={player.id}>
+                  <button
+                    type="button"
+                    className={`vote-card${isSelected ? ' selected' : ''}`}
+                    aria-label={`Votar a ${player.name}`}
+                    aria-pressed={isSelected}
+                    data-target={player.id}
+                    disabled={expired}
+                    onClick={() => {
+                      if (!expired) setSelected(player.id);
+                    }}
+                  >
+                    <span className="vote-key" aria-hidden="true">
+                      {index + 1}
+                    </span>
+                    <PlayerAvatar
+                      playerId={player.id}
+                      index={view.players.findIndex((entry) => entry.id === player.id)}
+                      expression="suspicion"
+                      className="vote-avatar"
+                    />
+                    <span className="vote-name">{player.name}</span>
+                    <VoiceChip
+                      playerId={player.id}
+                      voice={view.voice}
+                      voiceState={voiceState}
+                      myPlayerId={view.playerId}
+                    />
+                    {isSelected ? (
+                      <span className="vote-check" aria-hidden="true">
+                        <CheckIcon />
+                      </span>
+                    ) : null}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+
           {grid !== null && grid.length > 0 ? (
             <section className="panel camaleon-public vote-grid-panel">
               <p className="kicker">LAS 16 PALABRAS</p>
@@ -121,51 +190,6 @@ export function VoteScreen({ view, voiceState, onVote, onCloseVote }: VoteScreen
             </section>
           ) : null}
 
-          <section className="panel progress-panel">
-            <p className="progress-text">
-              <UsersIcon className="kicker-icon" />
-              Votaron {view.votes.votedCount} de {view.votes.total}
-            </p>
-            <div className="progress-bar" aria-hidden="true">
-              <span style={{ transform: `scaleX(${voteRatio})` }} />
-            </div>
-          </section>
-
-          <ul className="vote-grid">
-            {targets.map((player, index) => {
-              const isSelected = selected === player.id;
-              return (
-                <li key={player.id}>
-                  <button
-                    type="button"
-                    className={`vote-card${isSelected ? ' selected' : ''}`}
-                    aria-label={`Votar a ${player.name}`}
-                    aria-pressed={isSelected}
-                    disabled={expired}
-                    onClick={() => {
-                      if (!expired) setSelected(player.id);
-                    }}
-                  >
-                    <PlayerAvatar name={player.name} index={index} className="vote-avatar" />
-                    <span className="vote-name">{player.name}</span>
-                    <VoiceChip
-                      playerId={player.id}
-                      voice={view.voice}
-                      voiceState={voiceState}
-                      myPlayerId={view.playerId}
-                    />
-                    {isSelected ? (
-                      <span className="vote-selected">
-                        <CheckIcon />
-                        ELEGIDO
-                      </span>
-                    ) : null}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-
           {hasVoted ? (
             <p className="muted center">Voto enviado. Podés cambiarlo hasta que cierren la votación.</p>
           ) : null}
@@ -175,18 +199,15 @@ export function VoteScreen({ view, voiceState, onVote, onCloseVote }: VoteScreen
               type="button"
               className="pill-btn expand"
               disabled={selected === null || expired}
-              onClick={() => {
-                if (selected !== null && !expired) onVote(selected);
-              }}
+              onClick={confirm}
             >
               <CheckIcon />
               {confirmLabel}
             </button>
-            {view.isHost ? (
+            {view.isHost && view.phase.canCloseVote && !expired ? (
               <button
                 type="button"
-                className="btn ghost"
-                disabled={!view.phase.canCloseVote || expired}
+                className="btn ghost close-vote"
                 onClick={onCloseVote}
               >
                 Cerrar votación

@@ -32,6 +32,7 @@ import { VoiceChip } from '../components/VoiceChip';
 import { getCategories } from '../net/api';
 import type { VoiceState } from '../net/voice';
 import { buildRoomLink } from '../prefs';
+import { nativeShare } from '../share';
 import {
   GAME_MODES,
   MAX_ROUNDS,
@@ -255,18 +256,13 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
   };
 
   const shareLink = async (): Promise<void> => {
-    if (typeof navigator.share !== 'function') return;
-    try {
-      await navigator.share({
-        title: 'El Impostor',
-        text: `Entrá a la sala ${view.code} de El Impostor`,
-        url: link,
-      });
-      setShareStatus('Enlace compartido');
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return;
-      setShareStatus('No se pudo compartir el enlace');
-    }
+    const outcome = await nativeShare({
+      title: 'El Impostor',
+      text: `Entrá a la sala ${view.code} de El Impostor`,
+      url: link,
+    });
+    if (outcome === 'shared') setShareStatus('Enlace compartido');
+    else if (outcome === 'failed') setShareStatus('No se pudo compartir el enlace');
   };
 
   const selectedCategories =
@@ -337,7 +333,6 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
               CÓDIGO DE SALA
             </p>
             <p className="room-code">{view.code}</p>
-            <p className="muted">Compartí el enlace y entran directo a la sala.</p>
             <div className="row wrap">
               <button type="button" className="btn ghost" onClick={() => void copyLink()}>
                 <CopyIcon />
@@ -367,13 +362,8 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
             </div>
             <ul className="player-list">
               {view.players.map((player, index) => (
-                <li key={player.id} className="player-row">
-                  <PlayerAvatar name={player.name} index={index} />
-                  <span
-                    className={`conn-dot ${player.connected ? 'on' : 'off'}`}
-                    role="img"
-                    aria-label={player.connected ? 'Conectado' : 'Desconectado'}
-                  />
+                <li key={player.id} className={`player-row${player.connected ? '' : ' offline'}`}>
+                  <PlayerAvatar playerId={player.id} index={index} expression="happy" />
                   <span className="player-name">{player.name}</span>
                   <VoiceChip
                     playerId={player.id}
@@ -381,12 +371,19 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
                     voiceState={voiceState}
                     myPlayerId={view.playerId}
                   />
-                  {player.isMe ? <span className="tag">vos</span> : null}
-                  {player.isHost ? (
-                    <span className="crown" role="img" aria-label="Anfitrión">
-                      <CrownIcon />
-                    </span>
-                  ) : null}
+                  <span className="player-marks">
+                    {player.isMe ? <span className="tag">vos</span> : null}
+                    {player.isHost ? (
+                      <span className="crown" role="img" aria-label="Anfitrión">
+                        <CrownIcon />
+                      </span>
+                    ) : null}
+                    {player.connected ? null : (
+                      <span className="offline-note" role="img" aria-label="Desconectado">
+                        sin señal
+                      </span>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -405,7 +402,105 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
 
             {settings === null ? (
               <p className="muted">Cargando ajustes…</p>
-            ) : canEdit ? (
+            ) : (
+              <>
+                {canEdit ? (
+                  <dl className="settings-summary">
+                    <div>
+                      <dt>Modo</dt>
+                      <dd>{MODE_LABELS[settings.mode]}</dd>
+                    </div>
+                    {categoriesApply ? (
+                      <div>
+                        <dt>Categorías</dt>
+                        <dd>{settings.categories.length}</dd>
+                      </div>
+                    ) : null}
+                    {impostorsApply ? (
+                      <div>
+                        <dt>Impostores</dt>
+                        <dd>{settings.impostors}</dd>
+                      </div>
+                    ) : null}
+                    <div>
+                      <dt>Rondas</dt>
+                      <dd>{settings.rounds}</dd>
+                    </div>
+                  </dl>
+                ) : (
+                  <div className="readonly-settings">
+                    <p>
+                      <ChevronRightIcon className="readonly-icon" />
+                      <span className="readonly-label">Modo:</span> {MODE_LABELS[settings.mode]}
+                    </p>
+                    <p className="readonly-cats">
+                      <ChevronRightIcon className="readonly-icon" />
+                      <span className="readonly-label">Categorías:</span>
+                      {!categoriesApply ? (
+                        <span> No aplica en Preguntas</span>
+                      ) : (
+                        <span className="readonly-cat-list">
+                          {selectedCategories.map((category, index) => (
+                            <span key={category.id} className="readonly-cat">
+                              <span className={`cat-tile ${toneClass(index)}`} aria-hidden="true">
+                                <CategoryIcon id={category.id} />
+                              </span>
+                              <span>{category.name}</span>
+                              {category.wordCount !== null ? (
+                                <span className="count">({category.wordCount})</span>
+                              ) : null}
+                            </span>
+                          ))}
+                        </span>
+                      )}
+                    </p>
+                    <p>
+                      <ChevronRightIcon className="readonly-icon" />Impostores:{' '}
+                      {impostorsApply ? settings.impostors : 'No aplica en Infiltrado'}
+                    </p>
+                    <p>
+                      <ChevronRightIcon className="readonly-icon" />Rondas: {settings.rounds}
+                    </p>
+                    <p>
+                      <ChevronRightIcon className="readonly-icon" />Pista al impostor:{' '}
+                      {!hintApplies
+                        ? hintBlockedCopy
+                        : settings.hint
+                          ? 'Sí'
+                          : 'No'}
+                    </p>
+                    <p>
+                      <ChevronRightIcon className="readonly-icon" />Mr. White:{' '}
+                      {!optionalRolesApply
+                        ? 'No aplica en Infiltrado'
+                        : settings.mrWhite
+                          ? 'Sí'
+                          : 'No'}
+                    </p>
+                    <p>
+                      <ChevronRightIcon className="readonly-icon" />Bufón:{' '}
+                      {!optionalRolesApply
+                        ? 'No aplica en Infiltrado'
+                        : settings.bufon
+                          ? 'Sí'
+                          : 'No'}
+                    </p>
+                    <p>
+                      <ChevronRightIcon className="readonly-icon" />Contrarreloj:{' '}
+                      {!contrarrelojApplies
+                        ? 'No aplica en Infiltrado'
+                        : settings.contrarreloj
+                          ? 'Sí'
+                          : 'No'}
+                    </p>
+                  </div>
+                )}
+                {canEdit ? (
+                  <details className="settings-more">
+                    <summary className="btn ghost">
+                      <SlidersIcon />
+                      Cambiar ajustes
+                    </summary>
               <div className="settings-form">
                 <fieldset className="field">
                   <legend>Modo</legend>
@@ -669,96 +764,32 @@ export function LobbyScreen({ view, voiceState, onSettings, onStart }: LobbyScre
                   </div>
                 </div>
               </div>
-            ) : (
-              <div className="readonly-settings">
-                <p>
-                  <ChevronRightIcon className="readonly-icon" />
-                  <span className="readonly-label">Modo:</span> {MODE_LABELS[settings.mode]}
-                </p>
-                <p className="readonly-cats">
-                  <ChevronRightIcon className="readonly-icon" />
-                  <span className="readonly-label">Categorías:</span>
-                  {!categoriesApply ? (
-                    <span> No aplica en Preguntas</span>
-                  ) : (
-                    <span className="readonly-cat-list">
-                      {selectedCategories.map((category, index) => (
-                        <span key={category.id} className="readonly-cat">
-                          <span className={`cat-tile ${toneClass(index)}`} aria-hidden="true">
-                            <CategoryIcon id={category.id} />
-                          </span>
-                          <span>{category.name}</span>
-                          {category.wordCount !== null ? (
-                            <span className="count">({category.wordCount})</span>
-                          ) : null}
-                        </span>
-                      ))}
-                    </span>
-                  )}
-                </p>
-                <p>
-                  <ChevronRightIcon className="readonly-icon" />Impostores:{' '}
-                  {impostorsApply ? settings.impostors : 'No aplica en Infiltrado'}
-                </p>
-                <p>
-                  <ChevronRightIcon className="readonly-icon" />Rondas: {settings.rounds}
-                </p>
-                <p>
-                  <ChevronRightIcon className="readonly-icon" />Pista al impostor:{' '}
-                  {!hintApplies
-                    ? hintBlockedCopy
-                    : settings.hint
-                      ? 'Sí'
-                      : 'No'}
-                </p>
-                <p>
-                  <ChevronRightIcon className="readonly-icon" />Mr. White:{' '}
-                  {!optionalRolesApply
-                    ? 'No aplica en Infiltrado'
-                    : settings.mrWhite
-                      ? 'Sí'
-                      : 'No'}
-                </p>
-                <p>
-                  <ChevronRightIcon className="readonly-icon" />Bufón:{' '}
-                  {!optionalRolesApply
-                    ? 'No aplica en Infiltrado'
-                    : settings.bufon
-                      ? 'Sí'
-                      : 'No'}
-                </p>
-                <p>
-                  <ChevronRightIcon className="readonly-icon" />Contrarreloj:{' '}
-                  {!contrarrelojApplies
-                    ? 'No aplica en Infiltrado'
-                    : settings.contrarreloj
-                      ? 'Sí'
-                      : 'No'}
-                </p>
-              </div>
-            )}
-
-            {canEdit ? (
-              <div className="footer-actions lobby-start">
-                {startHint !== null ? <p className="muted">{startHint}</p> : null}
-                <button
-                  type="button"
-                  className="pill-btn expand"
-                  disabled={!canStart}
-                  onClick={onStart}
-                >
-                  <SparkleIcon />
-                  Empezar
-                </button>
-              </div>
-            ) : (
-              <p className="muted waiting-line">
-                Esperando que el anfitrión empiece… Hay {playerCount} de {MIN_PLAYERS} jugadores.
-              </p>
+                  </details>
+                ) : null}
+              </>
             )}
           </section>
         </div>
       </div>
+
+      {canEdit ? (
+        <div className="footer-actions lobby-start">
+          {startHint !== null ? <p className="muted">{startHint}</p> : null}
+          <button
+            type="button"
+            className="pill-btn expand"
+            disabled={!canStart}
+            onClick={onStart}
+          >
+            <SparkleIcon />
+            Empezar
+          </button>
+        </div>
+      ) : (
+        <p className="muted center waiting-line">
+          Esperando que el anfitrión empiece… Hay {playerCount} de {MIN_PLAYERS} jugadores.
+        </p>
+      )}
     </div>
   );
 }

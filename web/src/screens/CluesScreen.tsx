@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { MAX_CLUE_LENGTH } from '../../../shared/protocol';
 import {
-  ChatIcon,
   CheckIcon,
   ChevronRightIcon,
   ClockIcon,
   SendIcon,
 } from '../components/icons';
+import { PlayerAvatar } from '../components/PlayerAvatar';
 import { VoiceChip } from '../components/VoiceChip';
 import type { VoiceState } from '../net/voice';
 import type { PlayerView, RoomView } from '../state/roomState';
@@ -52,109 +52,94 @@ export function CluesScreen({ view, voiceState, onClue, onSkip }: CluesScreenPro
         <p className="muted">Pistas en orden</p>
       </div>
 
-      <div className="two-zone clues-layout">
-        <div className="zone-main">
-          <section className="panel speaker-panel">
-            <p className="kicker accent-text sticker">
-              <ChatIcon className="kicker-icon" />
-              AHORA HABLA
-            </p>
-            <h1 className="speaker-name">{speakerName}</h1>
-            <p className="muted">
-              {view.phase.isMyTurn
-                ? 'Te toca a vos: una palabra o una frase corta.'
-                : 'Una palabra o una frase corta. Esperá tu turno.'}
-            </p>
-            {view.card?.mode === 'dosPalabras' ? (
-              <p className="muted clue-mode-note">
-                Tu pista tiene que servir para las dos palabras.
-              </p>
-            ) : null}
-          </section>
+      <section className="panel speaker-panel">
+        <PlayerAvatar
+          playerId={speakerId ?? ''}
+          index={view.players.findIndex((player) => player.id === speakerId)}
+          className="speaker-suspect"
+        />
+        <div className="speaker-copy">
+          <h1 className="speaker-name">Habla {speakerName}</h1>
+          <p className="muted">
+            {view.phase.isMyTurn
+              ? 'Te toca a vos: una palabra o una frase corta.'
+              : 'Una palabra o una frase corta. Esperá tu turno.'}
+          </p>
+          {view.card?.mode === 'dosPalabras' ? (
+            <p className="muted clue-mode-note">Tu pista tiene que servir para las dos palabras.</p>
+          ) : null}
+        </div>
+      </section>
 
+      <ol className="order-list">
+        {orderPlayers.map((player, index) => {
+          const isCurrent = player.id === speakerId;
+          const isDone = speakerIndex >= 0 && index < speakerIndex;
+          return (
+            <li
+              key={player.id}
+              className={`order-item${isCurrent ? ' current' : ''}${isDone ? ' done' : ''}`}
+              aria-current={isCurrent ? 'true' : undefined}
+            >
+              <span className="order-number">{String(index + 1).padStart(2, '0')}</span>
+              <PlayerAvatar
+                playerId={player.id}
+                index={view.players.findIndex((entry) => entry.id === player.id)}
+              />
+              <span className="order-name">{player.name}</span>
+              <span className="order-clues">
+                {roundClues
+                  .filter((clue) => clue.playerId === player.id)
+                  .map((clue) => (
+                    <span key={clue.id}>{clue.text}</span>
+                  ))}
+              </span>
+              <VoiceChip
+                playerId={player.id}
+                voice={view.voice}
+                voiceState={voiceState}
+                myPlayerId={view.playerId}
+              />
+              {isCurrent ? <span className="badge-speaking">HABLANDO</span> : null}
+              {!isCurrent && isDone ? (
+                <span className="order-done" aria-label="Ya habló">
+                  <CheckIcon />
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+
+      {view.phase.isMyTurn || canSkip ? (
+        <div className="footer-actions">
           {view.phase.isMyTurn ? (
-            <form className="panel clue-form" onSubmit={submit}>
-              <div className="field">
-                <label htmlFor="clue-input">Tu pista</label>
-                <input
-                  id="clue-input"
-                  value={draft}
-                  maxLength={MAX_CLUE_LENGTH}
-                  autoComplete="off"
-                  placeholder="Una palabra o frase corta"
-                  onChange={(event) => setDraft(event.target.value)}
-                />
-                <p className="hint">
-                  {draft.length} de {MAX_CLUE_LENGTH} caracteres
-                </p>
-              </div>
-              <button type="submit" className="pill-btn expand" disabled={trimmed.length === 0}>
+            <form className="clue-form" onSubmit={submit}>
+              <label className="sr-only" htmlFor="clue-input">
+                Tu pista
+              </label>
+              <input
+                id="clue-input"
+                value={draft}
+                maxLength={MAX_CLUE_LENGTH}
+                autoComplete="off"
+                placeholder="Tu pista: una palabra"
+                onChange={(event) => setDraft(event.target.value)}
+              />
+              <button type="submit" className="pill-btn" disabled={trimmed.length === 0}>
                 <SendIcon />
                 Enviar pista
               </button>
             </form>
           ) : null}
-
           {canSkip ? (
-            <button type="button" className="btn ghost skip-btn" onClick={onSkip}>
+            <button type="button" className="skip-btn" onClick={onSkip}>
               <ChevronRightIcon />
               Saltar
             </button>
           ) : null}
         </div>
-
-        <aside className="zone-rail">
-          <ol className="order-list">
-            {orderPlayers.map((player, index) => {
-              const isCurrent = player.id === speakerId;
-              const isDone = speakerIndex >= 0 && index < speakerIndex;
-              return (
-                <li
-                  key={player.id}
-                  className={`order-item${isCurrent ? ' current' : ''}${isDone ? ' done' : ''}`}
-                  aria-current={isCurrent ? 'true' : undefined}
-                >
-                  <span className="order-number">{String(index + 1).padStart(2, '0')}</span>
-                  <span className="order-name">{player.name}</span>
-                  <VoiceChip
-                    playerId={player.id}
-                    voice={view.voice}
-                    voiceState={voiceState}
-                    myPlayerId={view.playerId}
-                  />
-                  {isCurrent ? <span className="badge-speaking">HABLANDO</span> : null}
-                  {!isCurrent && isDone ? (
-                    <span className="order-done" aria-label="Ya habló">
-                      <CheckIcon />
-                    </span>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ol>
-
-          <section className="panel clues-feed">
-            <div className="section-head">
-              <h2 className="panel-title">
-                <ChatIcon className="title-icon" />
-                Pistas
-              </h2>
-            </div>
-            {roundClues.length === 0 ? (
-              <p className="muted">Todavía no hay pistas.</p>
-            ) : (
-              <ul className="clue-list">
-                {roundClues.map((clue) => (
-                  <li key={clue.id} className={`clue-item${clue.isMine ? ' mine' : ''}`}>
-                    <span className="clue-name">{clue.isMine ? 'Vos' : clue.name}</span>
-                    <p className="clue-text">{clue.text}</p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </aside>
-      </div>
+      ) : null}
     </div>
   );
 }

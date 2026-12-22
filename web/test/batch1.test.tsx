@@ -363,8 +363,7 @@ describe('Camaleón grid, last chance and Contrarreloj (S47/S49)', () => {
     expect(screen.getByText(/Se acabó el tiempo/)).toBeTruthy();
     const target = screen.getByRole('button', { name: 'Votar a Beto' }) as HTMLButtonElement;
     expect(target.disabled).toBe(true);
-    const close = screen.getByRole('button', { name: 'Cerrar votación' }) as HTMLButtonElement;
-    expect(close.disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Cerrar votación' })).toBeNull();
     fireEvent.click(target);
     expect(onVote).not.toHaveBeenCalled();
     expect(onCloseVote).not.toHaveBeenCalled();
@@ -567,6 +566,6 @@ describe('Result and elimination variants (S46-S49)', () => {
         onContinue={() => undefined}
       />,
     );
-    expect(within(screen.getByText('¡ERA IMPOSTOR!').closest('.elimination-reveal') as HTMLElement).getByText('Ana')).toBeTruthy();
+    expect(within(screen.getByText('¡Era el impostor!').closest('.reveal-body') as HTMLElement).getByText('Ana')).toBeTruthy();
   });
 });

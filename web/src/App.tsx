@@ -1,19 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ClientMessage, RoomSettings } from '../../shared/protocol';
+import { AppMark } from './components/AppMark';
 import { ChatDrawer } from './components/ChatDrawer';
 import { ErrorToast } from './components/ErrorToast';
 import {
   LogoutIcon,
-  MaskIcon,
   PaletteIcon,
   SparkleIcon,
   StarIcon,
 } from './components/icons';
 import { LeaveConfirm } from './components/LeaveConfirm';
+import { CluesRail, PlayersRail } from './components/TableRails';
 import { ThemePicker } from './components/ThemePicker';
 import { VoiceBar } from './components/VoiceBar';
 import { ApiError, createRoom, getRoomInfo } from './net/api';
 import { RoomClient, type ConnectionStatus } from './net/RoomClient';
+import { useMediaQuery } from './media';
 import { VoiceController, createInitialVoiceState, type VoiceState } from './net/voice';
 import {
   ROOM_CODE_PATTERN,
@@ -84,6 +86,7 @@ export default function App() {
   const voiceRef = useRef<VoiceController | null>(null);
   const voiceUnsubRef = useRef<(() => void) | null>(null);
   const view = useMemo(() => selectRoomView(roomState), [roomState]);
+  const wide = useMediaQuery('(min-width: 1000px)');
 
   useEffect(() => {
     applyTheme(themeId);
@@ -443,6 +446,37 @@ export default function App() {
 
   const inGame = view.phase.phase !== 'lobby';
 
+  const voiceControls = (inline: boolean): ReactNode => (
+    <VoiceBar
+      inline={inline}
+      state={voiceState}
+      onJoin={() => {
+        void voiceRef.current?.join();
+      }}
+      onLeave={() => voiceRef.current?.leave()}
+      onToggleMute={() => voiceRef.current?.setMuted(!voiceState.muted)}
+    />
+  );
+  const chat = (
+    <ChatDrawer
+      docked={wide}
+      chat={view.chat}
+      open={roomState.chatOpen}
+      onOpenChange={updateChatOpen}
+      onSend={(text) => send({ type: 'chat', text })}
+    />
+  );
+  const screenContent = roomState.replaced ? (
+    <div className="panel waiting-panel" role="status">
+      <p>Abriste la sala en otro lugar</p>
+      <button type="button" className="pill-btn" onClick={() => clientRef.current?.resume()}>
+        Usar acá
+      </button>
+    </div>
+  ) : active ? (
+    renderActiveScreen()
+  ) : null;
+
   return (
     <div className="app">
       <div className="page-backdrop" aria-hidden="true">
@@ -460,13 +494,15 @@ export default function App() {
           <StarIcon />
         </span>
       </div>
-      <main className={`shell${active ? ' room-shell' : ' home-shell'}`}>
+      <main
+        className={`shell${active ? ' room-shell' : ' home-shell'}${active && wide ? ' table-shell' : ''}`}
+      >
         {active ? (
           <>
             <header className="top-bar room-top">
               <div className="brand">
                 <span className="brand-mark" aria-hidden="true">
-                  <MaskIcon />
+                  <AppMark />
                 </span>
                 <span className="brand-name">El Impostor</span>
               </div>
@@ -477,20 +513,24 @@ export default function App() {
                   role="img"
                   aria-label={connectionLabel(view.connection)}
                 />
+                {wide ? null : voiceControls(false)}
+                {wide ? null : chat}
                 <button
                   type="button"
-                  className="icon-btn nav-btn"
+                  className="icon-btn nav-btn head-icon"
                   onClick={() => setThemeOpen(true)}
                 >
-                  <PaletteIcon />Tema
+                  <PaletteIcon />
+                  <span className="nav-label">Tema</span>
                 </button>
                 <button
                   type="button"
-                  className="icon-btn nav-btn"
+                  className="icon-btn nav-btn head-icon"
                   aria-label="Salir de la sala"
                   onClick={() => setLeaveOpen(true)}
                 >
-                  <LogoutIcon />Salir
+                  <LogoutIcon />
+                  <span className="nav-label">Salir</span>
                 </button>
               </div>
             </header>
@@ -501,36 +541,23 @@ export default function App() {
               </p>
             ) : null}
 
-            <VoiceBar
-              state={voiceState}
-              onJoin={() => {
-                void voiceRef.current?.join();
-              }}
-              onLeave={() => voiceRef.current?.leave()}
-              onToggleMute={() => voiceRef.current?.setMuted(!voiceState.muted)}
-            />
-
-            {roomState.replaced ? (
-              <div className="panel waiting-panel" role="status">
-                <p>Abriste la sala en otro lugar</p>
-                <button
-                  type="button"
-                  className="pill-btn"
-                  onClick={() => clientRef.current?.resume()}
-                >
-                  Usar acá
-                </button>
-              </div>
-            ) : (
-              renderActiveScreen()
-            )}
-
-            <ChatDrawer
-              chat={view.chat}
-              open={roomState.chatOpen}
-              onOpenChange={updateChatOpen}
-              onSend={(text) => send({ type: 'chat', text })}
-            />
+            {/* One tree for both layouts, so resizing never remounts the screen. */}
+            <div className={wide ? 'table' : 'table-flat'}>
+              {wide ? (
+                <aside className="table-side" aria-label="Jugadores">
+                  <PlayersRail view={view} voiceState={voiceState} />
+                  {voiceControls(true)}
+                </aside>
+              ) : null}
+              <div className="table-main">{screenContent}</div>
+              {wide ? (
+                <aside className="table-side" aria-label="Pistas y chat">
+                  <h2 className="panel-title">Pistas y chat</h2>
+                  <CluesRail view={view} />
+                  {chat}
+                </aside>
+              ) : null}
+            </div>
 
             {view.error !== null ? (
               <ErrorToast message={view.error.message} onDismiss={clearRoomError} />

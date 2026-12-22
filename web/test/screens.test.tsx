@@ -142,7 +142,7 @@ describe('LobbyScreen (S12)', () => {
     expect(screen.getByText('ABC234')).toBeTruthy();
     expect(screen.getByText('Ana')).toBeTruthy();
     expect(screen.getByLabelText('Anfitrión')).toBeTruthy();
-    expect(screen.getAllByLabelText('Conectado')).toHaveLength(3);
+    expect(screen.queryByLabelText('Conectado')).toBeNull();
     expect(screen.getAllByLabelText('Desconectado')).toHaveLength(1);
 
     const link = `${window.location.origin}/?sala=ABC234`;
@@ -243,8 +243,8 @@ describe('CardScreen (S12)', () => {
     const onReady = vi.fn();
     render(<CardScreen view={makeCardView({ word: 'Pizza' })} onReady={onReady} />);
 
-    expect(screen.getByText('ESTA CARTA ES PARA')).toBeTruthy();
-    expect(screen.getByText('Ana')).toBeTruthy();
+    expect(screen.getByText('Tu carta')).toBeTruthy();
+    expect(screen.queryByText('ESTA CARTA ES PARA')).toBeNull();
     expect(screen.getByText('Listos 0 de 4')).toBeTruthy();
     expect(screen.queryByText('Pizza')).toBeNull();
     const ready = screen.getByRole('button', { name: 'Listo' }) as HTMLButtonElement;
@@ -320,7 +320,7 @@ describe('CluesScreen (S12)', () => {
         onSkip={onSkip}
       />,
     );
-    expect(screen.getByText('AHORA HABLA')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Habla Ana' })).toBeTruthy();
     const current = screen.getByText('HABLANDO').closest('li');
     expect(current?.getAttribute('aria-current')).toBe('true');
     expect(within(current as HTMLElement).getByText('Ana')).toBeTruthy();
@@ -355,7 +355,7 @@ describe('CluesScreen (S12)', () => {
     expect(screen.queryByRole('button', { name: 'Enviar pista' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Saltar' })).toBeNull();
     expect(screen.getByText('Horno')).toBeTruthy();
-    expect(screen.getByText('Pistas')).toBeTruthy();
+    expect(screen.getByText('Horno').closest('li')!.textContent).toContain('Beto');
   });
 
   it('lets the host skip another player turn without showing the clue input', () => {
@@ -410,8 +410,7 @@ describe('VoteScreen (S12)', () => {
         onCloseVote={onCloseVote}
       />,
     );
-    const close = screen.getByRole('button', { name: 'Cerrar votación' }) as HTMLButtonElement;
-    expect(close.disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Cerrar votación' })).toBeNull();
     cleanup();
 
     render(
@@ -445,7 +444,7 @@ describe('EliminationScreen (S12)', () => {
         onContinue={onContinue}
       />,
     );
-    expect(screen.getByText('¡ERA IMPOSTOR!')).toBeTruthy();
+    expect(screen.getByText('¡Era el impostor!')).toBeTruthy();
     expect(screen.getByText('Ana')).toBeTruthy();
     expect(screen.getByText(/Empate entre Ana y Beto/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
@@ -459,7 +458,7 @@ describe('EliminationScreen (S12)', () => {
         onContinue={() => undefined}
       />,
     );
-    expect(screen.getByText('¡ERA INOCENTE!')).toBeTruthy();
+    expect(screen.getByText('¡Era inocente!')).toBeTruthy();
     expect(screen.queryByText(/Empate/)).toBeNull();
   });
 });

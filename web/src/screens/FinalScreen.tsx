@@ -1,11 +1,17 @@
+import { useState } from 'react';
 import {
   CrownIcon,
+  ShareIcon,
   SparkleIcon,
   TrophyIcon,
 } from '../components/icons';
+import { PlayerAvatar } from '../components/PlayerAvatar';
 import { VoiceChip } from '../components/VoiceChip';
 import type { VoiceState } from '../net/voice';
 import { joinNames, pointsLabel, sharedRank } from '../rules';
+import { downloadBlob, nativeShare } from '../share';
+import { renderResultImage, type ResultImageData } from '../shareImage';
+import { suspectFor } from '../suspects';
 import type { RoomView } from '../state/roomState';
 
 interface FinalScreenProps {
@@ -14,7 +20,50 @@ interface FinalScreenProps {
   onPlayAgain?: () => void;
 }
 
+export function resultImageData(view: RoomView): ResultImageData {
+  const standings = view.final?.standings ?? [];
+  const best = Math.max(0, ...standings.map((row) => row.score));
+  const winners = standings.filter((row) => row.score === best);
+  const names = joinNames(winners.map((row) => row.name));
+  const result = view.result;
+  const liarIds =
+    result === null
+      ? []
+      : result.mode === 'infiltrado'
+        ? result.infiltradoId
+          ? [result.infiltradoId]
+          : []
+        : result.impostorIds;
+  const liarNames = liarIds.map(
+    (id) => view.players.find((player) => player.id === id)?.name ?? id,
+  );
+  return {
+    headline: winners.length === 1 ? `Ganó ${names}` : `Empate: ${names}`,
+    winners: winners.map((row) =>
+      suspectFor(row.id, view.players.findIndex((player) => player.id === row.id)),
+    ),
+    wordLabel:
+      result?.mode === 'preguntas'
+        ? 'La pregunta era'
+        : result?.mode === 'dosPalabras'
+          ? 'Las palabras eran'
+          : 'La palabra era',
+    word:
+      result === null
+        ? ''
+        : result.mode === 'preguntas'
+          ? (result.citizenQuestion ?? result.word)
+          : [result.word, result.secondWord].filter(Boolean).join(' y '),
+    liars:
+      liarNames.length === 0
+        ? ''
+        : `${joinNames(liarNames)} ${liarNames.length === 1 ? 'mintió' : 'mintieron'} en la última ronda`,
+  };
+}
+
 export function FinalScreen({ view, voiceState, onPlayAgain }: FinalScreenProps) {
+  const [shareStatus, setShareStatus] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
   const final = view.final;
   if (final === null) {
     return (
@@ -36,13 +85,35 @@ export function FinalScreen({ view, voiceState, onPlayAgain }: FinalScreenProps)
       : `${joinNames(winnerNames)} ${winnerNames.length === 1 ? 'ganó' : 'empataron'} con ${pointsLabel(maxScore)}`;
 
   const podiumSource = final.podium.length > 0 ? final.podium : standings.slice(0, 3);
-  const top = [...podiumSource].slice(0, 3);
-  const slots =
-    top.length <= 1
+  // Everyone who shares first place is on the podium, however many they are.
+  const firsts = standings.filter((row) => row.score === maxScore);
+  const crowd = firsts.length > 3;
+  const top = crowd ? firsts : podiumSource.slice(0, 3);
+  const slots = crowd
+    ? top.map((_, index) => index)
+    : top.length <= 1
       ? [0]
       : top.length === 2
         ? [1, 0]
         : [1, 0, 2];
+
+  const shareResult = async (): Promise<void> => {
+    setSharing(true);
+    setShareStatus(null);
+    try {
+      const blob = await renderResultImage(resultImageData(view));
+      const file = new File([blob], 'el-impostor.png', { type: 'image/png' });
+      const outcome = await nativeShare({ files: [file], title: 'El Impostor' });
+      if (outcome === 'unavailable' || outcome === 'failed') {
+        downloadBlob(blob, file.name);
+        setShareStatus('Imagen descargada');
+      }
+    } catch {
+      setShareStatus('No se pudo crear la imagen');
+    } finally {
+      setSharing(false);
+    }
+  };
 
   return (
     <div className="screen final-screen">
@@ -62,7 +133,7 @@ export function FinalScreen({ view, voiceState, onPlayAgain }: FinalScreenProps)
           </div>
 
           <div className="podium-stage">
-            <div className="podium" aria-label="Podio">
+            <div className={`podium${crowd ? ' crowd' : ''}`} aria-label="Podio">
               {slots.map((slot) => {
                 const row = top[slot];
                 if (row === undefined) return null;
@@ -77,6 +148,11 @@ export function FinalScreen({ view, voiceState, onPlayAgain }: FinalScreenProps)
                         <CrownIcon />
                       </span>
                     ) : null}
+                    <PlayerAvatar
+                      playerId={row.id}
+                      index={view.players.findIndex((player) => player.id === row.id)}
+                      expression={rank === 1 ? 'happy' : 'normal'}
+                    />
                     <span className="podium-name">{row.name}</span>
                     <span className="podium-step">{row.score}</span>
                   </div>
@@ -84,17 +160,6 @@ export function FinalScreen({ view, voiceState, onPlayAgain }: FinalScreenProps)
               })}
             </div>
           </div>
-
-          {view.isHost ? (
-            <div className="footer-actions">
-              <button type="button" className="pill-btn expand" onClick={onPlayAgain}>
-                <SparkleIcon />
-                Jugar de nuevo
-              </button>
-            </div>
-          ) : (
-            <p className="muted center waiting-line">Esperando al anfitrión…</p>
-          )}
         </div>
 
         <aside className="zone-rail">
@@ -129,6 +194,31 @@ export function FinalScreen({ view, voiceState, onPlayAgain }: FinalScreenProps)
             </ul>
           </section>
         </aside>
+      </div>
+
+      <div className="footer-actions">
+        {shareStatus !== null ? (
+          <p role="status" className="status-line">
+            {shareStatus}
+          </p>
+        ) : null}
+        <button
+          type="button"
+          className="btn ghost"
+          disabled={sharing}
+          onClick={() => void shareResult()}
+        >
+          <ShareIcon />
+          Compartir resultado
+        </button>
+        {view.isHost ? (
+          <button type="button" className="pill-btn expand" onClick={onPlayAgain}>
+            <SparkleIcon />
+            Jugar de nuevo
+          </button>
+        ) : (
+          <p className="muted center waiting-line">Esperando al anfitrión…</p>
+        )}
       </div>
     </div>
   );

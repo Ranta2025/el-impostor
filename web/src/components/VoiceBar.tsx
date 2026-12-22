@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { MicIcon, MicOffIcon } from './icons';
 import { formatVoiceDataUsage, voiceFailureMessage, type VoiceState } from '../net/voice';
 
@@ -6,11 +7,34 @@ interface VoiceBarProps {
   onJoin: () => void;
   onLeave: () => void;
   onToggleMute: () => void;
+  /** Laptop layout: controls stay open in the left column. */
+  inline?: boolean;
 }
 
-export function VoiceBar({ state, onJoin, onLeave, onToggleMute }: VoiceBarProps) {
+export function VoiceBar({ state, onJoin, onLeave, onToggleMute, inline = false }: VoiceBarProps) {
   const failedPeers = state.peers.filter((peer) => peer.status === 'failed');
-  return (
+  const menuRef = useRef<HTMLDetailsElement>(null);
+  const problem = state.error !== null || failedPeers.length > 0;
+  const status = !state.active ? 'desactivada' : state.muted ? 'silenciada' : 'activa';
+
+  useEffect(() => {
+    const close = (event: Event): void => {
+      const menu = menuRef.current;
+      if (menu === null || !menu.open) return;
+      if (event instanceof KeyboardEvent ? event.key !== 'Escape' : menu.contains(event.target as Node)) {
+        return;
+      }
+      menu.open = false;
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, []);
+
+  const panel = (
     <section className={`voice-bar${state.active ? ' active' : ''}`} aria-label="Voz">
       <div className="voice-controls">
         {state.active ? (
@@ -45,5 +69,19 @@ export function VoiceBar({ state, onJoin, onLeave, onToggleMute }: VoiceBarProps
         </p>
       ))}
     </section>
+  );
+
+  if (inline) return panel;
+  return (
+    <details ref={menuRef} className="voice-menu">
+      <summary
+        className={`icon-btn head-icon${state.active ? ' on' : ''}`}
+        aria-label={`Voz ${status}${problem ? ', con un problema' : ''}`}
+      >
+        {state.active && !state.muted ? <MicIcon /> : <MicOffIcon />}
+        {problem ? <span className="chat-badge" aria-hidden="true">!</span> : null}
+      </summary>
+      {panel}
+    </details>
   );
 }

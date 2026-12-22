@@ -3,7 +3,6 @@ import {
   DownloadIcon,
   EyeOffIcon,
   KeyIcon,
-  MaskIcon,
   PaletteIcon,
   PlusIcon,
   SmartphoneIcon,
@@ -11,6 +10,7 @@ import {
   StarIcon,
   UsersIcon,
 } from '../components/icons';
+import { AppMark } from '../components/AppMark';
 import { MAX_NAME_LENGTH, ROOM_CODE_PATTERN } from '../prefs';
 
 export const ANDROID_APK_URL =
@@ -48,7 +48,7 @@ export function HomeScreen({
       <header className="top-bar home-top">
         <div className="brand">
           <span className="brand-sticker" aria-hidden="true">
-            <MaskIcon />
+            <AppMark />
           </span>
           <span className="brand-name">El Impostor</span>
         </div>
@@ -71,8 +71,8 @@ export function HomeScreen({
             </h1>
             <p className="muted">Jugá online con amigos. Creá una sala o unite con un código.</p>
             <div className="hero-marks" aria-hidden="true">
-              <span className="mark-tile tone-a">
-                <MaskIcon />
+              <span className="mark-tile">
+                <AppMark />
               </span>
               <span className="mark-tile tone-b">
                 <UsersIcon />

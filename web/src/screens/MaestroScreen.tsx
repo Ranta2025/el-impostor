@@ -34,7 +34,7 @@ export function MaestroScreen({ view, onDealCards }: MaestroScreenProps) {
         </p>
         {maestro !== null ? (
           <div className="maestro-avatar" aria-hidden="true">
-            <PlayerAvatar name={maestro.name} index={Math.max(0, maestroIndex)} />
+            <PlayerAvatar playerId={maestro.id} index={Math.max(0, maestroIndex)} />
           </div>
         ) : null}
         <h1 className="screen-title">

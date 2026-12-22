@@ -1,9 +1,9 @@
 import {
-  ChatIcon,
   CheckIcon,
   ChevronRightIcon,
   ClockIcon,
 } from '../components/icons';
+import { PlayerAvatar } from '../components/PlayerAvatar';
 import { VoiceChip } from '../components/VoiceChip';
 import type { VoiceState } from '../net/voice';
 import type { PlayerView, RoomView } from '../state/roomState';
@@ -50,11 +50,12 @@ export function AnswerScreen({ view, voiceState, onNextAnswer }: AnswerScreenPro
       <div className="two-zone answer-layout">
         <div className="zone-main">
           <section className="panel speaker-panel answer-panel">
-            <p className="kicker accent-text sticker">
-              <ChatIcon className="kicker-icon" />
-              AHORA RESPONDE
-            </p>
-            <h1 className="speaker-name">{speakerName}</h1>
+            <PlayerAvatar
+              playerId={speakerId ?? ''}
+              index={view.players.findIndex((player) => player.id === speakerId)}
+              className="speaker-suspect"
+            />
+            <h1 className="speaker-name">Responde {speakerName}</h1>
             <p className="muted">Respondé en voz alta, corto.</p>
             {nextName !== null ? (
               <p className="answer-next">Siguiente: {nextName}</p>
@@ -62,19 +63,6 @@ export function AnswerScreen({ view, voiceState, onNextAnswer }: AnswerScreenPro
               <p className="answer-next">Última respuesta: después se revela la pregunta.</p>
             )}
           </section>
-
-          {view.isHost ? (
-            <div className="footer-actions">
-              <button type="button" className="pill-btn expand" onClick={onNextAnswer}>
-                <ChevronRightIcon />
-                Siguiente
-              </button>
-            </div>
-          ) : (
-            <p className="muted center waiting-line">
-              Esperando que el anfitrión siga con las respuestas…
-            </p>
-          )}
         </div>
 
         <aside className="zone-rail">
@@ -89,6 +77,10 @@ export function AnswerScreen({ view, voiceState, onNextAnswer }: AnswerScreenPro
                   aria-current={isCurrent ? 'true' : undefined}
                 >
                   <span className="order-number">{String(index + 1).padStart(2, '0')}</span>
+                  <PlayerAvatar
+                    playerId={player.id}
+                    index={view.players.findIndex((entry) => entry.id === player.id)}
+                  />
                   {isCurrent ? (
                     <span
                       className="order-name order-current"
@@ -117,6 +109,19 @@ export function AnswerScreen({ view, voiceState, onNextAnswer }: AnswerScreenPro
           </ol>
         </aside>
       </div>
+
+      {view.isHost ? (
+        <div className="footer-actions">
+          <button type="button" className="pill-btn expand" onClick={onNextAnswer}>
+            <ChevronRightIcon />
+            Siguiente
+          </button>
+        </div>
+      ) : (
+        <p className="muted center waiting-line">
+          Esperando que el anfitrión siga con las respuestas…
+        </p>
+      )}
     </div>
   );
 }

@@ -114,40 +114,41 @@ export function DrawScreen({ view, onStroke, onSkip }: DrawScreenProps) {
         onStrokeComplete={handleStrokeComplete}
       />
 
-      {isMyTurn ? (
-        <div className="draw-actions">
-          <button
-            type="button"
-            className="btn ghost"
-            disabled={!hasPending || sending}
-            onClick={clearPending}
-          >
-            Borrar trazo
+      <div className="footer-actions">
+        {isMyTurn ? (
+          <div className="draw-actions">
+            <button
+              type="button"
+              className="btn ghost"
+              disabled={!hasPending || sending}
+              onClick={clearPending}
+            >
+              Borrar trazo
+            </button>
+            <button
+              type="button"
+              className="pill-btn expand"
+              disabled={!hasPending || sending}
+              onClick={confirmStroke}
+            >
+              <CheckIcon />
+              {confirmLabel}
+            </button>
+          </div>
+        ) : (
+          <p className="muted center waiting-line">
+            {speakerName.length > 0
+              ? `Esperando a que ${speakerName} termine su trazo…`
+              : 'Esperando el siguiente trazo…'}
+          </p>
+        )}
+        {view.isHost && onSkip !== undefined ? (
+          <button type="button" className="skip-btn" onClick={onSkip}>
+            <ChevronRightIcon />
+            Saltar
           </button>
-          <button
-            type="button"
-            className="pill-btn expand"
-            disabled={!hasPending || sending}
-            onClick={confirmStroke}
-          >
-            <CheckIcon />
-            {confirmLabel}
-          </button>
-        </div>
-      ) : (
-        <p className="muted center waiting-line">
-          {speakerName.length > 0
-            ? `Esperando a que ${speakerName} termine su trazo…`
-            : 'Esperando el siguiente trazo…'}
-        </p>
-      )}
-
-      {view.isHost && onSkip !== undefined ? (
-        <button type="button" className="btn ghost skip-btn" onClick={onSkip}>
-          <ChevronRightIcon />
-          Saltar
-        </button>
-      ) : null}
+        ) : null}
+      </div>
     </div>
   );
 }

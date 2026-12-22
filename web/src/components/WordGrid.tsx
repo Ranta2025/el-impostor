@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react';
+
 interface WordGridProps {
   words: readonly string[];
   /** Secret word to highlight (never passed for impostor/Mr. White views). */
@@ -24,12 +26,16 @@ export function WordGrid({
       {words.map((word, index) => {
         const isSecret = secret !== null && word === secret;
         const cellClass = `word-cell${isSecret ? ' secret' : ''}`;
+        // Lets the text shrink to its longest part instead of splitting a word.
+        const longest = Math.max(...word.split(/\s+/).map((part) => part.length));
+        const fit = { '--longest': longest } as CSSProperties;
         return (
           <li key={`${word}-${index}`}>
             {interactive ? (
               <button
                 type="button"
                 className={cellClass}
+                style={fit}
                 disabled={disabled}
                 aria-label={isSecret ? `${word} (palabra secreta)` : word}
                 aria-current={isSecret ? 'true' : undefined}
@@ -40,6 +46,7 @@ export function WordGrid({
             ) : (
               <span
                 className={cellClass}
+                style={fit}
                 aria-label={isSecret ? `${word} (palabra secreta)` : undefined}
                 aria-current={isSecret ? 'true' : undefined}
               >

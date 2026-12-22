@@ -1,24 +1,27 @@
+import { suspectFor, type Expression } from '../suspects';
+import { SuspectArt } from './SuspectArt';
+
 const TONES = ['tone-a', 'tone-b', 'tone-c', 'tone-d'] as const;
 
-/** Cycles the four palette accents (accent + aurora 0/2/3) for player chips. */
+/** Cycles the four palette accents (accent + aurora 0/2/3) for category tiles. */
 export function toneClass(index: number): string {
   return TONES[((index % TONES.length) + TONES.length) % TONES.length]!;
 }
 
 interface PlayerAvatarProps {
-  name: string;
+  playerId: string;
+  /** Roster position, used when the id has no number. */
   index: number;
+  expression?: Expression;
   className?: string;
 }
 
-export function PlayerAvatar({ name, index, className }: PlayerAvatarProps) {
-  const initial = name.trim().slice(0, 1).toUpperCase() || '?';
-  const classes = className === undefined
-    ? `avatar ${toneClass(index)}`
-    : `avatar ${toneClass(index)} ${className}`;
+export function PlayerAvatar({ playerId, index, expression, className }: PlayerAvatarProps) {
   return (
-    <span className={classes} aria-hidden="true">
-      {initial}
-    </span>
+    <SuspectArt
+      suspect={suspectFor(playerId, index)}
+      expression={expression}
+      className={className === undefined ? 'avatar' : `avatar ${className}`}
+    />
   );
 }

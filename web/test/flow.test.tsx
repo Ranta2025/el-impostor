@@ -114,7 +114,7 @@ describe('full 4-player online flow (S12)', () => {
     fireEvent.pointerUp(hold);
     fireEvent.click(screen.getByRole('button', { name: 'Listo' }));
 
-    await waitFor(() => expect(screen.getByText('AHORA HABLA')).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('heading', { name: /^Habla / })).toBeTruthy());
     expect(screen.getByRole('button', { name: 'Saltar' })).toBeTruthy();
     expect(screen.queryByLabelText('Tu pista')).toBeNull();
 
@@ -138,7 +138,7 @@ describe('full 4-player online flow (S12)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Votar a Beto' }));
     fireEvent.click(screen.getByRole('button', { name: /Confirmar voto/ }));
 
-    await screen.findByText('¡ERA IMPOSTOR!');
+    await screen.findByText('¡Era el impostor!');
     expect(screen.getByText('Ana')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
 
@@ -149,7 +149,7 @@ describe('full 4-player online flow (S12)', () => {
     await screen.findByText('¡LO ATRAPARON!');
     expect(screen.getByText('LA PALABRA ERA')).toBeTruthy();
     expect(screen.getByText('Pizza')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Siguiente ronda' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ver el podio' }));
 
     await screen.findByText('Podio final');
     expect(screen.getAllByText('1°')).toHaveLength(3);

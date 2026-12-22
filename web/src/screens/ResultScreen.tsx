@@ -10,6 +10,7 @@ import {
   TrophyIcon,
 } from '../components/icons';
 import { DrawingCanvas } from '../components/DrawingCanvas';
+import { PlayerAvatar } from '../components/PlayerAvatar';
 import { VoiceChip } from '../components/VoiceChip';
 import { WordGrid } from '../components/WordGrid';
 import type { VoiceState } from '../net/voice';
@@ -138,6 +139,20 @@ export function ResultScreen({ view, voiceState, onNextRound }: ResultScreenProp
       <div className="two-zone result-layout">
         <div className="zone-main">
           <div className="result-hero">
+            {showAccused ? (
+              <PlayerAvatar
+                playerId={result.accusedId}
+                index={view.players.findIndex((player) => player.id === result.accusedId)}
+                expression={
+                  result.accusedRole === 'impostor' || result.accusedRole === 'infiltrado'
+                    ? 'impostor'
+                    : result.accusedRole === 'citizen' || result.accusedRole === 'bystander'
+                      ? 'happy'
+                      : 'normal'
+                }
+                className="big-suspect"
+              />
+            ) : null}
             <h1 className="result-headline">{headline}</h1>
             {subline.length > 0 ? (
               <p className="result-subline">{subline}</p>
@@ -196,20 +211,6 @@ export function ResultScreen({ view, voiceState, onNextRound }: ResultScreenProp
               <p className="muted">{result.category}</p>
             ) : null}
           </section>
-
-          {result.canNextRound ? (
-            <div className="footer-actions">
-              {result.finalRound ? (
-                <p className="muted">Es la última ronda: al seguir se ve el podio.</p>
-              ) : null}
-              <button type="button" className="pill-btn expand" onClick={onNextRound}>
-                <ChevronRightIcon />
-                Siguiente ronda
-              </button>
-            </div>
-          ) : (
-            <p className="muted waiting-line">Esperando que el anfitrión siga…</p>
-          )}
         </div>
 
         <aside className="zone-rail">
@@ -228,7 +229,7 @@ export function ResultScreen({ view, voiceState, onNextRound }: ResultScreenProp
               Roles y puntos
             </h2>
             <ul className="result-roles">
-              {result.rows.map((row) => {
+              {result.rows.map((row, index) => {
                 const role = resolveRowRole(result, row);
                 const chipClass =
                   role === 'impostor'
@@ -258,6 +259,17 @@ export function ResultScreen({ view, voiceState, onNextRound }: ResultScreenProp
                   ) : null;
                 return (
                   <li key={row.id} className="result-role-row">
+                    <PlayerAvatar
+                      playerId={row.id}
+                      index={index}
+                      expression={
+                        role === 'impostor' || role === 'infiltrado'
+                          ? 'impostor'
+                          : role === 'citizen' || role === 'bystander'
+                            ? 'happy'
+                            : 'normal'
+                      }
+                    />
                     <span className="result-role-name">
                       {row.name}
                       <VoiceChip
@@ -310,6 +322,17 @@ export function ResultScreen({ view, voiceState, onNextRound }: ResultScreenProp
           </section>
         </aside>
       </div>
+
+      {result.canNextRound ? (
+        <div className="footer-actions">
+          <button type="button" className="pill-btn expand" onClick={onNextRound}>
+            <ChevronRightIcon />
+            {result.finalRound ? 'Ver el podio' : 'Siguiente ronda'}
+          </button>
+        </div>
+      ) : (
+        <p className="muted center waiting-line">Esperando que el anfitrión siga…</p>
+      )}
     </div>
   );
 }

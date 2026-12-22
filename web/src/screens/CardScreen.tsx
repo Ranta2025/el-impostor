@@ -1,4 +1,5 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
+import { PlayerAvatar } from '../components/PlayerAvatar';
 import {
   BufonIcon,
   CheckIcon,
@@ -11,6 +12,7 @@ import {
   MrWhiteIcon,
 } from '../components/icons';
 import { WordGrid } from '../components/WordGrid';
+import { isTyping } from '../media';
 import type { RoomView } from '../state/roomState';
 
 interface CardScreenProps {
@@ -40,6 +42,28 @@ export function CardScreen({ view, onReady, onSkip }: CardScreenProps) {
       window.removeEventListener('blur', release);
     };
   }, [pressed]);
+
+  // Space holds the card from anywhere that has no use of its own for it.
+  useEffect(() => {
+    const down = (event: globalThis.KeyboardEvent): void => {
+      if (event.key !== ' ' || event.defaultPrevented || isTyping(event.target)) return;
+      const target = event.target as Element | null;
+      if (target?.closest?.('button, summary, a, [role="dialog"]')) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      setPressed(true);
+      setRevealedOnce(true);
+    };
+    const up = (event: globalThis.KeyboardEvent): void => {
+      if (event.key === ' ') setPressed(false);
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
+  }, []);
 
   if (card === null) {
     return (
@@ -339,12 +363,27 @@ export function CardScreen({ view, onReady, onSkip }: CardScreenProps) {
         </p>
       </div>
 
-      <div className="card-heading">
-        <p className="kicker">
-          <EyeIcon className="kicker-icon" />
-          ESTA CARTA ES PARA
-        </p>
-        <h1 className="card-owner">{view.me?.name ?? ''}</h1>
+      <h1 className="card-heading">Tu carta</h1>
+
+      <div className={`lift-card${pressed ? ' lifted' : ''}`}>
+        <div
+          className={`holo-card lift-sheet${showImpostorLabel ? ' impostor' : ''}${
+            card.role === 'mrWhite' ? ' role-mrwhite' : ''
+          }${card.role === 'bufon' ? ' role-bufon' : ''}`}
+          aria-hidden={pressed ? undefined : true}
+        >
+          {pressed ? renderFront() : null}
+        </div>
+        <div className="lift-cover" aria-hidden="true">
+          <span className="lift-face">
+            <PlayerAvatar
+              playerId={view.playerId ?? ''}
+              index={view.players.findIndex((player) => player.isMe)}
+              expression="closed"
+            />
+          </span>
+          <p className="lift-label">Que nadie mire</p>
+        </div>
       </div>
 
       {isCamaleon && grid.length > 0 ? (
@@ -357,65 +396,27 @@ export function CardScreen({ view, onReady, onSkip }: CardScreenProps) {
         </section>
       ) : null}
 
-      <div className={`card-stage${pressed ? ' raised' : ''}`}>
-        <div className="card-float">
-          <div className={`flip-card${pressed ? ' flipped' : ''}`}>
-            <div className="holo-card flip-face flip-face-back face-down" aria-hidden="true">
-              <div className="holo-card-inner">
-                <span className="face-down-symbol" aria-hidden="true">
-                  <MaskIcon />
-                </span>
-                <p className="face-down-label">CARTA SECRETA</p>
-              </div>
-            </div>
-            <div
-              className={`holo-card flip-face flip-face-front${
-                showImpostorLabel ? ' impostor' : ''
-              }${card.role === 'mrWhite' ? ' role-mrwhite' : ''}${
-                card.role === 'bufon' ? ' role-bufon' : ''
-              }`}
-              aria-hidden={pressed ? undefined : true}
-            >
-              {pressed ? (
-                renderFront()
-              ) : (
-                <div className="holo-card-inner face-down-empty" aria-hidden="true">
-                  <span className="face-down-symbol" aria-hidden="true">
-                    <MaskIcon />
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <button
-        type="button"
-        className={`hold-btn${pressed ? ' pressing' : ''}`}
-        onPointerDown={(event) => {
-          event.preventDefault();
-          press();
-        }}
-        onPointerUp={() => setPressed(false)}
-        onPointerLeave={() => setPressed(false)}
-        onPointerCancel={() => setPressed(false)}
-        onBlur={() => setPressed(false)}
-        onKeyDown={handleKeyDown}
-        onKeyUp={handleKeyUp}
-        onContextMenu={(event) => event.preventDefault()}
-      >
-        <span className="hold-icon" aria-hidden="true">
-          <HandIcon />
-        </span>
-        {pressed ? 'Soltá para ocultar' : 'Tocá y mantené para ver tu carta'}
-      </button>
-
-      <p className="muted center">
-        Los demás, ¡ojos afuera! Al soltar, la carta vuelve a su lugar.
-      </p>
-
       <div className="footer-actions">
+        <button
+          type="button"
+          className={`hold-btn${pressed ? ' pressing' : ''}${revealedOnce ? ' seen' : ''}`}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            press();
+          }}
+          onPointerUp={() => setPressed(false)}
+          onPointerLeave={() => setPressed(false)}
+          onPointerCancel={() => setPressed(false)}
+          onBlur={() => setPressed(false)}
+          onKeyDown={handleKeyDown}
+          onKeyUp={handleKeyUp}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          <span className="hold-icon" aria-hidden="true">
+            <HandIcon />
+          </span>
+          {pressed ? 'Soltá para ocultar' : 'Tocá y mantené para ver tu carta'}
+        </button>
         {!revealedOnce ? (
           <p className="muted">Primero mirá tu carta para confirmar.</p>
         ) : null}
@@ -429,7 +430,7 @@ export function CardScreen({ view, onReady, onSkip }: CardScreenProps) {
           Listo
         </button>
         {view.isHost && onSkip !== undefined ? (
-          <button type="button" className="btn ghost skip-btn" onClick={onSkip}>
+          <button type="button" className="skip-btn" onClick={onSkip}>
             <ChevronRightIcon />
             Saltar
           </button>
