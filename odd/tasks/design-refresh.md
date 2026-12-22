@@ -22,7 +22,7 @@ Tests: web `npm run typecheck && npm test` in web/; app `flutter analyze && flut
 - [ ] T1 Web: S1-S8. Route: delegated (user asked for a subagent; independent of the app).
 - [x] T2 App page with before and after of every online and offline screen. Route: inline.
 - [x] T5 Icon: S14, launcher layers, themed layer, splash and web icons. Route: inline.
-- [ ] T3 App in person: S10, S11, S13, header of S14, plus the shared reveal and share pieces. Route: delegated (parallel with T1, disjoint surfaces).
+- [x] T3 App in person: S10, S11, S13, header of S14, plus the shared reveal and share pieces. Route: delegated (parallel with T1, disjoint surfaces). Done: 418 app tests, analyzer clean, Kotlin compiles; share sheet and vibration not tried on a device.
 - [ ] T4 App online: S12, reusing T3's pieces. After T3.
 
 ## Log
@@ -32,3 +32,4 @@ Tests: web `npm run typecheck && npm test` in web/; app `flutter analyze && flut
 - L4 (user, 2026-12-22): "el web lo veo bien puedes mandar un sub agente haciendolo mientras o como estimes, recuerda en la app tienes que ensenarme el diseno de lo online y lo offline tambien recuerda que tiene para las dos cosas"
 - L5 (user, 2026-12-22), on the app page: "me gusta pero en la principal no crees que es mejor que entre directo al presencial y que tenga un boton para oasar al omline". Verified: players and mode are already saved between games, so the direct home makes a repeat game one tap. Adopted; the two doors and "Repetir partida" are dropped.
 - L6 (user, 2026-12-22): "hazta el icono de la app mejoralo". The old one drew the character at about a fifth of the width on near-black.
+- L7 (2026-12-22) Web first pass reviewed against the mock-ups: 11 points sent back (connection dots over faces, lifting card, characters in last chance and result, clue beside its player, compact vote, podium steps, full-width bottom bar, new logo). In-person app reviewed and accepted; the logo in the share image got an outline because its card merged with the background.
