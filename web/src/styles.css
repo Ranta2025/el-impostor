@@ -4870,11 +4870,14 @@ button.word-cell:focus-visible {
   }
 
   .lobby-screen .player-row .player-name {
+    display: -webkit-box;
     width: 100%;
     overflow: hidden;
-    font-size: 12px;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    font-size: 11px;
+    line-height: 1.15;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
 
   .lobby-screen .player-row .tag {
