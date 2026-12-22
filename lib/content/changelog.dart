@@ -18,6 +18,17 @@ class ReleaseNote {
 /// Bundled release notes, newest first (S26). Every release adds its entry.
 const List<ReleaseNote> releaseNotes = [
   ReleaseNote(
+    version: '0.4.0',
+    title: 'Diseño nuevo y online más estable',
+    bullets: [
+      'Diseño nuevo: Los Sospechosos ahora también juegan online, con caras que cambian según el momento, y la app estrena ícono.',
+      'La revelación ocupa toda la pantalla, con suspenso y vibración, y al final podés compartir el resultado como imagen.',
+      'El inicio abre directo en la partida en persona, con tus jugadores guardados; Jugar online queda a un toque.',
+      'Online más estable: Dibujo ya no te desconecta, volver a la sala después de un corte funciona mejor y se puede jugar de nuevo sin crear otra sala.',
+      'La descarga es mucho más liviana: de 89 MB a unos 54 MB.',
+    ],
+  ),
+  ReleaseNote(
     version: '0.3.0',
     title: 'Todos los modos en online',
     bullets: [
