@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Splash before Android 12: aurora night background with the card stack. -->
+<!-- Splash before Android 12: aurora night background with the masked suspect. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/splash_background" />
     <item android:width="216dp" android:height="216dp" android:gravity="center">

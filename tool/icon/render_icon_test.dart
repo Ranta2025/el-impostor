@@ -1,119 +1,16 @@
-// Renders the launcher icon layers. Run with:
+// Renders the launcher icon layers from the in-app brand mark. Run with:
 //   flutter test tool/icon/render_icon_test.dart --update-goldens
-// then tool/icon/install_icon.sh copies them into android/app/src/main/res.
+// then tool/icon/install_icon.sh copies them into Android and the web.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impostor_app/characters/suspects.dart';
-import 'package:impostor_app/theme/palettes.dart';
+import 'package:impostor_app/ui/app_mark.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _size = 1024.0;
-final _p = ImpostorPalette.aurora_;
 
-Widget _background() => Container(
-  width: _size,
-  height: _size,
-  color: _p.background,
-  child: Stack(
-    children: [
-      // Solid poster shapes: a violet disc top-right and an accent ring
-      // bottom-left, clipped by the canvas like a printed poster.
-      Positioned(
-        right: -180,
-        top: -180,
-        width: 520,
-        height: 520,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: _p.aurora[0].withValues(alpha: 0.55),
-          ),
-        ),
-      ),
-      Positioned(
-        left: -110,
-        bottom: -110,
-        width: 340,
-        height: 340,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: _p.accent.withValues(alpha: 0.5),
-              width: 10,
-            ),
-          ),
-        ),
-      ),
-    ],
-  ),
-);
-
-/// Two stacked cards inside the 66% adaptive-icon safe zone.
-Widget _foreground() => SizedBox(
-  width: _size,
-  height: _size,
-  child: Center(
-    child: SizedBox(
-      width: 600,
-      height: 600,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Transform.translate(
-            offset: const Offset(-70, 10),
-            child: Transform.rotate(
-              angle: -0.26,
-              child: Container(
-                width: 300,
-                height: 400,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(44),
-                  color: _p.aurora[0],
-                  border: Border.all(color: _p.cardInk, width: 10),
-                ),
-              ),
-            ),
-          ),
-          Transform.translate(
-            offset: const Offset(40, 0),
-            child: Transform.rotate(
-              angle: 0.14,
-              child: Container(
-                width: 330,
-                height: 440,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(48),
-                  color: _p.cardInk,
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x80000000),
-                      blurRadius: 0,
-                      offset: Offset(0, 18),
-                    ),
-                  ],
-                ),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: _p.card,
-                    borderRadius: BorderRadius.circular(38),
-                    border: Border.all(color: _p.cardInk, width: 3),
-                  ),
-                  child: const Center(
-                    child: SuspectAvatar(
-                      suspect: Suspect.bolo,
-                      expression: Expression.impostor,
-                      size: 270,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  ),
+Widget _mark(AppMarkLayer layer, Rect viewport) => CustomPaint(
+  size: const Size.square(_size),
+  painter: AppMarkPainter(layer: layer, viewport: viewport),
 );
 
 Future<void> _render(WidgetTester tester, Widget child, String name) async {
@@ -133,16 +30,47 @@ Future<void> _render(WidgetTester tester, Widget child, String name) async {
 }
 
 void main() {
+  for (final layer in [
+    AppMarkLayer.background,
+    AppMarkLayer.foreground,
+    AppMarkLayer.monochrome,
+  ]) {
+    testWidgets(
+      '${layer.name} layer',
+      (t) => _render(t, _mark(layer, AppMarkPainter.canvasArea), layer.name),
+    );
+  }
   testWidgets(
-    'background layer',
-    (t) => _render(t, _background(), 'background'),
+    'rounded icon for old launchers and the browser',
+    (t) => _render(
+      t,
+      ClipRRect(
+        borderRadius: BorderRadius.circular(_size * .22),
+        child: _mark(AppMarkLayer.full, AppMarkPainter.visibleArea),
+      ),
+      'full',
+    ),
   );
   testWidgets(
-    'foreground layer',
-    (t) => _render(t, _foreground(), 'foreground'),
+    'maskable web icon keeps the mask inside the safe circle',
+    (t) => _render(
+      t,
+      _mark(AppMarkLayer.full, const Rect.fromLTWH(13, 13, 82, 82)),
+      'maskable',
+    ),
   );
   testWidgets(
-    'full icon',
-    (t) => _render(t, Stack(children: [_background(), _foreground()]), 'full'),
+    'splash character',
+    (t) => _render(
+      t,
+      const Center(
+        child: SuspectAvatar(
+          suspect: Suspect.bolo,
+          expression: Expression.impostor,
+          size: _size * .62,
+        ),
+      ),
+      'splash',
+    ),
   );
 }
