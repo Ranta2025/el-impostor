@@ -91,11 +91,11 @@ describe('web build and PWA output (S11)', () => {
       expect(serviceWorker).toContain('api');
 
       for (const font of [
-        'Archivo-500.ttf',
-        'Archivo-600.ttf',
-        'Archivo-700.ttf',
-        'Archivo-800.ttf',
-        'ArchivoBlack-Regular.ttf',
+        'Archivo-500.woff2',
+        'Archivo-600.woff2',
+        'Archivo-700.woff2',
+        'Archivo-800.woff2',
+        'ArchivoBlack-Regular.woff2',
       ]) {
         expect(existsSync(join(serverPublic, 'fonts', font))).toBe(true);
       }
