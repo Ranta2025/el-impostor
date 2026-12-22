@@ -1,6 +1,10 @@
 {
   "name": "impostor-frontdoor",
   "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsc --noEmit false --outDir node_modules/.cache/frontdoor && node --test test/*.test.ts"
+  },
   "dependencies": {
     "ws": "^8.18.0"
   },

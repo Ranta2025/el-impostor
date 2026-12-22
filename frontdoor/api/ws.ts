@@ -2,7 +2,9 @@ import http from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { RawData } from 'ws';
 
-const WORKER_WS = 'wss://impostor-online.ranta2025.workers.dev';
+const WORKER_WS = (process.env.WORKER_ORIGIN ?? 'https://impostor-online.ranta2025.workers.dev').replace(/^http/, 'ws');
+/** Same value as CLOSE_ROOM_NOT_FOUND in shared/protocol.ts. */
+const CLOSE_ROOM_NOT_FOUND = 4404;
 const CODE = /^[A-Z0-9]{6}$/;
 
 // Edge function forwarding a player's room socket to the Cloudflare room.
@@ -13,6 +15,11 @@ const server = http.createServer((_req, res) => {
 });
 
 const wss = new WebSocketServer({ noServer: true });
+
+/** Codes a peer reports but nobody may send in a close frame become 1000. */
+function sendableCode(code: number): number {
+  return code === 1005 || code === 1006 || code === 1015 ? 1000 : code;
+}
 
 server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
@@ -47,23 +54,29 @@ server.on('upgrade', (req, socket, head) => {
       }
     });
 
-    const closeBoth = (code?: number, reason?: string) => {
-      try {
-        if (client.readyState === WebSocket.OPEN) client.close(code, reason);
-      } catch {
-        // already closed
-      }
-      try {
-        if (upstream.readyState === WebSocket.OPEN) upstream.close();
-      } catch {
-        // already closed
-      }
+    const closeClient = (closeCode: number, reason = '') => {
+      if (client.readyState === WebSocket.OPEN) client.close(sendableCode(closeCode), reason);
     };
 
-    client.on('close', (code, reason) => closeBoth(code, reason.toString()));
-    upstream.on('close', (code, reason) => closeBoth(code === 1006 ? 1000 : code, reason.toString()));
-    client.on('error', () => closeBoth());
-    upstream.on('error', () => closeBoth());
+    // The room only learns that the player left when its socket closes, so a
+    // client that goes away must never leave an upstream behind, not even one
+    // that is still connecting.
+    const closeUpstream = () => {
+      pending.length = 0;
+      if (upstream.readyState === WebSocket.CONNECTING) upstream.terminate();
+      else if (upstream.readyState === WebSocket.OPEN) upstream.close();
+    };
+
+    client.on('close', closeUpstream);
+    client.on('error', closeUpstream);
+    upstream.on('close', (closeCode, reason) => closeClient(closeCode, reason.toString()));
+    upstream.on('error', () => closeClient(1000));
+    upstream.on('unexpected-response', (_request, response) => {
+      const missing = response.statusCode === 404;
+      response.resume();
+      closeClient(missing ? CLOSE_ROOM_NOT_FOUND : 1000, missing ? 'No existe esa sala' : '');
+      upstream.terminate();
+    });
   });
 });
 
